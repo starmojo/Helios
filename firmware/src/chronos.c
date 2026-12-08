@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Chronos: an Erebus-inspired live synth for the M-VAVE FM-1 (SPEC.md), on Dinghy's platform. One voice: two
  * oscillators played paraphonically (lowest key OSC1, highest OSC2), one filter and amplifier (chronos_voice.h, the
- * engine from OberVave; chronos_notes.h, the held notes), an echo (chronos_fx.h), and HOME's Art Deco tunnel
+ * engine from OberVave; chronos_notes.h, the held notes), an echo (chronos_fx.h), a hall (chronos_hall.h), and HOME's Art Deco tunnel
  * (chronos_tunnel.h, the mechanics from Meldream). Below it, platform.c is Dinghy's (updates, the USB rescue, MIDI over
  * USB and the TRS jack, USB audio, keys, knobs, LEDs, the screen, flash storage; the FM-1 and the SMK-37), and the
  * kit_*.h files bring MIDI, the clock, the backup, VIBE LINK and FM-1 Mirror.
@@ -14,7 +14,8 @@
  *   REC        DELAY THROW while held: the echo's send and feedback open (the REC LED)
  *   SEQ        SYNC: OSC2 hard-synced to OSC1 (the SEQ LED)
  *   ARP        KILL: HOLD off, every held note gone at once, the echo's tail left to ring
- *   HOME GLO   the pages: HOME the tunnel, GLO the GLOBAL page (SELECT pressed there: VIBE LINK OFF > ON > CONTROL)
+ *   HOME GLO   the pages: HOME the tunnel, GLO the GLOBAL page (SEL pressed there: VIBE LINK OFF > ON > CONTROL)
+ *   FX         SPACE: K1..K4 the echo's time, feedback, tone, mix; FX again or SELECT turned: the hall's size, tone, mix
  *   MASTER     the volume (platform.c); MIDI CC 7 too
  *   MIDI in    notes from USB or the TRS jack into the same held notes as the keys, with velocity; pitch bend (+-2),
  *              the mod wheel (vibrato), the sustain pedal, all notes off; CC 74 cutoff, 71 resonance, 5 glide; a MIDI
@@ -62,6 +63,8 @@ static int32_t sine(uint32_t ph)                /* a full cycle over 2^32 -> -32
     return y > 32767 ? 32767 : y < -32767 ? -32767 : y;
 }
 
+#include "chronos_hall.h"                      /* (it reads sine) */
+
 /* 24 times a quarter while the transport runs (kit_clock.h, in the ISR): a beat clicks, the bar's first one higher */
 static void app_tick(uint32_t tick, uint32_t ofs)
 {
@@ -93,6 +96,7 @@ static void app_audio(int32_t *out, uint32_t n)
     cv_mod = midi_mod;
     cv_render(out, n);
     fx_echo(out, n);                            /* the echo after the voice, before the volume: its tail rides MASTER */
+    fx_hall(out, n);                            /* then the hall, over the voice and its echo */
     vol = midi_vol_q15();
     for (i = 0; i < 2u * n; i++)                /* the output stage: CC 7, then a gentle tanh, never a hard clip */
         out[i] = softclip((int32_t)(((int64_t)clampi(out[i], -262144, 262143) * vol) >> 15));
@@ -267,24 +271,72 @@ static void stage_overlay(uint32_t foot_lit)
     if (cv_fx_throw) { cv_rect(w - 2, 104, text_w(&FONT_S, "THROW") + 4, 18, C_BLACK); cv_text(w, 105, &FONT_S, "THROW", C_GILT); }
 }
 
+static void deco_frame(void)                    /* the stage's frame on the pages: double rules, a chevron, beads */
+{
+    int32_t y;
+    cv_rect(2, 2, 236, 1, C_GOLD); cv_rect(2, 121, 236, 1, C_GOLD);
+    cv_rect(2, 2, 1, 120, C_GOLD); cv_rect(237, 2, 1, 120, C_GOLD);
+    cv_rect(5, 5, 230, 1, C_BRONZE); cv_rect(5, 118, 230, 1, C_BRONZE);
+    cv_rect(5, 5, 1, 114, C_BRONZE); cv_rect(234, 5, 1, 114, C_BRONZE);
+    for (y = 0; y < 4; y++) {                   /* the chevron pointing in from the top, four deep */
+        cv_line(104, 8 + y * 3, 120, 16 + y * 3, y ? C_BRONZE : C_GOLD);
+        cv_line(136, 8 + y * 3, 120, 16 + y * 3, y ? C_BRONZE : C_GOLD);
+    }
+    for (y = 14; y < 110; y += 4) { cv_pset(9, y, C_BRONZE); cv_pset(230, y, C_BRONZE); }   /* the beads */
+}
+
+/* the graphs span 2 s (the echo) or 7 s (the hall) from x 14 to 226, coloured by TONE; after a note is struck they
+ * fill in as it is heard (what is still to come dim) */
+#define G_X0 14
+#define G_W 212
+static uint32_t t_hit;                          /* (main loop) when the last note was struck */
+static void stage_echo(void)                    /* SPACE: the dry hit, then the repeats left (up) and right (down) */
+{
+    const uint8_t *pv = cv_live.v;
+    int32_t t_ms = (int32_t)(fx_dly_samples(pv[CP_DLY_TIME]) * 10u / 441u), at = (int32_t)(fm1_ms - t_hit);
+    int32_t h = 8 + pv[CP_DLY_MIX] * 40 / 127, fb = pv[CP_DLY_FB] * 250, k;
+    uint16_t c = mix565(C_BRONZE, C_GOLD, 6u + pv[CP_DLY_TONE] * 10u / 127u);
+    if (!t_hit || at < 0) at = 1 << 30;
+    cv_rect(G_X0 - 2, 66, G_W + 4, 1, C_BRONZE);
+    cv_rect(G_X0, 22, 3, 88, at < 120 ? C_GILT : C_SAND);   /* the dry */
+    for (k = 1; h > 1; k++) {
+        int32_t x = G_X0 + k * t_ms * G_W / 2000;
+        if (x > G_X0 + G_W) break;
+        if (k & 1) cv_rect(x, 66 - h, 3, h, at >= k * t_ms ? c : C_BRONZE);
+        else cv_rect(x, 67, 3, h, at >= k * t_ms ? c : C_BRONZE);
+        h = h * fb >> 15;                       /* each repeat the feedback's fraction of the one before */
+    }
+}
+static void stage_hall(void)                    /* SPACE: the dry hit, then the reflections dying away over RT60 */
+{
+    const uint8_t *pv = cv_live.v;
+    int32_t len = (int32_t)hl_rt60_ms(pv[CP_REV_SIZE]) * 7 / 10 * G_W / 7000;   /* (42 dB down at 0.7 RT60) */
+    int32_t top = 10 + pv[CP_REV_MIX] * 60 / 127, at = (int32_t)(fm1_ms - t_hit), x;
+    uint16_t c = mix565(C_BRONZE, C_GOLD, 4u + pv[CP_REV_TONE] * 12u / 127u);
+    uint32_t r = 12345u;
+    if (!t_hit || at < 0) at = 1 << 30;
+    cv_rect(G_X0 - 2, 110, G_W + 4, 1, C_BRONZE);
+    cv_rect(G_X0, 110 - 88, 3, 88, at < 120 ? C_GILT : C_SAND);   /* the dry */
+    for (x = G_X0 + 6; x < G_X0 + 6 + len && x < G_X0 + G_W; x += 3) {
+        int32_t e = top * (G_X0 + 6 + len - x) / (len ? len : 1), hh;
+        r = r * 1103515245u + 12345u;
+        hh = e * (int32_t)(40u + (r >> 25)) / 168;
+        if (hh > 0) cv_rect(x, 110 - hh, 2, hh, at >= (x - G_X0) * 7000 / G_W ? c : C_BRONZE);
+    }
+}
+
 static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show)
 {
     cv_begin(240, STAGE_H, C_GROUND);
     if (page == 0u) {
         tunnel_frame(hold);
         stage_overlay(foot_lit);
-    } else {                                    /* GLOBAL: a stepped frame, the name, the version, the audio time */
+    } else if (page >= 2u) {                    /* SPACE: the echo, the hall */
+        deco_frame();
+        if (page == 2u) stage_echo(); else stage_hall();
+    } else {                                    /* GLOBAL: the frame, the name, the version, the audio time */
         char s[32], *p;
-        int32_t y;
-        cv_rect(2, 2, 236, 1, C_GOLD); cv_rect(2, 121, 236, 1, C_GOLD);
-        cv_rect(2, 2, 1, 120, C_GOLD); cv_rect(237, 2, 1, 120, C_GOLD);
-        cv_rect(5, 5, 230, 1, C_BRONZE); cv_rect(5, 118, 230, 1, C_BRONZE);
-        cv_rect(5, 5, 1, 114, C_BRONZE); cv_rect(234, 5, 1, 114, C_BRONZE);
-        for (y = 0; y < 4; y++) {               /* the chevron pointing in from the top, four deep */
-            cv_line(104, 8 + y * 3, 120, 16 + y * 3, y ? C_BRONZE : C_GOLD);
-            cv_line(136, 8 + y * 3, 120, 16 + y * 3, y ? C_BRONZE : C_GOLD);
-        }
-        for (y = 14; y < 110; y += 4) { cv_pset(9, y, C_BRONZE); cv_pset(230, y, C_BRONZE); }   /* the beads */
+        deco_frame();
         cv_text(120 - text_w(&FONT_L, "CHRONOS") / 2, 28, &FONT_L, "CHRONOS", C_GOLD);
         cv_text(120 - text_w(&FONT_S, "v" APP_VER) / 2, 60, &FONT_S, "v" APP_VER, C_SAND);
         p = put(s, "AUDIO ");
@@ -300,10 +352,16 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show)
     cv_blit(0, 0);
 }
 
+/* what K1..K4 edit on each page (GLOBAL's are settings: app_loop); NCP: nothing */
+static const uint8_t KP[4][4] = {{CP_CUTOFF, CP_RESO, CP_MIX, CP_O2_FINE}, {NCP, NCP, NCP, NCP},
+                                 {CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX}, {CP_REV_SIZE, CP_REV_TONE, CP_REV_MIX, NCP}};
+
 /* the strip: the page's name, K1..K4 (label, value, bar), then the octave, the transpose, the channel, the source */
 static void draw_strip(uint32_t page)
 {
-    static const char *const LAB[2][4] = {{"CUT", "RES", "MIX", "FINE"}, {"MIDI", "SYNC", "TEMPO", "CLICK"}};
+    static const char *const LAB[4][4] = {{"CUT", "RES", "MIX", "FINE"}, {"MIDI", "SYNC", "TEMPO", "CLICK"},
+                                          {"TIME", "FB", "TONE", "MIX"}, {"SIZE", "TONE", "MIX", ""}};
+    static const char *const NAME[4] = {"HOME", "GLOBAL", "SPACE  ECHO", "SPACE  HALL"};
     char v[4][8], s[48], *p;
     uint32_t bar[4], k;
     int32_t oct = (int8_t)set.oct;
@@ -313,6 +371,19 @@ static void draw_strip(uint32_t page)
         put_u(v[2], cv_live.v[CP_MIX]); bar[2] = cv_live.v[CP_MIX];
         put_i(v[3], ((int32_t)cv_live.v[CP_O2_FINE] - 64) * 200 / 256);   /* cents: a step is 2/256 semitone */
         bar[3] = cv_live.v[CP_O2_FINE];
+    } else if (page >= 2u) {                    /* SPACE: the K's values raw, TIME in ms, SIZE as its RT60 */
+        for (k = 0; k < 4u; k++) {
+            bar[k] = KP[page][k] < NCP ? cv_live.v[KP[page][k]] : 0u;
+            if (KP[page][k] < NCP) put_u(v[k], bar[k]); else v[k][0] = 0;
+        }
+        if (page == 2u) { p = put_u(v[0], fx_dly_samples(bar[0]) * 10u / 441u); put(p, "MS"); }
+        else {
+            uint32_t ms = hl_rt60_ms(bar[0]);
+            p = put_u(v[0], ms / 1000u);
+            *p++ = '.';
+            *p++ = (char)('0' + ms / 100u % 10u);
+            put(p, "S");
+        }
     } else {
         if (set.ch) put_u(v[0], set.ch); else put(v[0], "OMNI");
         bar[0] = set.ch * 127u / 16u;
@@ -322,9 +393,10 @@ static void draw_strip(uint32_t page)
     }
     cv_begin(240, 240 - STAGE_H, C_GROUND);
     deco_rules(1);
-    cv_text(120 - text_w(&FONT_S, page ? "GLOBAL" : "HOME") / 2, 7, &FONT_S, page ? "GLOBAL" : "HOME", C_GOLD);
+    cv_text(120 - text_w(&FONT_S, NAME[page]) / 2, 7, &FONT_S, NAME[page], C_GOLD);
     for (k = 0; k < 4u; k++) {
         int32_t x = 4 + (int32_t)k * 58, w;
+        if (!LAB[page][k][0]) continue;         /* (a knob with nothing on this page) */
         cv_text(x + 28 - text_w(&FONT_S, LAB[page][k]) / 2, 28, &FONT_S, LAB[page][k], C_SAND);
         cv_text(x + 28 - text_w(&FONT_S, v[k]) / 2, 46, &FONT_S, v[k], C_GILT);
         cv_line(x + 2, 66, x + 54, 66, C_BRONZE);
@@ -357,7 +429,7 @@ static void foot_step(uint32_t p, int32_t e)    /* a footage register up or down
 }
 
 /* the main loop's state between passes */
-static uint32_t prev, t_change, dirty, page, frame_t, full = 1, cpu_t, cpu_show, foot_t, oct_dn, oct_used;
+static uint32_t prev, t_change, dirty, page, frame_t, full = 1, cpu_t, cpu_show, foot_t, oct_dn, oct_used, hit_seen;
 static uint8_t strip_drawn[12];                 /* what the strip shows now */
 static uint8_t held[27];                        /* the note each key plays */
 #if BOARD_SMK37
@@ -373,7 +445,8 @@ static void app_init(void)
 #endif
     cv_init();
 #ifdef CHRONOS_DRY
-    cv_live.v[CP_DLY_MIX] = 0;                  /* (host tests: the voice without its echo) */
+    cv_live.v[CP_DLY_MIX] = 0;                  /* (host tests: the voice without its echo and hall) */
+    cv_live.v[CP_REV_MIX] = 0;
 #endif
     set_load();
     midi_ch = set.ch;
@@ -464,13 +537,15 @@ static void app_loop(void)
     if (b & (1u << BTN_ARP)) kill();
     if (b & (1u << BTN_SEQ)) cv_live.v[CP_SYNC] ^= 1u;
     cv_fx_throw = fm1_in.buttons >> BTN_REC & 1u;
-    if (b & (1u << BTN_GLO)) page ^= 1u;
+    if (b & (1u << BTN_GLO)) page = page == 1u ? 0u : 1u;
+    if (b & (1u << BTN_FX)) page = page == 2u ? 3u : 2u;   /* SPACE: the echo, again the hall */
     if (b & (1u << BTN_HOME)) page = 0;
-    if (page == 0u) {                       /* HOME: cutoff, resonance, mix, detune */
-        static const uint8_t KP[4] = {CP_CUTOFF, CP_RESO, CP_MIX, CP_O2_FINE};
+    if ((e = link_enc_take(ENC_SELECT)) != 0 && page >= 2u) page = e > 0 ? 3u : 2u;   /* SELECT: within SPACE */
+    if (cv_ui_attacks != hit_seen) { hit_seen = cv_ui_attacks; t_hit = fm1_ms | 1u; }
+    if (page != 1u) {                       /* HOME: cutoff, resonance, mix, detune; SPACE: the echo, the hall */
         for (k = 0; k < 4u; k++)
-            if ((e = link_enc_take(ENC_KNOB1 + k)) != 0)
-                cv_live.v[KP[k]] = (uint8_t)clampi((int32_t)cv_live.v[KP[k]] + e, 0, 127);
+            if ((e = link_enc_take(ENC_KNOB1 + k)) != 0 && KP[page][k] < NCP)
+                cv_live.v[KP[page][k]] = (uint8_t)clampi((int32_t)cv_live.v[KP[page][k]] + e, 0, 127);
     } else {                                /* GLOBAL */
         int32_t c;
         uint32_t chg = 0;
@@ -498,6 +573,7 @@ static void app_loop(void)
     fm1_led_key(BTN_OCT_UP, oct > 0);
     fm1_led_key(BTN_HOME, page == 0u);
     fm1_led_key(BTN_GLO, page == 1u);
+    fm1_led_key(BTN_FX, page >= 2u);
     fm1_led_key(BTN_PLAY, hold);
     fm1_led_key(BTN_REC, cv_fx_throw);
     fm1_led_key(BTN_SEQ, cv_live.v[CP_SYNC] != 0u);
@@ -512,16 +588,17 @@ static void app_loop(void)
     if (fm1_ms - cpu_t >= 2000u) { cpu_t = fm1_ms; cpu_show = cpu_pk; cpu_pk = 0; }   /* the worst of 2 s */
     idle_ok = 1;                            /* the drawing below may read MIDI meanwhile (LCD_IDLE) */
     if (full || fm1_ms - frame_t >= 50u) {  /* the stage, 20 frames a second (GLOBAL's frame: twice a second) */
-        if (full || page == 0u || fm1_ms - frame_t >= 500u) {
+        if (full || page != 1u || fm1_ms - frame_t >= 500u) {
             frame_t = fm1_ms;
             if (foot_t && fm1_ms - foot_t > 1200u) foot_t = 0;   /* a changed footage glows 1.2 s */
             draw_stage(page, foot_t != 0u, cpu_show);
         }
     }
     {
-        uint8_t now[12] = {(uint8_t)page, cv_live.v[CP_CUTOFF], cv_live.v[CP_RESO], cv_live.v[CP_MIX],
-                           cv_live.v[CP_O2_FINE], set.oct, set.tr, set.ch, set.tempo,
+        uint8_t now[12] = {(uint8_t)page, 0, 0, 0, 0, set.oct, set.tr, set.ch, set.tempo,
                            (uint8_t)(set.sync_int | set.click << 1 | clk_ext() << 2), (uint8_t)midi_src, 1};
+        for (k = 0; k < 4u; k++)                /* the values the K's show on this page */
+            now[1u + k] = KP[page][k] < NCP ? cv_live.v[KP[page][k]] : 0u;
         if (full || memcmp(now, strip_drawn, sizeof now)) { memcpy(strip_drawn, now, sizeof now); draw_strip(page); }
     }
     full = 0;

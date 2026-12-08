@@ -21,7 +21,8 @@ complete source under the same licence too.
 | Chronos's echo `firmware/src/chronos_fx.h` | the delay line, its tape slew and the feedback's tone Copyright (C) 2026 zvenson, from OberVave 3.8's `obv_fx.h`; the ping-pong echo and DELAY THROW by the Chronos authors |
 | Chronos's tunnel `firmware/src/chronos_tunnel.h` | the mechanics (portals growing with depth, twist, tilt, travel speed from pitch, attack waves) from [Meldream](https://github.com/starmojo/meldream)'s `firmware/src/mel_tunnel.h` (GPL-3.0); the Art Deco drawing, the sunburst, the chevrons, the sparks and the mapping to the voice by the Chronos authors |
 | The browser emulator `web/emu/` (`fm1_web.c`, `worklet.js`, `index.html`, `build.sh`), `tests/emu_check.mjs` | from Meldream's `web/emu/` (GPL-3.0), whose idea (the device clock driven by the audio the worklet asks for) is X0X's / Felucca's / FoMni's web/emu; adapted to Chronos (its controls, the Deco palette, FM-1 only) by the Chronos authors |
-| `tests/stage_check.py`, `tests/scripts/tunnel.txt` | the Chronos authors |
+| Chronos's hall `firmware/src/chronos_hall.h` | Felucca's HALL (`firmware/src/fx.c`: its lines, diffusers, Paley matrix, drift and gains), Copyright (C) 2026 Leo Kuroshita, Hügelton Instruments, as Meldream's `mel_fx.c` ports it to integers at 22.05 kHz (starmojo/meldream, GPL-3.0); the input's bass cut, the mix and the sleep for Chronos by the Chronos authors |
+| `tests/stage_check.py`, `tests/hall_check.py`, `tests/scripts/tunnel.txt`, `hall.txt` | the Chronos authors |
 
 ## Third-party material
 

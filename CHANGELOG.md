@@ -61,6 +61,20 @@ Terracotta's design) and the roadmap in `specs/`.
   without node or a built emulator). `tests/phrase_check.py` checks the voice dry (`HOST_CFLAGS=-DCHRONOS_DRY`) and the
   echo's tail separately.
 
+**Phase 3, under way: the hall and SPACE.**
+
+- **A hall reverb** (`firmware/src/chronos_hall.h`): Felucca's HALL as Meldream carries it, at 22.05 kHz: two
+  diffusers, eight lines feeding each other through a Paley matrix, four of them drifting, four through TONE's low-pass.
+  SIZE sets RT60 = 0.5 s x 2^(SIZE / 30) (0.5 .. 9.4 s), TONE dark to bright, MIX squared up to all wet. It comes after
+  the echo; the bass below ~450 Hz is halved on its way in, so the dry voice keeps the low end. It sleeps 25 s after its
+  input fell silent. ChronOS has a little of it (~2.8 s, about 8 % wet).
+- **FX = SPACE**: the echo's page (K1 time, K2 feedback, K3 tone, K4 mix) and, FX again or SELECT turned, the hall's
+  (K1 size as its RT60, K2 tone, K3 mix), with their graphs in the Deco frame (the repeats, the reflections), which
+  fill in as a struck note is heard. The FX LED lights on them.
+- On the host the whole audio block is ~790 instructions a sample (-O2; ~870 -Os), the hall ~375 of it; sloopDX's
+  engines, which fit, ~1000-1500. Not measured on a device.
+- Tests: `tests/hall_check.py` (RT60 at SIZE 75 and 30 within 25 %, a stereo tail, no clip, the tail ends in silence).
+
 ## 0.6.1 – 2026-11-26
 
 **The newer FM-1s' screen.** The units with the FM-1 / M-VAVE logo under the screen (most with the UC25HQ80 flash,

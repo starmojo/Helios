@@ -27,6 +27,7 @@ run "MIDI clock sync: locked to a master for 5 minutes, no drift (kit_clock.h)" 
 $CC -Ifirmware/src -Ifirmware/gen -o "$OUT/notes_test" tests/notes_test.c
 run "Chronos notes: one, two, three keys, any let go; legato, the shared release, glide (chronos_notes.h, chronos_voice.h)" "$OUT/notes_test"
 run "Chronos phrase: C4, C4 + G4, C4 let go: OSC1 / OSC2 in the trace and in the WAV, the level" python3 tests/phrase_check.py
+run "Chronos hall: RT60 at two sizes, stereo, no clip, the tail ends in silence (chronos_hall.h)" python3 tests/hall_check.py
 run "Chronos stage: HOLD keeps, KILL ends; the tunnel's states as PNGs (build/host/tunnel-sheet.png)" python3 tests/stage_check.py
 if command -v node >/dev/null && [ -f build/emu/chronos.wasm ]; then
     run "Chronos in the browser emulator (build/emu/chronos.wasm in Node): plays, HOLD, KILL, the screen" node tests/emu_check.mjs

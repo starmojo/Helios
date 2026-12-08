@@ -34,7 +34,7 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | HOME | Performance view: cutoff, resonance, mix, detune. |
 | ENV | Filter envelope: attack, decay, sustain, release. Secondary: envelope depth, key tracking, amp attack, amp release. |
 | LFO | MOD: LFO rate, shape, depth, destination. Secondary: chorus and phaser. |
-| FX | SPACE: echo time, feedback, tone, mix. Secondary: reverb size, damping, mix. |
+| FX | SPACE: echo time, feedback, tone, mix. Secondary: hall size, tone, mix. |
 | EDIT | Oscillators: OSC1 wave, OSC2 wave, pulse width, noise. Secondary: OSC1 glide, OSC2 glide, sync, drive. |
 | GLO | Global: MIDI channel, clock sync, brightness, and the kit's GLOBAL page from Dinghy. |
 | PLAY/STOP | HOLD. Toggles note hold; the PLAY LED shows it. |
@@ -53,7 +53,8 @@ Phase 2 (2026-12-08), on the host and in the emulator only:
 - PLAY = HOLD, REC = DELAY THROW, SEQ = SYNC, ARP = KILL, with their LEDs (PLAY, REC, SEQ; HOME and GLO light for the page).
 - GLO: K1 MIDI channel, K2 clock sync, K3 tempo, K4 the click; SELECT pressed there steps VIBE LINK. Brightness is not in. The transport now runs only from an incoming MIDI clock, since PLAY is HOLD; tap tempo moved off REC with it.
 - MIDI CC 74 cutoff, 71 resonance, 5 both glides.
-- Not yet: ENV, LFO, FX and EDIT pages (phase 3), SAVE and the preset browser on SEL (phase 4). Footages and the K1–K4 values are not stored until presets exist.
+- Phase 3 so far: FX opens SPACE · ECHO (K1 time, K2 feedback, K3 tone, K4 mix); FX again, or SELECT turned right, SPACE · HALL (K1 size shown as its RT60, K2 tone, K3 mix; K4 unused); SELECT turned left goes back to the echo. The FX LED lights on both.
+- Not yet: ENV, LFO and EDIT pages (phase 3), SAVE and the preset browser on SEL (phase 4). Footages and the K1–K4 values are not stored until presets exist.
 
 ## Gestures
 

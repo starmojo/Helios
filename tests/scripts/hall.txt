@@ -1,0 +1,20 @@
+# The hall on the host (tests/hall_check.py, built with -DCHRONOS_DRY: echo and hall start at 0).
+# FM-1 ids: button FX 2; encoders KNOB1 2, KNOB2 3, KNOB3 4. Keys: C4 = bit 7.
+# FX twice: SPACE's hall page; K3 MIX up to 90 (SIZE stays ChronOS's 75: RT60 ~2.8 s)
+200 btn 2
+300 btn 2
+400 enc 4 90
+600 shot
+# a short C4, its tail
+1000 keys 0x80
+1150 keys 0
+1600 shot
+# SIZE down to 30 (RT60 ~1.0 s), another short C4
+7900 enc 2 -45
+8000 keys 0x80
+8150 keys 0
+8300 shot
+# the echo's page (FX: the hall's page goes back to the echo)
+14000 btn 2
+14100 shot
+14200 end

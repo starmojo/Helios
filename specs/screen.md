@@ -1,6 +1,6 @@
 # Screen: the Art Deco tunnel
 
-**Status** · Phase 2 (2026-12-08): the tunnel on HOME, its overlay, the K1–K4 strip and GLOBAL's frame are built (`firmware/src/chronos_tunnel.h`, `chronos.c`) and rendered on the host (`tests/stage_check.py` → `build/host/tunnel-sheet.png`). Not yet: the sync flicker, the frames and graphs of the phase 3 pages, the corner fans. Colours not checked on a panel.
+**Status** · Phase 2 (2026-12-08): the tunnel on HOME, its overlay, the K1–K4 strip and GLOBAL's frame are built (`firmware/src/chronos_tunnel.h`, `chronos.c`) and rendered on the host (`tests/stage_check.py` → `build/host/tunnel-sheet.png`). Phase 3 so far: SPACE's two graphs in the frame (the echo's repeats left up, right down, each the feedback's fraction of the one before, over 2 s; the hall's reflections dying away over 0.7 RT60, on a 7 s axis), coloured by TONE and filling in as a struck note is heard. Not yet: the sync flicker, the ENV, LFO and EDIT graphs, the corner fans. Colours not checked on a panel.
 
 Chronos's look is **Art Deco in gold and sand on black**: time as a machine-age ornament, the gilded sunburst and stepped frames of 1920s clocks, cinema facades and book covers. HOME is a tunnel the player travels through while playing; its portals are Deco frames and its centre is a sunburst dial. The other pages sit inside a stepped gold frame.
 

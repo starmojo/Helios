@@ -50,7 +50,7 @@ Not taken: Felucca's graphics stack and palettes, the red-figure style and the `
 
 | Project | Take | Notes |
 | --- | --- | --- |
-| [FMEL-1](https://github.com/AntonioAltea/fmel-1/tree/v1.3) (Mellotron on Dinghy) | Tape echo and HALL from `mel_fx.c`; sprite tool `tools/gen_sprites.py` if needed | Its tapes (`firmware/gen/mel_tapes.h`) are under a non-commercial licence: never ship them. |
+| [FMEL-1](https://github.com/AntonioAltea/fmel-1/tree/v1.3) (Mellotron on Dinghy) | Tape echo and HALL from `mel_fx.c` (the HALL came instead from Meldream's `mel_fx.c`, the same Felucca port, already in the author's tree); sprite tool `tools/gen_sprites.py` if needed | Its tapes (`firmware/gen/mel_tapes.h`) are under a non-commercial licence: never ship them. |
 | [fm1-emu](https://github.com/joakimeriksson/fm1-emu) (MIT) | Alternative browser, native and plug-in emulator | If Meldream's emulator falls short. |
 | [fm1-dock](https://github.com/joakimeriksson/fm1-dock) | How a Dinghy app starts the second core | Module layer not needed. |
 | [fmini-1](https://github.com/ruppert/fmini-1/tree/v2.6.0) (Minimoog, Felucca-based) | CPU budget tests (`cpu_baseline.txt`, `target_budget.py`); ladder filter to compare by ear | Its app layer is too large to base on. |

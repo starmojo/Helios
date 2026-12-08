@@ -29,6 +29,7 @@ enum {
     CP_LFO_SHAPE, CP_LFO_RATE, CP_LFO_PITCH, CP_LFO_PITCH_TO, CP_LFO_FLT, CP_LFO_PWM, CP_LFO_AMP,
     CP_VEL_AMP, CP_VEL_FLT, CP_VINTAGE, CP_VOLUME,
     CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX,   /* the echo (chronos_fx.h) */
+    CP_REV_SIZE, CP_REV_TONE, CP_REV_MIX,       /* the hall (chronos_hall.h) */
     NCP
 };
 enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH };      /* waves: the bits are OSC_SAW / OSC_PLS (chronos_dsp.h) */
@@ -41,7 +42,7 @@ typedef struct { uint8_t v[NCP]; char name[11]; } cv_patch_t;
 
 /* ChronOS, the factory sound (specs/voice.md#factory-sound; Terracotta's TERRACOTTA, renamed): saw at 8', square at
  * 16', OSC2 8 cents up and a little louder, light drive, the cutoff about two thirds open with a moderate resonance, a
- * short filter envelope, a quarter of echo at ~375 ms. */
+ * short filter envelope, a quarter of echo at ~375 ms, and a little of a ~2.8 s hall behind it. */
 static const cv_patch_t CV_CHRONOS = {{
     [CP_O1_WAVE] = CW_SAW, [CP_O1_FOOT] = CFT_8, [CP_O1_PW] = 64,
     [CP_O2_WAVE] = CW_PLS, [CP_O2_FOOT] = CFT_16, [CP_O2_PW] = 64, [CP_O2_FINE] = 74,
@@ -54,6 +55,7 @@ static const cv_patch_t CV_CHRONOS = {{
     [CP_LFO_PWM] = 0, [CP_LFO_AMP] = 0,
     [CP_VEL_AMP] = 40, [CP_VEL_FLT] = 20, [CP_VINTAGE] = 30, [CP_VOLUME] = 112,
     [CP_DLY_TIME] = 91, [CP_DLY_FB] = 50, [CP_DLY_TONE] = 70, [CP_DLY_MIX] = 32,
+    [CP_REV_SIZE] = 75, [CP_REV_TONE] = 64, [CP_REV_MIX] = 36,
 }, "ChronOS"};
 
 /* the oscillators' levels from MIX (OberVave's LEVEL 108 each at the centre: two saws peak just under the input
