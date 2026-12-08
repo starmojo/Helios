@@ -1,0 +1,41 @@
+# The stage's states as PNGs (specs/screen.md#validation): sh tests/run_host.sh tests/scripts/tunnel.txt
+# -> build/host/dinghy-<ms>.png. FM-1 ids: buttons GLO 7, HOME 8, ARP 10, SEQ 11, PLAY 12, REC 13;
+# encoders ALGORITHM 1, PRESETS 6 (the SMK-37 numbers them otherwise). Keys: bit k = key k, 0 = F3: C4 = bit 7, C5 = bit 19.
+# idle: the drift
+400 shot
+# one note: C4, its wave going out
+500 keys 0x80
+800 shot
+# two notes gliding apart (CC 5: glide), C4 + C5
+1000 midi 0xB0 5 60
+1100 keys 0x80080
+1300 shot
+# HOLD on, keys let go: the notes sound on, the rings gilt
+1500 btn 12
+1600 keys 0
+1900 shot
+# SYNC on
+2000 btn 11
+2300 shot
+# DELAY THROW held: the burst
+2400 btndown 13
+2600 shot
+# KILL: HOLD off, waves and sparks gone, the echo rings on
+2700 btnup 13
+2800 btn 10
+2900 shot
+# footages: OSC1 4', OSC2 32' (the overlay glows)
+3000 enc 6 1
+3010 enc 1 -1
+3100 shot
+# OCT- held + ALGORITHM: transpose +2, the octave unchanged; then OCT+ tapped: octave +1 (the strip: OCT +1 TR +2)
+3200 btndown 0
+3250 enc 1 2
+3300 btnup 0
+3400 btn 1
+3500 shot
+# GLOBAL
+3600 btn 7
+4200 shot
+4300 btn 8
+4400 end

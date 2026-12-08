@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status** · 2026-12-08: preparation done, phase 1 passed its exit on the host. Each phase ends with its exit check; do not start the next one before it passes.
+**Status** · 2026-12-08: preparation done, phase 1 passed its exit on the host. Phase 2 is built: its host PNGs are in (`tests/stage_check.py`) and the emulator passes a headless check in Node (`tests/emu_check.mjs`); the HOME steps by hand in a browser are still open. Each phase ends with its exit check; do not start the next one before it passes.
 
 ## Preparation
 
@@ -30,6 +30,7 @@
   - HOLD, KILL, DELAY THROW (with a first echo);
   - `chronos_tunnel.h` from Meldream, driven by the voice ([screen](screen.md));
   - the browser emulator from Meldream's `web/emu`.
+- **Built** (2026-12-08): HOME's K1–K4, the footages, octave and transpose, HOLD, KILL, DELAY THROW, SYNC on SEQ, a ping-pong echo from OberVave's delay (`chronos_fx.h`), the tunnel, GLOBAL inside the Deco frame, and `web/emu/` (`web/emu/build.sh`, Zig's clang). `tests/stage_check.py` renders the tunnel states to `build/host/tunnel-sheet.png` and checks HOLD and KILL in the voice's trace; `tests/emu_check.mjs` runs the wasm in Node.
 - **Exit:**
   - the HOME steps of the [hardware validation](stage-ui.md#hardware-validation) pass in the emulator;
   - host PNGs of the tunnel states listed in the screen spec.
@@ -92,7 +93,7 @@
 ## Risks
 
 - **No hardware run yet.** Neither Terracotta nor Chronos has run on a physical FM-1. Dinghy 0.3 was tested on one; later Dinghy versions on the host and inside OberVave.
-- **CPU.** One voice, echo, chorus and reverb should fit in half the block. Phase 1 on the host: ~290 instructions a sample for the whole audio block with the voice (sloopDX's engines, which fit the chip, ~1000-1500); the effects are not in yet and nothing is measured on a device. OberVave's second core is the fallback.
-- **Tunnel frame time.** Meldream has not measured it on hardware; drawing must not delay MIDI (`LCD_IDLE`).
-- **OberVave coupling.** Resolved for the voice: its DSP blocks came over unchanged, the voice arithmetic was rewritten around one voice. The effects (`obv_fx.h`) read OberVave's patch and tempo and share the second core's job; they need the same treatment in phase 2-3.
+- **CPU.** One voice, echo, chorus and reverb should fit in half the block. On the host (callgrind, the phrase with ChronOS): ~290 instructions a sample for the whole audio block with the voice in phase 1, ~410 with the echo in phase 2 (sloopDX's engines, which fit the chip, ~1000-1500); chorus and reverb are not in yet and nothing is measured on a device. OberVave's second core is the fallback.
+- **Tunnel frame time.** Meldream has not measured it on hardware; drawing must not delay MIDI (`LCD_IDLE`). Chronos draws the stage every 50 ms and the strip only when a value changes; neither is measured on a device.
+- **OberVave coupling.** Resolved for the voice: its DSP blocks came over unchanged, the voice arithmetic was rewritten around one voice. The effects (`obv_fx.h`) read OberVave's patch and tempo and share the second core's job; the echo got the same treatment in phase 2 (its delay line, slew and tone kept, the rest rewritten on the Chronos patch), chorus and reverb still need it in phase 3.
 - **Factory sound.** `ChronOS` (Terracotta's `TERRACOTTA`) will change character with the new oscillators and filter; tune by ear.

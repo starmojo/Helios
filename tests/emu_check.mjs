@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The browser emulator without a browser (specs/roadmap.md, phase 2 exit): build/emu/chronos.wasm (web/emu/build.sh)
+// driven as web/emu/worklet.js drives it, in Node. Boots, plays C4, HOLD keeps it after the key is let go, KILL ends
+// it; the screen shows HOME (gold on the stage, the strip drawn), the PLAY LED follows HOLD.
+//   node tests/emu_check.mjs [build/emu/chronos.wasm]
+import { readFileSync } from "node:fs";
+
+const path = process.argv[2] || "build/emu/chronos.wasm";
+const { instance } = await WebAssembly.instantiate(readFileSync(path), {});
+const ex = instance.exports;
+let fail = 0;
+const check = (ok, what) => { console.log(`${what.padEnd(64)} ${ok ? "ok" : "FAIL"}`); fail |= !ok; };
+
+ex.web_master(1023);
+ex.web_boot();
+const render = (ms) => {                         // ms of audio, as the worklet asks for it (128 frames at a time); its RMS
+  let sum = 0, n = 0;
+  for (let k = 0; k < Math.round(ms * 44.1 / 128); k++) {
+    ex.web_render(128);
+    const l = new Float32Array(ex.memory.buffer, ex.web_out_l(), 128);
+    for (const v of l) { sum += v * v; n++; }
+  }
+  return 20 * Math.log10(Math.sqrt(sum / n) + 1e-12);
+};
+const tap = (id) => { ex.web_button(id, 1); render(30); ex.web_button(id, 0); render(30); };
+const PLAY = 12, ARP = 10;
+
+const quiet = render(300);
+check(quiet < -90, `boot: silent (${quiet.toFixed(1)} dBFS)`);
+ex.web_keys(1 << 7);                             // C4
+const note = render(500);
+check(note > -30, `C4: sounds (${note.toFixed(1)} dBFS)`);
+const fb = new Uint16Array(ex.memory.buffer, ex.web_screen(), 240 * 240);
+let gold = 0, strip = 0;
+for (let i = 0; i < 240 * 124; i++) {            // gold: red and green well above blue (RGB565)
+  const c = fb[i], r = c >> 11, g = (c >> 5) & 63, b = c & 31;
+  if (r > 18 && g > 30 && b < r - 6) gold++;
+}
+for (let i = 240 * 124; i < 240 * 240; i++) if (fb[i] !== fb[240 * 239]) strip++;
+check(gold > 500, `screen: the tunnel in gold (${gold} px)`);
+check(strip > 500, `screen: the strip drawn (${strip} px)`);
+tap(PLAY);
+check((ex.web_leds(0) >>> PLAY & 1) === 1, "HOLD on: the PLAY LED lit");
+ex.web_keys(0);
+render(600);
+const held = render(300);
+check(held > -30, `HOLD: C4 sounds on after the key is let go (${held.toFixed(1)} dBFS)`);
+tap(ARP);
+check((ex.web_leds(0) >>> PLAY & 1) === 0, "KILL: HOLD off, the PLAY LED out");
+render(1200);
+const after = render(300);                       // (the echo's tail decays; the voice is gone)
+check(after < held - 20, `KILL: the voice gone (${after.toFixed(1)} dBFS)`);
+console.log("emu: " + (fail ? "FAIL" : "ok"));
+process.exit(fail ? 1 : 0);

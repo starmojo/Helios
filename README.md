@@ -1,8 +1,12 @@
 <p align="center"><img src="assets/logo.svg" width="96" alt="Dinghy"></p>
 
 > **Chronos.** This repository is becoming Chronos, an Erebus-inspired live synth for the M-VAVE FM-1 built on Dinghy.
-> The plan and the specifications are in [SPEC.md](SPEC.md). Phase 1 is in: `firmware/src/chronos.c` plays the Chronos
-> voice (where the text below says `dinghy.c`, read `chronos.c`); the rest of this README is still Dinghy's until phase 4.
+> The plan and the specifications are in [SPEC.md](SPEC.md). Phases 1 and 2 are in: `firmware/src/chronos.c` plays the
+> Chronos voice with its echo and draws the Art Deco tunnel (where the text below says `dinghy.c`, read `chronos.c`); the
+> rest of this README is still Dinghy's until phase 4.
+> In the browser: `python3 -m venv .venv-zig && .venv-zig/bin/pip install ziglang` (Windows: `.venv-zig/Scripts`), then
+> `web/emu/build.sh` and `python3 -m http.server -d build/emu 8790` (<http://localhost:8790/>).
+> The tunnel's states as images: `python3 tests/stage_check.py` → `build/host/tunnel-sheet.png`.
 > On Windows, build and test inside WSL (Ubuntu, x86-64) with the steps below.
 
 # Dinghy

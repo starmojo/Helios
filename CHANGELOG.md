@@ -21,7 +21,7 @@ Terracotta's design) and the roadmap in `specs/`.
   the last key the pitches stay for the release. Footage, OSC2's detune, transpose, bend and the LFO are added after the
   glide, so a glide never dips.
 - **ChronOS** (Terracotta's TERRACOTTA, renamed) is the sound at power-on (saw 8', square 16' +8 cents, LP24, light drive), peaking near -3 dBFS
-  through a soft output stage. No echo yet (phase 2).
+  through a soft output stage. The echo came in phase 2.
 - **The audio block's time** (`fm1_ticks()`) in GLOBAL's title, the worst of 2 s; the host prints its own. Measured on
   the host with callgrind: the whole `app_audio` ~290 instructions a sample with two keys held, the voice alone
   ~260-320 (Dinghy's sine: ~80; sloopDX's engines, which fit, ~1000-1500). Not yet measured on a device.
@@ -31,6 +31,35 @@ Terracotta's design) and the roadmap in `specs/`.
   `tests/phrase_check.py` (C4, C4 + G4, C4 let go: the oscillators in the trace and in the WAV, the level), both in
   `tests/run_tests.sh`.
 - `.gitattributes`: LF line endings, so the scripts run from a Windows checkout in WSL.
+
+**Phase 2: stage controls and the tunnel.** HOME is the Art Deco tunnel; the panel plays the voice live.
+
+- **HOME**: K1 cutoff, K2 resonance, K3 the oscillators' mix, K4 OSC2's detune (cents). **PRESETS** = OSC1's footage,
+  **ALGORITHM** = OSC2's (32' 16' 8' 4'); with OCT- or OCT+ held, ALGORITHM transposes (+-12). **OCT- / OCT+** step
+  the octave on release (+-3, was +-2); both together reset octave and transpose. Octave and transpose are kept in flash
+  (the transpose in the settings' spare byte; same `SET_VER`).
+- **Performance buttons**, on any page, with their LEDs: **PLAY = HOLD** (notes from keys and MIDI stay after release;
+  off lets go of what no key or pedal holds), **REC = DELAY THROW** (held: the echo's send and feedback open; let go,
+  the tail rings), **SEQ = SYNC** (OSC2 hard-synced), **ARP = KILL** (HOLD off, every held note gone within a control
+  block, the pedal's notes too; the echo's tail is left). PLAY no longer starts the transport and REC no longer taps the
+  tempo: the transport runs from an incoming MIDI clock.
+- **The echo** (`firmware/src/chronos_fx.h`): OberVave's delay line with its tape slew and a low-pass in the feedback,
+  as a ping-pong after the voice; ChronOS has it at about a quarter (time ~370 ms, feedback 50). It sleeps 30 s after
+  its send closes. On the host, the whole audio block is now ~410 instructions a sample (callgrind, the phrase).
+- **The tunnel** (`firmware/src/chronos_tunnel.h`, the mechanics from Meldream's `mel_tunnel.h`): twelve portals in gold
+  fading to bronze, their shape from the two waveforms morphed by MIX, the twist from the detune, the spacing from the
+  footages, the depth of gold from the cutoff; a sunburst whose rays grow with resonance and turn with the travel; a
+  wave per note struck; sparks from the echo and a burst on DELAY THROW; HOLD keeps the waves lit, KILL cuts them.
+  The overlay: the sound's name, the footages, HOLD / SYNC / THROW. Below it, the page and K1–K4 with values and bars.
+  GLOBAL sits in a stepped gold frame with the audio block's time. 20 frames a second, in the main loop.
+- **MIDI CC** 74 cutoff, 71 resonance, 5 both glides.
+- **The browser emulator** (`web/emu/`, from Meldream's): the firmware compiled to WebAssembly with Zig's clang and
+  played from a page (mouse, computer keyboard, Web MIDI). `platform.c` is unchanged: the web build goes through
+  `tests/host.c`. The main loop is now `app_init()` + `app_loop()`.
+- Tests: `tests/stage_check.py` (HOLD keeps two notes after the keys are let go, KILL ends them; the tunnel's states to
+  `build/host/tunnel-sheet.png`), `tests/emu_check.mjs` (the wasm in Node: plays, HOLD, KILL, the screen; skipped
+  without node or a built emulator). `tests/phrase_check.py` checks the voice dry (`HOST_CFLAGS=-DCHRONOS_DRY`) and the
+  echo's tail separately.
 
 ## 0.6.1 – 2026-11-26
 

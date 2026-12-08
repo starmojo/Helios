@@ -63,9 +63,10 @@ static uint32_t cn_assign(const cn_stack_t *s, uint32_t *lo, uint32_t *hi)
 }
 
 /* ---- main loop -> ISR */
-typedef struct { uint8_t on, note, vel, pad; } cn_ev_t;   /* on: 0 off, 1 on, 2 all off */
+typedef struct { uint8_t on, note, vel, pad; } cn_ev_t;   /* on: 0 off, 1 on, 2 all off, 3 KILL */
 #define CN_Q 64u
 #define CN_PANIC 2u
+#define CN_KILL 3u
 static cn_ev_t cn_q[CN_Q];
 static volatile uint32_t cn_qw, cn_qr;
 
@@ -81,15 +82,20 @@ static void cn_post(uint32_t on, uint32_t note, uint32_t vel)   /* (main loop) *
 
 /* all notes off, in its place among the events: what came before it is gone, what comes after it plays */
 static void cn_post_panic(void) { cn_post(CN_PANIC, 0, 0); }
+/* KILL: all off as above, and the voice silenced at once (chronos_voice.h) */
+static void cn_post_kill(void) { cn_post(CN_KILL, 0, 0); }
 
-static void cn_drain(cn_stack_t *s)             /* (ISR) */
+/* (ISR) the ring into the stack; returns the notes struck, *kill set if a KILL came */
+static uint32_t cn_drain(cn_stack_t *s, uint32_t *kill)
 {
+    uint32_t ons = 0;
     while (cn_qr != cn_qw) {
         cn_ev_t e = cn_q[cn_qr % CN_Q];
         RING_PUBLISH();
         cn_qr++;
-        if (e.on == CN_PANIC) s->n = 0;
-        else if (e.on) cn_on(s, e.note, e.vel);
+        if (e.on == CN_PANIC || e.on == CN_KILL) { s->n = 0; if (e.on == CN_KILL) *kill = 1; }
+        else if (e.on) { cn_on(s, e.note, e.vel); ons++; }
         else cn_off(s, e.note);
     }
+    return ons;
 }

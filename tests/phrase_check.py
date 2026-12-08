@@ -6,7 +6,10 @@ Runs tests/run_host.sh tests/scripts/phrase.txt and checks two things:
   - the voice's own trace (chronos.c, host builds: "osc LO HI held N"): OSC1 / OSC2 on C4 / C4, C4 / G4, G4 / G4;
   - the sound itself (build/host/dinghy.wav): in each part, the oscillators' fundamentals are there and the ones
     that left are gone. ChronOS (the factory sound): OSC1 a saw at 8', OSC2 a square at 16' (an octave down).
-Also the level: peaks under full scale, nothing clipped, no level drop when the second note joins."""
+Also the level: peaks under full scale, nothing clipped, no level drop when the second note joins.
+The voice is checked dry (HOST_CFLAGS=-DCHRONOS_DRY: the echo off, its repeats would carry the notes that left);
+then the phrase again with ChronOS's echo: its tail rings after the last note, and nothing clips."""
+import os
 import math
 import struct
 import subprocess
@@ -39,19 +42,32 @@ def goertzel_db(x, f):
     return 20 * math.log10(best / (n / 4) / 32767 + 1e-12)
 
 
-def main():
-    out = subprocess.run(["sh", "tests/run_host.sh", "tests/scripts/phrase.txt"], capture_output=True, text=True)
+def render(cflags):
+    env = dict(os.environ, HOST_CFLAGS=cflags)
+    out = subprocess.run(["sh", "tests/run_host.sh", "tests/scripts/phrase.txt"], capture_output=True, text=True, env=env)
     if out.returncode:
         print(out.stdout, out.stderr)
+        return None
+    with wave.open("build/host/dinghy.wav") as w:
+        n = w.getnframes()
+        left = struct.unpack(f"<{2 * n}h", w.readframes(n))[0::2]
+    return out, left
+
+
+def rms_db(x):
+    return 20 * math.log10(math.sqrt(sum(v * v for v in x) / len(x)) / 32767 + 1e-12)
+
+
+def main():
+    r = render("-DCHRONOS_DRY")
+    if not r:
         return 1
+    out, left = r
     trace = []                                  # (ms, lo, hi, held)
     for line in out.stdout.splitlines():
         p = line.split()
         if len(p) == 7 and p[2] == "osc":
             trace.append((int(p[0]), int(p[3]), int(p[4]), int(p[6])))
-    with wave.open("build/host/dinghy.wav") as w:
-        n = w.getnframes()
-        left = struct.unpack(f"<{2 * n}h", w.readframes(n))[0::2]
     fail = 0
     rms_parts = []
     for a, b, notes, on, gone in PARTS:
@@ -82,6 +98,18 @@ def main():
     ok = rms_parts[1] >= rms_parts[0] * 0.7     # (-3 dB at most when the second note joins)
     fail |= not ok
     print(f"second note: rms {20 * math.log10(rms_parts[1] / rms_parts[0]):+.1f} dB {'ok' if ok else 'FAIL'}")
+    dry_tail = rms_db(left[3700 * FS // 1000:4200 * FS // 1000])
+    r = render("")                              # with the echo
+    if not r:
+        return 1
+    wet = r[1]
+    tail = rms_db(wet[3700 * FS // 1000:4200 * FS // 1000])
+    clipped = sum(1 for v in wet if abs(v) >= 32767)
+    pk = max(abs(v) for v in wet)
+    ok = tail > -50 and tail > dry_tail + 20 and not clipped
+    fail |= not ok
+    print(f"echo: tail 400-900 ms after the last note {tail:5.1f} dBFS (dry {dry_tail:5.1f}), "
+          f"peak {20 * math.log10(pk / 32767):5.1f} dBFS, {clipped} clipped {'ok' if ok else 'FAIL'}")
     print("phrase: " + ("FAIL" if fail else "ok"))
     return 1 if fail else 0
 

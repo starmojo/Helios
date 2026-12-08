@@ -18,6 +18,10 @@ complete source under the same licence too.
 | Chronos's DSP building blocks `firmware/src/chronos_dsp.h`, its tables `firmware/gen/chronos_tables.h` and their generator `tools/gen_tables.py` | Copyright (C) 2026 zvenson, from [OberVave](https://github.com/zvenson/obervave) 3.8 (`obv_dsp.h`, `tools/gen_tables.py`), taken unchanged but trimmed to what one voice uses |
 | Chronos's voice `firmware/src/chronos_voice.h` | the arithmetic Copyright (C) 2026 zvenson, from OberVave 3.8's `obv_engine.h`; reduced to one paraphonic voice for Chronos by the Chronos authors |
 | Chronos's held notes `firmware/src/chronos_notes.h`, `tests/notes_test.c`, `tests/phrase_check.py` | the Chronos authors; the paraphonic assignment after `terra_notes` in [Terracotta](https://github.com/starmojo/Terracotta) (GPL-3.0) |
+| Chronos's echo `firmware/src/chronos_fx.h` | the delay line, its tape slew and the feedback's tone Copyright (C) 2026 zvenson, from OberVave 3.8's `obv_fx.h`; the ping-pong echo and DELAY THROW by the Chronos authors |
+| Chronos's tunnel `firmware/src/chronos_tunnel.h` | the mechanics (portals growing with depth, twist, tilt, travel speed from pitch, attack waves) from [Meldream](https://github.com/starmojo/meldream)'s `firmware/src/mel_tunnel.h` (GPL-3.0); the Art Deco drawing, the sunburst, the chevrons, the sparks and the mapping to the voice by the Chronos authors |
+| The browser emulator `web/emu/` (`fm1_web.c`, `worklet.js`, `index.html`, `build.sh`), `tests/emu_check.mjs` | from Meldream's `web/emu/` (GPL-3.0), whose idea (the device clock driven by the audio the worklet asks for) is X0X's / Felucca's / FoMni's web/emu; adapted to Chronos (its controls, the Deco palette, FM-1 only) by the Chronos authors |
+| `tests/stage_check.py`, `tests/scripts/tunnel.txt` | the Chronos authors |
 
 ## Third-party material
 

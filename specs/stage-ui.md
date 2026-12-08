@@ -1,6 +1,6 @@
 # Stage UI on the M-VAVE FM-1
 
-**Status** · Design baseline from Terracotta, not yet built on Dinghy. Nothing here has been validated on hardware.
+**Status** · Phase 2 built HOME, GLO and the performance buttons (see [what is built](#what-is-built)); the rest is the design baseline from Terracotta. Nothing here has been validated on hardware.
 
 ## Live performance
 
@@ -28,7 +28,7 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | MASTER | Output level (the platform reads it). |
 | PRESETS | OSC1 footage: each step selects the adjacent register of 32′, 16′, 8′, 4′. |
 | ALGORITHM | OSC2 footage, the same four registers. With OCT− or OCT+ held: transpose within ±12 semitones, OSC2 footage unchanged. |
-| OCT− / OCT+ | Octave shift within ±3 on release. Both together reset octave and transpose. Holding both for five seconds is Dinghy's USB rescue; keep it. |
+| OCT− / OCT+ | Octave shift within ±3 on release. Both together reset octave and transpose. Dinghy's USB rescue is OCT− held at power-on (the platform's boot scan), so a reset gesture while running cannot reach it. |
 | SELECT | Primary or secondary page of the current mode. |
 | K1–K4 | The four parameters shown on the current page. |
 | HOME | Performance view: cutoff, resonance, mix, detune. |
@@ -44,6 +44,16 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | SAVE | Hold to save the current sound to the selected preset slot. |
 | SEL | Preset browser: SEL + PRESETS chooses a preset, release loads it. (Open: confirm on hardware that the gesture is reachable.) |
 | Keybed | Notes at the current octave and transpose. |
+
+## What is built
+
+Phase 2 (2026-12-08), on the host and in the emulator only:
+
+- HOME: K1 cutoff, K2 resonance, K3 mix, K4 OSC2 detune in cents. PRESETS, ALGORITHM, OCT−/OCT+ and transpose as in the control map; octave and transpose are kept in flash.
+- PLAY = HOLD, REC = DELAY THROW, SEQ = SYNC, ARP = KILL, with their LEDs (PLAY, REC, SEQ; HOME and GLO light for the page).
+- GLO: K1 MIDI channel, K2 clock sync, K3 tempo, K4 the click; SELECT pressed there steps VIBE LINK. Brightness is not in. The transport now runs only from an incoming MIDI clock, since PLAY is HOLD; tap tempo moved off REC with it.
+- MIDI CC 74 cutoff, 71 resonance, 5 both glides.
+- Not yet: ENV, LFO, FX and EDIT pages (phase 3), SAVE and the preset browser on SEL (phase 4). Footages and the K1–K4 values are not stored until presets exist.
 
 ## Gestures
 

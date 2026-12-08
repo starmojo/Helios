@@ -10,7 +10,11 @@
  *                                             a film of your firmware, e.g. ffmpeg -r 30 -i OUT-%05d.ppm ...)
  *   tests/run_host.sh [script] does it all (BOARD=smk37: the SMK-37 build); DINGHY_PERF=1: instructions per sample
  *
- * Change SCRIPT below to try your own app. */
+ * Change SCRIPT below to try your own app.
+ * With DINGHY_WEB too (web/emu/build.sh) it is the browser's fake FM-1 instead: web/emu/fm1_web.c. */
+#ifdef DINGHY_WEB
+#include "../web/emu/fm1_web.c"
+#else
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -402,3 +406,4 @@ int main(int argc, char **argv)
     app_main();
     return 0;
 }
+#endif /* DINGHY_WEB */

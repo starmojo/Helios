@@ -64,15 +64,22 @@ static void test_stack(void)
 static void test_ring(void)
 {
     cn_stack_t s;
+    uint32_t kill = 0, ons;
     memset(&s, 0, sizeof s);
     cn_post(1, 60, 100); cn_post(1, 67, 100); cn_post(0, 60, 0);
-    cn_drain(&s);
+    ons = cn_drain(&s, &kill);
+    CHECK(ons == 2 && !kill, "ring: two notes struck (%u), no kill", ons);
     expect(&s, 1, 67, 67, "ring: on on off, in order");
     cn_post(1, 72, 100);
     cn_post_panic();                            /* all notes off, then a new key before the ISR drains */
     cn_post(1, 48, 100);
-    cn_drain(&s);
+    cn_drain(&s, &kill);
     expect(&s, 1, 48, 48, "panic: the stack emptied first, the key after it kept");
+    CHECK(!kill, "panic is not a kill");
+    cn_post_kill();
+    cn_drain(&s, &kill);
+    expect(&s, 0, 0, 0, "KILL: the stack empty");
+    CHECK(kill, "KILL reported");
 }
 
 /* ---- the voice */
@@ -108,6 +115,20 @@ static void test_voice(void)
     CHECK(cv.inc1 == pitch_inc(67 * 256) && cv.inc2 == pitch_inc(55 * 256 + 20), "release: the pitches stay");
     blocks(3000);
     CHECK(cv.ae.stage == E_IDLE && cv_quiet(), "the release ends");
+
+    /* KILL: silent within one control block, the next key plays again */
+    post_drain(1, 60);
+    blocks(400);
+    CHECK(cv.amp1 > 0, "a key sounds");
+    cn_post_kill();
+    cv_block();
+    CHECK(cv.amp1 == 0 && !cv.gate && cv.ae.stage == E_IDLE, "KILL: amp %d at the end of its block", cv.amp1);
+    cv_block();
+    CHECK(cv_quiet(), "KILL: quiet a block later");
+    post_drain(1, 62);
+    CHECK(cv.gate && cv.ae.stage == E_ATT, "after KILL a new key starts the envelopes");
+    post_drain(0, 62);
+    blocks(3000);
 
     /* glide on OSC2 with its footage: from where it is, upwards only, no dip at the start (the offsets after it) */
     p.v[CP_GLIDE2] = 70;

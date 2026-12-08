@@ -34,7 +34,7 @@ What OberVave does not have, and Chronos adds: the paraphonic assignment (lowest
 
 ## Screen: Meldream
 
-[starmojo/meldream](https://github.com/starmojo/meldream), the author's own Dinghy app (a tape keyboard; it grew out of `dinghy.c`). Take the tunnel mechanics, `firmware/src/mel_tunnel.h`, restyled in Art Deco, and the drawing helpers it uses; see [Screen](screen.md). Its browser emulator (`web/emu`) already runs a Dinghy app with the tunnel and is the first choice for the Chronos emulator. Meldream's `STORE_MAGIC` is `MLDR`; Chronos must use its own.
+[starmojo/meldream](https://github.com/starmojo/meldream), the author's own Dinghy app (a tape keyboard; it grew out of `dinghy.c`). Take the tunnel mechanics, `firmware/src/mel_tunnel.h`, restyled in Art Deco, and the drawing helpers it uses; see [Screen](screen.md). Its browser emulator (`web/emu`) already runs a Dinghy app with the tunnel and is the first choice for the Chronos emulator. Taken in phase 2 as `web/emu/`: Meldream's `platform.c` includes its `fm1_web.c` itself, which Chronos may not change, so the web build sets `DINGHY_HOST` and `DINGHY_WEB` and `tests/host.c` hands over to `web/emu/fm1_web.c`; the main loop is split into `app_init` and `app_loop` so the page can run it a millisecond at a time. Meldream's `STORE_MAGIC` is `MLDR`; Chronos must use its own.
 
 ## Design: Terracotta
 

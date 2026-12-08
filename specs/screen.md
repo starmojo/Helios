@@ -1,5 +1,7 @@
 # Screen: the Art Deco tunnel
 
+**Status** · Phase 2 (2026-12-08): the tunnel on HOME, its overlay, the K1–K4 strip and GLOBAL's frame are built (`firmware/src/chronos_tunnel.h`, `chronos.c`) and rendered on the host (`tests/stage_check.py` → `build/host/tunnel-sheet.png`). Not yet: the sync flicker, the frames and graphs of the phase 3 pages, the corner fans. Colours not checked on a panel.
+
 Chronos's look is **Art Deco in gold and sand on black**: time as a machine-age ornament, the gilded sunburst and stepped frames of 1920s clocks, cinema facades and book covers. HOME is a tunnel the player travels through while playing; its portals are Deco frames and its centre is a sunburst dial. The other pages sit inside a stepped gold frame.
 
 The tunnel's mechanics come from Meldream ([starmojo/meldream](https://github.com/starmojo/meldream), `firmware/src/mel_tunnel.h`), the author's own Dinghy app, where they already run on the same platform and graphics. Meldream's neon blue-violet look is replaced by the Deco palette below. Terracotta's red-figure style is dropped.
@@ -43,7 +45,7 @@ Deco styling:
 | Tunnel | Driven by |
 | --- | --- |
 | Travel speed | Mean pitch of the two oscillators, glide included, weighted by level |
-| Portal shape | Morph between the OSC1 and OSC2 waveform shapes, weighted by the mixer blend (as Meldream's layer MIX). Saw: an octagon with one stepped edge; square: a rectangle with clipped corners; triangle: a circle with chevrons. Final shapes are a design task. |
+| Portal shape | Morph between the OSC1 and OSC2 waveform shapes, weighted by the mixer blend (as Meldream's layer MIX). Saw: an octagon with one stepped edge; pulse: a rectangle with clipped corners; saw + pulse (the voice has no triangle): a circle with chevrons. Final shapes are a design task. |
 | Twist | OSC2 detune: unison is straight, detune twists the tunnel |
 | Portal spacing | Footage difference between the oscillators |
 | Depth of gold | Filter cutoff: a closed filter fades more portals to bronze |
