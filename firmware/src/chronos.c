@@ -5,7 +5,7 @@
  * MIDI over USB and the TRS jack, USB audio, keys, knobs, LEDs, the screen, flash storage; the FM-1 and the SMK-37),
  * and the kit_*.h files bring MIDI, the clock, the backup, VIBE LINK and FM-1 Mirror.
  *
- *   keys       play the voice (the factory sound TERRACOTTA); the notes go out over USB-MIDI too, on the MIDI channel
+ *   keys       play the voice (the factory sound ChronOS); the notes go out over USB-MIDI too, on the MIDI channel
  *   OCT- OCT+  the octave (kept in flash)
  *   PRESETS    the MIDI channel: OMNI (in: all, out: 1) or 1..16
  *   PLAY       starts / stops the transport (our own tempo; with a MIDI clock coming in, the master leads)
@@ -206,7 +206,7 @@ static void draw_head(void)
 {
     lcd_fill(0, 0, 240, 240, C_BLACK);
     draw_text_box(0, 18, 240, &FONT_L, APP_NAME, C_ACC, 1);
-    draw_text_box(0, 52, 240, &FONT_S, "TERRACOTTA  v" APP_VER, C_OFF, 1);
+    draw_text_box(0, 52, 240, &FONT_S, "ChronOS  v" APP_VER, C_OFF, 1);
 }
 
 static char *put_note(char *p, uint32_t note)

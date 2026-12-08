@@ -38,9 +38,9 @@ enum { CT_O1, CT_O2, CT_BOTH };                 /* the LFO's pitch: to OSC1, OSC
 
 typedef struct { uint8_t v[NCP]; char name[11]; } cv_patch_t;
 
-/* TERRACOTTA (specs/voice.md#factory-sound): saw at 8', square at 16', OSC2 8 cents up, light drive, the cutoff about
+/* ChronOS, the factory sound (specs/voice.md#factory-sound; Terracotta's TERRACOTTA, renamed): saw at 8', square at 16', OSC2 8 cents up, light drive, the cutoff about
  * two thirds open with a moderate resonance, a short filter envelope. (Its quarter of echo comes with the echo.) */
-static const cv_patch_t CV_TERRACOTTA = {{
+static const cv_patch_t CV_CHRONOS = {{
     [CP_O1_WAVE] = CW_SAW, [CP_O1_FOOT] = CFT_8, [CP_O1_PW] = 64, [CP_O1_LVL] = 104,
     [CP_O2_WAVE] = CW_PLS, [CP_O2_FOOT] = CFT_16, [CP_O2_PW] = 64, [CP_O2_LVL] = 112, [CP_O2_FINE] = 74,
     [CP_SYNC] = 0, [CP_XMOD] = 0, [CP_NOISE] = 0, [CP_DRIVE] = 28,
@@ -51,7 +51,7 @@ static const cv_patch_t CV_TERRACOTTA = {{
     [CP_LFO_SHAPE] = CL_TRI, [CP_LFO_RATE] = 70, [CP_LFO_PITCH] = 0, [CP_LFO_PITCH_TO] = CT_BOTH, [CP_LFO_FLT] = 0,
     [CP_LFO_PWM] = 0, [CP_LFO_AMP] = 0,
     [CP_VEL_AMP] = 40, [CP_VEL_FLT] = 20, [CP_VINTAGE] = 30, [CP_VOLUME] = 112,
-}, "TERRACOTTA"};
+}, "ChronOS"};
 
 /* ---- envelopes: analog RC curves per control block (CTL frames), level Q24 (OberVave's env_tick) */
 #define ENV_ONE (1 << 24)
@@ -106,7 +106,7 @@ static struct {
     uint32_t gate, vel, played;
 } cv;
 
-static const cv_patch_t *cv_p = &CV_TERRACOTTA; /* the sound (main loop may point it elsewhere) */
+static const cv_patch_t *cv_p = &CV_CHRONOS;    /* the sound (main loop may point it elsewhere) */
 static cn_stack_t cv_held;                      /* (ISR) the held notes */
 
 /* the controllers, written by the app (main loop or the ISR before cv_render) */

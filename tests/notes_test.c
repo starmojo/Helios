@@ -83,7 +83,7 @@ static void test_voice(void)
 {
     static cv_patch_t p;
     uint32_t i, inc0, prev, dips = 0;
-    p = CV_TERRACOTTA;
+    p = CV_CHRONOS;
     p.v[CP_VINTAGE] = 0;                        /* no drift: exact pitches */
     cv_p = &p;
     memset(&cv, 0, sizeof cv);

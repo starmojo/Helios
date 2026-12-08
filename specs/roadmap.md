@@ -16,7 +16,7 @@
   - `APP_NAME` and `SCREEN_NAME` = `CHRONOS`;
   - `chronos_voice.h`, OberVave's engine reduced to one voice;
   - `chronos_notes.h`, the held-note stack and the paraphonic assignment ([voice](voice.md#note-assignment));
-  - the keybed, MIDI through `kit_midi.h`, and the `TERRACOTTA` sound as the default.
+  - the keybed, MIDI through `kit_midi.h`, and the factory sound `ChronOS` as the default.
 - **Exit:**
   - a host WAV of C4, then C4 + G4, then release C4 has OSC1 and OSC2 on the expected notes;
   - the audio block is measured with `fm1_ticks()` on the host model;
@@ -95,4 +95,4 @@
 - **CPU.** One voice, echo, chorus and reverb should fit in half the block. Phase 1 on the host: ~290 instructions a sample for the whole audio block with the voice (sloopDX's engines, which fit the chip, ~1000-1500); the effects are not in yet and nothing is measured on a device. OberVave's second core is the fallback.
 - **Tunnel frame time.** Meldream has not measured it on hardware; drawing must not delay MIDI (`LCD_IDLE`).
 - **OberVave coupling.** Resolved for the voice: its DSP blocks came over unchanged, the voice arithmetic was rewritten around one voice. The effects (`obv_fx.h`) read OberVave's patch and tempo and share the second core's job; they need the same treatment in phase 2-3.
-- **Factory sound.** `TERRACOTTA` will change character with the new oscillators and filter; tune by ear.
+- **Factory sound.** `ChronOS` (Terracotta's `TERRACOTTA`) will change character with the new oscillators and filter; tune by ear.

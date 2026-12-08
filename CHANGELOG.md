@@ -20,7 +20,7 @@ Terracotta's design) and the roadmap in `specs/`.
   both oscillators; two or more: OSC1 the lowest, OSC2 the highest; a new key does not retrigger the envelopes; after
   the last key the pitches stay for the release. Footage, OSC2's detune, transpose, bend and the LFO are added after the
   glide, so a glide never dips.
-- **TERRACOTTA** is the sound at power-on (saw 8', square 16' +8 cents, LP24, light drive), peaking near -3 dBFS
+- **ChronOS** (Terracotta's TERRACOTTA, renamed) is the sound at power-on (saw 8', square 16' +8 cents, LP24, light drive), peaking near -3 dBFS
   through a soft output stage. No echo yet (phase 2).
 - **The audio block's time** (`fm1_ticks()`) in GLOBAL's title, the worst of 2 s; the host prints its own. Measured on
   the host with callgrind: the whole `app_audio` ~290 instructions a sample with two keys held, the voice alone

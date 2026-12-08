@@ -55,11 +55,11 @@ Ranges and curves follow the OberVave engine where Chronos takes it over (see [S
 
 ## Factory sound
 
-`TERRACOTTA`, carried over from Terracotta: saw at 8′ and square at 16′, OSC2 detuned by 8 cents, light drive, cutoff about two thirds open with moderate resonance, short filter envelope, and a quarter of echo. It will not sound identical to Terracotta's render, because the oscillators and filter change; match it by ear. Phase 1 has it without the echo (`CV_TERRACOTTA` in `chronos_voice.h`, on OberVave's parameter scales: LP24, cutoff 80, resonance 44, drive 28); the echo joins with the first echo in phase 2.
+`ChronOS` (Terracotta's `TERRACOTTA`, renamed so the sound is not confused with the earlier project): saw at 8′ and square at 16′, OSC2 detuned by 8 cents, light drive, cutoff about two thirds open with moderate resonance, short filter envelope, and a quarter of echo. It will not sound identical to Terracotta's render, because the oscillators and filter change; match it by ear. Phase 1 has it without the echo (`CV_CHRONOS` in `chronos_voice.h`, on OberVave's parameter scales: LP24, cutoff 80, resonance 44, drive 28); the echo joins with the first echo in phase 2.
 
 ## Validation
 
 - Play a single note, add a second, and release either note. Check pitch assignment with one, two and three keys held, and sweep cutoff while both notes sound.
 - Glide between two paraphonic intervals: each oscillator glides on its own line, with no dip at the start.
 - Listen to a dry detuned bass, a hard-sync lead with a filter sweep, and a short phrase through the lo-fi echo. Compare with the Erebus reference at matched output level.
-- Measure the audio block with `fm1_ticks()`: voice and effects under half of 5.8 ms. GLOBAL's title shows the worst block of the last 2 s; host builds print theirs (the computer's clock, not the chip's). Instruction counts on the host (`valgrind --tool=callgrind --toggle-collect='app_audio*'`, WSL has no perf counters): phase 1, TERRACOTTA with two keys, ~290 a sample for the whole `app_audio`; the voice alone 260-320 (worst case: saw + pulse on both, sync, X-MOD, noise, drive, LP24, every LFO target).
+- Measure the audio block with `fm1_ticks()`: voice and effects under half of 5.8 ms. GLOBAL's title shows the worst block of the last 2 s; host builds print theirs (the computer's clock, not the chip's). Instruction counts on the host (`valgrind --tool=callgrind --toggle-collect='app_audio*'`, WSL has no perf counters): phase 1, ChronOS with two keys, ~290 a sample for the whole `app_audio`; the voice alone 260-320 (worst case: saw + pulse on both, sync, X-MOD, noise, drive, LP24, every LFO target).

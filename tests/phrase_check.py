@@ -5,7 +5,7 @@
 Runs tests/run_host.sh tests/scripts/phrase.txt and checks two things:
   - the voice's own trace (chronos.c, host builds: "osc LO HI held N"): OSC1 / OSC2 on C4 / C4, C4 / G4, G4 / G4;
   - the sound itself (build/host/dinghy.wav): in each part, the oscillators' fundamentals are there and the ones
-    that left are gone. TERRACOTTA: OSC1 a saw at 8', OSC2 a square at 16' (an octave down).
+    that left are gone. ChronOS (the factory sound): OSC1 a saw at 8', OSC2 a square at 16' (an octave down).
 Also the level: peaks under full scale, nothing clipped, no level drop when the second note joins."""
 import math
 import struct
