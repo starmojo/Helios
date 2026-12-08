@@ -1,0 +1,2 @@
+# LF everywhere: the shell scripts and tools also run from a Windows checkout under WSL
+* text=auto eol=lf
