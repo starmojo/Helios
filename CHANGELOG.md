@@ -4,6 +4,12 @@ Every Dinghy release. The packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## Chronos – Unreleased
+
+**Chronos starts from Dinghy 0.6.1.** Specifications for the instrument, before any code changes:
+[SPEC.md](SPEC.md), with the voice, the stage UI, the Art Deco tunnel screen, the sources (OberVave's engine, Meldream's tunnel,
+Terracotta's design) and the roadmap in `specs/`.
+
 ## 0.6.1 – 2026-11-26
 
 **The newer FM-1s' screen.** The units with the FM-1 / M-VAVE logo under the screen (most with the UC25HQ80 flash,

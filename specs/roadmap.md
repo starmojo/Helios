@@ -1,0 +1,98 @@
+# Roadmap
+
+**Status** · Planned, 2026-12-08. The repository is an unchanged Dinghy 0.6.1. Each phase ends with its exit check; do not start the next one before it passes.
+
+## Preparation
+
+1. Install the toolchain from the [README](../README.md) (`tools/get_toolchain.sh`) and the JieLi AC79 SDK boot files the packaging needs. Terracotta's machine lacked `AC79_SDK`; [setup-fm1-toolchain](https://github.com/DimmKirr/setup-fm1-toolchain) shows the steps.
+2. Build unchanged Dinghy (`./build.sh`) and run `tests/run_host.sh` and `tests/run_tests.sh`. Record the results before changing anything.
+3. Clone OberVave and Meldream next to this repository and read `obv_engine.h`, `obv_fx.h` and `mel_tunnel.h` ([Sources](sources.md)).
+4. Optional: install OberVave or Meldream on a spare FM-1 through the hub to confirm the platform on the target hardware revision.
+
+## Phase 1 — Sound on Dinghy
+
+- **Build:**
+  - rename the app: `firmware/src/chronos.c` replaces `dinghy.c`;
+  - `APP_NAME` and `SCREEN_NAME` = `CHRONOS`;
+  - `chronos_voice.h`, OberVave's engine reduced to one voice;
+  - `chronos_notes.h`, the held-note stack and the paraphonic assignment ([voice](voice.md#note-assignment));
+  - the keybed, MIDI through `kit_midi.h`, and the `TERRACOTTA` sound as the default.
+- **Exit:**
+  - a host WAV of C4, then C4 + G4, then release C4 has OSC1 and OSC2 on the expected notes;
+  - the audio block is measured with `fm1_ticks()` on the host model;
+  - Dinghy's tests still pass.
+
+## Phase 2 — Stage controls and the tunnel
+
+- **Build:**
+  - HOME with K1–K4;
+  - both footage encoders, octave and transpose;
+  - HOLD, KILL, DELAY THROW (with a first echo);
+  - `chronos_tunnel.h` from Meldream, driven by the voice ([screen](screen.md));
+  - the browser emulator from Meldream's `web/emu`.
+- **Exit:**
+  - the HOME steps of the [hardware validation](stage-ui.md#hardware-validation) pass in the emulator;
+  - host PNGs of the tunnel states listed in the screen spec.
+
+## Phase 3 — The Erebus voice
+
+- **Build:**
+  - hard sync on SEQ;
+  - two glides;
+  - filter ADSR, key tracking, LFO;
+  - the lo-fi echo character, chorus, phaser, reverb;
+  - the ENV, LFO, FX, EDIT and GLO pages with their graphs;
+  - the tunnel's sync flicker.
+- **Exit:**
+  - the [voice validation](voice.md#validation) phrases sound right against the Erebus reference;
+  - the audio block stays under half of 5.8 ms;
+  - otherwise, the reverb moves to the second core.
+
+## Phase 4 — Storage and release
+
+- **Build:**
+  - presets in blobs, with a Chronos format and SAVE;
+  - settings;
+  - `kit_backup.h` with a Chronos tag;
+  - package identity;
+  - the loader screen;
+  - the README rewritten for Chronos;
+  - a CI release.
+- **Exit:** on a physical FM-1, in order:
+  1. install;
+  2. play;
+  3. save, power cycle and reload;
+  4. back up and restore;
+  5. USB rescue;
+  6. return to stock firmware.
+
+## Identity
+
+- **Package:** an unused `FM-1_9NN` in `tools/build.py` (`BOARD_PREFIX`, `PRODUCT`). Taken:
+  - `900` SLOOP;
+  - `91N` Felucca;
+  - `93N` sloopDX;
+  - `9537`, `9538` OberVave (3.7, 3.8);
+  - `97N` zp12;
+  - `98N`;
+  - `99N` Dinghy;
+  - Meldream's own identity.
+
+  Check the Firmware Hub list before choosing.
+- **Data:**
+  - `STORE_MAGIC` in `firmware/src/store.h`, derived from the name (for example `CHRN`);
+  - an SMK-37 `DATA_FAMILY` of its own.
+- **Names:**
+  - `chronos-X.Y.fwsc`;
+  - `SCREEN_COLOUR` = `C_GOLD` (RGB 212, 175, 55; RGB565 `0xD566`);
+  - a logo of its own, replacing `assets/logo.svg`;
+  - the Firmware Hub list is unchecked for the name (a GitHub search on 2026-12-08 found no FM-1 firmware named Chronos).
+- **Credits:** add each source to `LICENSING.md`. Felucca, SLOOP and Dinghy are already there; add OberVave, Meldream, FMEL-1 and Terracotta when code is taken.
+
+## Risks
+
+- **No hardware run yet.** Neither Terracotta nor Chronos has run on a physical FM-1. Dinghy 0.3 was tested on one; later Dinghy versions on the host and inside OberVave.
+- **CPU.** One voice, echo, chorus and reverb should fit in half the block; nobody has measured it. OberVave's second core is the fallback.
+- **Tunnel frame time.** Meldream has not measured it on hardware; drawing must not delay MIDI (`LCD_IDLE`).
+- **OberVave coupling.** The engine is written for eight voice cards and voice modes; reducing it may take more than deleting code.
+- **Factory sound.** `TERRACOTTA` will change character with the new oscillators and filter; tune by ear.

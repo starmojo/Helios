@@ -1,5 +1,8 @@
 <p align="center"><img src="assets/logo.svg" width="96" alt="Dinghy"></p>
 
+> **Chronos.** This repository is becoming Chronos, an Erebus-inspired live synth for the M-VAVE FM-1 built on Dinghy.
+> The plan and the specifications are in [SPEC.md](SPEC.md). Until phase 1 lands, the code and the text below are Dinghy's.
+
 # Dinghy
 
 **The smallest firmware for the M-VAVE FM-1 to build your own on.**
