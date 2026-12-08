@@ -1,0 +1,295 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * The voice's arithmetic is OberVave's (Copyright (C) 2026 zvenson, firmware/src/obv_engine.h v3.8: voice_block,
+ * voice_render, env_tick, lfo_shape, block_globals), reduced to one paraphonic voice for Chronos. */
+/* Chronos: one voice, two oscillators, one filter and amplifier (specs/voice.md).
+ *
+ *   OSC1 + OSC2 (+ noise) -> mix -> drive (tanh) -> filter (LP24 ladder / LP12 SVF) -> soft knee -> amp
+ *
+ * Each oscillator has its own note (chronos_notes.h: lowest / highest held key), its own glide and its own slow drift,
+ * so a paraphonic interval glides as two lines and the two oscillators beat against each other as two analog ones
+ * would. Footage, OSC2's fine detune, transpose, bend and the LFO are added AFTER the glide: a new note glides from
+ * where the oscillator is, with no dip (Terracotta added them before and dipped).
+ *
+ * Runs in the audio ISR: cv_render(out, n) adds the voice, mono in both channels, Q15-ish (the app's output stage
+ * soft-clips it). Integers only, no 64-bit division. Parameters are bytes 0..127 on OberVave's scales, so its tables
+ * (firmware/gen/chronos_tables.h) carry over unchanged. */
+#pragma once
+#include "chronos_dsp.h"
+#include "chronos_notes.h"
+
+/* ---- the sound's parameters, one byte each */
+enum {
+    CP_O1_WAVE, CP_O1_FOOT, CP_O1_PW, CP_O1_LVL,
+    CP_O2_WAVE, CP_O2_FOOT, CP_O2_PW, CP_O2_LVL, CP_O2_FINE, CP_SYNC, CP_XMOD,
+    CP_NOISE, CP_DRIVE,
+    CP_FTYPE, CP_CUTOFF, CP_RESO, CP_FENV_AMT, CP_KEYTRK,
+    CP_FA, CP_FD, CP_FS, CP_FR,
+    CP_AA, CP_AD, CP_AS, CP_AR,
+    CP_GLIDE1, CP_GLIDE2,
+    CP_LFO_SHAPE, CP_LFO_RATE, CP_LFO_PITCH, CP_LFO_PITCH_TO, CP_LFO_FLT, CP_LFO_PWM, CP_LFO_AMP,
+    CP_VEL_AMP, CP_VEL_FLT, CP_VINTAGE, CP_VOLUME,
+    NCP
+};
+enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH };      /* waves: the bits are OSC_SAW / OSC_PLS (chronos_dsp.h) */
+enum { CF_LP24, CF_LP12 };
+enum { CFT_32, CFT_16, CFT_8, CFT_4 };          /* footage: 32' 16' 8' 4' = -24 -12 0 +12 semitones */
+enum { CL_TRI, CL_SAW, CL_RAMP, CL_SQR, CL_SH, CL_RND };
+enum { CT_O1, CT_O2, CT_BOTH };                 /* the LFO's pitch: to OSC1, OSC2 or both */
+
+typedef struct { uint8_t v[NCP]; char name[11]; } cv_patch_t;
+
+/* TERRACOTTA (specs/voice.md#factory-sound): saw at 8', square at 16', OSC2 8 cents up, light drive, the cutoff about
+ * two thirds open with a moderate resonance, a short filter envelope. (Its quarter of echo comes with the echo.) */
+static const cv_patch_t CV_TERRACOTTA = {{
+    [CP_O1_WAVE] = CW_SAW, [CP_O1_FOOT] = CFT_8, [CP_O1_PW] = 64, [CP_O1_LVL] = 104,
+    [CP_O2_WAVE] = CW_PLS, [CP_O2_FOOT] = CFT_16, [CP_O2_PW] = 64, [CP_O2_LVL] = 112, [CP_O2_FINE] = 74,
+    [CP_SYNC] = 0, [CP_XMOD] = 0, [CP_NOISE] = 0, [CP_DRIVE] = 28,
+    [CP_FTYPE] = CF_LP24, [CP_CUTOFF] = 80, [CP_RESO] = 44, [CP_FENV_AMT] = 86, [CP_KEYTRK] = 64,
+    [CP_FA] = 0, [CP_FD] = 56, [CP_FS] = 36, [CP_FR] = 52,
+    [CP_AA] = 2, [CP_AD] = 58, [CP_AS] = 110, [CP_AR] = 56,
+    [CP_GLIDE1] = 0, [CP_GLIDE2] = 0,
+    [CP_LFO_SHAPE] = CL_TRI, [CP_LFO_RATE] = 70, [CP_LFO_PITCH] = 0, [CP_LFO_PITCH_TO] = CT_BOTH, [CP_LFO_FLT] = 0,
+    [CP_LFO_PWM] = 0, [CP_LFO_AMP] = 0,
+    [CP_VEL_AMP] = 40, [CP_VEL_FLT] = 20, [CP_VINTAGE] = 30, [CP_VOLUME] = 112,
+}, "TERRACOTTA"};
+
+/* ---- envelopes: analog RC curves per control block (CTL frames), level Q24 (OberVave's env_tick) */
+#define ENV_ONE (1 << 24)
+#define LEVEL_FLOOR 2048                        /* -78 dB: a release below this is over */
+enum { E_IDLE, E_ATT, E_DEC, E_SUS, E_REL };
+typedef struct { uint32_t stage; int32_t level; } env_t;
+
+static inline void env_tick(env_t *e, uint32_t a, uint32_t d, int32_t sus, uint32_t r, int32_t gate)
+{
+    if (gate && (e->stage == E_IDLE || e->stage >= E_REL)) e->stage = E_ATT;   /* (a key held through: no retrigger) */
+    if (!gate && e->stage && e->stage < E_REL) e->stage = E_REL;
+    switch (e->stage) {
+    case E_ATT:
+        e->level += (int32_t)(((int64_t)(ENV_ONE + (ENV_ONE * 3 >> 3) - e->level) * (int32_t)ENV_K_ATT[a]) >> 24);
+        if (e->level >= ENV_ONE) { e->level = ENV_ONE; e->stage = E_DEC; }   /* (aims at 1.3, stops at 1.0) */
+        break;
+    case E_DEC:
+        e->level += (int32_t)(((int64_t)(sus - e->level) * (int32_t)ENV_K_DEC[d]) >> 24) - 16;
+        if (e->level <= sus + 64) { e->level = sus; e->stage = E_SUS; }
+        break;
+    case E_SUS:
+        e->level = sus;                         /* the knob moves it */
+        break;
+    case E_REL:
+        e->level += (int32_t)(((int64_t)(0 - e->level) * (int32_t)ENV_K_DEC[r]) >> 24) - 32;
+        if (e->level < LEVEL_FLOOR) { e->level = 0; e->stage = E_IDLE; }
+        break;
+    default:
+        e->level = 0;
+    }
+}
+
+/* ---- the voice */
+static const int16_t CV_VINT_TUNE8[2] = {-20, 12};   /* OberVave's first two voice cards: each oscillator a little off */
+static const int16_t CV_VINT_CUT8 = -300;
+static const int8_t CV_FOOT_SEMI[4] = {-24, -12, 0, 12};
+
+static struct {
+    osc_t o1, o2;
+    uint32_t rnd1, rnd2;                        /* the noise and each oscillator's drift */
+    env_t fe, ae;
+    svf_state_t f;
+    svf_coef_t c;
+    lad_state_t lad;
+    lad_coef_t lc;
+    uint32_t inc1, inc2, pw1, pw2;              /* this block's oscillator settings */
+    int32_t amp0, amp1;                         /* Q15 at the block's start and end */
+    int32_t pitch16[2], target16[2];            /* Q16 semitones: each oscillator's glide */
+    int32_t drift[2];                           /* the vintage random walk, one per oscillator */
+    int32_t cut_sm, reso_sm;                    /* CUTOFF and RESO slewed (Q8), ~23 ms */
+    uint32_t lfo_ph, lfo_a, lfo_b;
+    uint32_t gate, vel, played;
+} cv;
+
+static const cv_patch_t *cv_p = &CV_TERRACOTTA; /* the sound (main loop may point it elsewhere) */
+static cn_stack_t cv_held;                      /* (ISR) the held notes */
+
+/* the controllers, written by the app (main loop or the ISR before cv_render) */
+static int32_t cv_bend8;                        /* bend, Q8 semitones */
+static int32_t cv_transpose;                    /* semitones */
+static uint32_t cv_mod;                         /* the mod wheel 0..127: vibrato from the LFO */
+
+/* ISR -> main loop */
+static volatile uint32_t cv_ui_note[2], cv_ui_n;   /* the oscillators' notes as last assigned, how many keys are held */
+
+static void cv_init(void)
+{
+    cv.rnd1 = 0x12345678u + 0x9E3779B9u;
+    cv.rnd2 = 0x2468ACF0u + 0x9E3779B9u;
+    cv.o1.ph = xorshift(&cv.rnd1);              /* free-running oscillators start anywhere */
+    cv.o2.ph = xorshift(&cv.rnd2);
+    cv.lfo_a = xorshift(&cv.rnd1);
+    cv.lfo_b = xorshift(&cv.rnd2);
+    cv.pitch16[0] = cv.pitch16[1] = cv.target16[0] = cv.target16[1] = 60 << 16;
+}
+
+static int32_t cv_lfo_shape(uint32_t ph, uint32_t shape)
+{
+    int32_t p, a, b;
+    switch (shape) {
+    case CL_TRI:
+        p = (int32_t)((ph + 0x40000000u) >> 15);
+        return p < 65536 ? p - 32768 : 98303 - p;
+    case CL_SAW: return 32767 - (int32_t)(ph >> 16);
+    case CL_RAMP: return (int32_t)(ph >> 16) - 32768;
+    case CL_SQR: return ph < 0x80000000u ? 32767 : -32767;
+    case CL_SH: return (int32_t)(cv.lfo_b >> 16) - 32768;
+    default:                                    /* smooth random: a line from one random value to the next */
+        a = (int32_t)(cv.lfo_a >> 16) - 32768; b = (int32_t)(cv.lfo_b >> 16) - 32768;
+        return a + (int32_t)(((int64_t)(b - a) * (ph >> 8)) >> 24);
+    }
+}
+
+static inline uint32_t cv_pw_mod(uint32_t base, int32_t mod)
+{
+    int64_t p = (int64_t)base + (int64_t)mod * 256;
+    if (p < (1 << 26)) p = 1 << 26;
+    if (p > (int64_t)0xFFFFFFFFu - (1 << 26)) p = (int64_t)0xFFFFFFFFu - (1 << 26);
+    return (uint32_t)p;
+}
+
+static inline void cv_glide(uint32_t o, uint32_t k)
+{
+    int32_t diff = cv.target16[o] - cv.pitch16[o], step;
+    if (!diff) return;
+    if (!k || (diff > -64 && diff < 64)) { cv.pitch16[o] = cv.target16[o]; return; }
+    step = (int32_t)(((int64_t)diff * (int32_t)k) >> 16);
+    if (!step) step = diff > 0 ? 1 : -1;        /* (a slow glide's last fraction of a cent: it lands, never stalls) */
+    cv.pitch16[o] += step;
+}
+
+/* one control block: the notes, the glides, the envelopes, the LFO, pitch, cutoff, amp */
+static void cv_block(void)
+{
+    const uint8_t *pv = cv_p->v;
+    uint32_t n, lo = 0, hi = 0, old;
+    int32_t d, fenv, lfo, lfo_to, p1, p2, kp, cut, vint = pv[CP_VINTAGE], a, velg, trem, sus_f, sus_a, reso_k;
+
+    /* the notes: the first key starts the envelopes, more keys only move the oscillators (legato) */
+    cn_drain(&cv_held);
+    n = cn_assign(&cv_held, &lo, &hi);
+    if (n) {
+        cv.target16[0] = (int32_t)lo << 16;
+        cv.target16[1] = (int32_t)hi << 16;
+        if (!cv.gate) {
+            cv.vel = cv_held.vel[cv_held.n - 1u];
+            if (!cv.played || !pv[CP_GLIDE1]) cv.pitch16[0] = cv.target16[0];   /* (a glide starts where it was) */
+            if (!cv.played || !pv[CP_GLIDE2]) cv.pitch16[1] = cv.target16[1];
+            cv.played = 1;
+        }
+        cv_ui_note[0] = lo; cv_ui_note[1] = hi;
+    }
+    cv.gate = n != 0;
+    cv_ui_n = n;
+    cv_glide(0, pv[CP_GLIDE1] ? GLIDE_K[pv[CP_GLIDE1]] : 0u);
+    cv_glide(1, pv[CP_GLIDE2] ? GLIDE_K[pv[CP_GLIDE2]] : 0u);
+
+    sus_f = pv[CP_FS] * (ENV_ONE / 127);
+    sus_a = pv[CP_AS] * (ENV_ONE / 127);
+    env_tick(&cv.fe, pv[CP_FA], pv[CP_FD], sus_f, pv[CP_FR], (int32_t)cv.gate);
+    env_tick(&cv.ae, pv[CP_AA], pv[CP_AD], sus_a, pv[CP_AR], (int32_t)cv.gate);
+    fenv = cv.fe.level >> 9;                    /* Q15 */
+
+    old = cv.lfo_ph;                            /* the LFO, free running */
+    cv.lfo_ph += LFO_INC[pv[CP_LFO_RATE] & 127u];
+    if (cv.lfo_ph < old) { cv.lfo_a = cv.lfo_b; cv.lfo_b = xorshift(&cv.rnd1); }
+    lfo = cv_lfo_shape(cv.lfo_ph, pv[CP_LFO_SHAPE]);
+
+    /* vintage: a slow random walk on each oscillator's pitch */
+    cv.drift[0] += (int32_t)(xorshift(&cv.rnd1) & 31u) - 16;
+    cv.drift[0] -= cv.drift[0] >> 11;
+    cv.drift[1] += (int32_t)(xorshift(&cv.rnd2) & 31u) - 16;
+    cv.drift[1] -= cv.drift[1] >> 11;
+
+    /* pitch, Q8 semitones: the gliding base, then the offsets */
+    d = cv_bend8 + cv_transpose * 256 + ((lfo * (int32_t)cv_mod * 4) >> 15);   /* the mod wheel's vibrato */
+    lfo_to = (lfo * ((pv[CP_LFO_PITCH] * pv[CP_LFO_PITCH]) >> 7) * 24) >> 15;
+    p1 = (cv.pitch16[0] >> 8) + d + CV_FOOT_SEMI[pv[CP_O1_FOOT] & 3u] * 256
+       + ((CV_VINT_TUNE8[0] * vint) >> 7) + ((cv.drift[0] * vint) >> 10)
+       + (pv[CP_LFO_PITCH_TO] != CT_O2 ? lfo_to : 0);
+    p2 = (cv.pitch16[1] >> 8) + d + CV_FOOT_SEMI[pv[CP_O2_FOOT] & 3u] * 256 + ((int32_t)pv[CP_O2_FINE] - 64) * 2
+       + ((CV_VINT_TUNE8[1] * vint) >> 7) + ((cv.drift[1] * vint) >> 10)
+       + (pv[CP_LFO_PITCH_TO] != CT_O1 ? lfo_to : 0);
+    cv.inc1 = pitch_inc(p1);
+    cv.inc2 = pitch_inc(p2);
+    d = lfo * ((pv[CP_LFO_PWM] * pv[CP_LFO_PWM]) >> 7);
+    cv.pw1 = cv_pw_mod(((uint32_t)pv[CP_O1_PW] << 25) + (1u << 24), d);
+    cv.pw2 = cv_pw_mod(((uint32_t)pv[CP_O2_PW] << 25) + (1u << 24), d);
+
+    /* cutoff, Q8 semitones. Key tracking follows the middle of the two oscillators' (gliding) pitches. */
+    cv.cut_sm += ((pv[CP_CUTOFF] << 8) - cv.cut_sm) >> 6;   /* tau = 64 blocks = 23 ms */
+    cv.reso_sm += ((pv[CP_RESO] << 8) - cv.reso_sm) >> 6;
+    kp = ((cv.pitch16[0] + cv.pitch16[1]) >> 9) - 60 * 256;
+    cut = cv.cut_sm + 8 * 256 + ((fenv * ((int32_t)pv[CP_FENV_AMT] - 64) * 390) >> 15)
+        + ((kp * pv[CP_KEYTRK] * 2) >> 8) + (((int32_t)cv.vel - 64) * pv[CP_VEL_FLT] >> 1)
+        + ((lfo * ((pv[CP_LFO_FLT] * pv[CP_LFO_FLT]) >> 7) * 97) >> 15)
+        + ((CV_VINT_CUT8 * vint) >> 7) + ((cv.drift[0] * vint) >> 7);
+    reso_k = 8192 - cv.reso_sm * 8400 / (127 * 256);
+    if (pv[CP_FTYPE] == CF_LP24) lad_coef(&cv.lc, cut, (8192 - reso_k) >> 1);
+    else svf_coef(&cv.c, cut, reso_k);
+
+    /* amp */
+    velg = 32767 - ((((127 - (int32_t)cv.vel) * (int32_t)pv[CP_VEL_AMP]) >> 7) * 258);
+    trem = 32767 - (((32767 - lfo) * pv[CP_LFO_AMP]) >> 8);
+    cv.amp0 = cv.amp1;
+    a = (int32_t)(((int64_t)(cv.ae.level >> 9) * velg >> 15) * trem >> 15);
+    cv.amp1 = (a * ((pv[CP_VOLUME] * pv[CP_VOLUME]) >> 2)) >> 12;
+}
+
+static int cv_quiet(void) { return cv.ae.stage == E_IDLE && !cv.gate && !cv.amp0 && !cv.amp1; }
+
+/* the samples of one control block into out (stereo frames, mono in both) */
+static void cv_render_block(int32_t *out)
+{
+    const uint8_t *pv = cv_p->v;
+    uint32_t i, inc1 = cv.inc1, inc2 = cv.inc2, pw1 = cv.pw1, pw2 = cv.pw2, d1 = inc1 >> 15, d2 = inc2 >> 15;
+    uint32_t w1 = pv[CP_O1_WAVE] & 3u, w2 = pv[CP_O2_WAVE] & 3u, sy = pv[CP_SYNC], lp24 = pv[CP_FTYPE] == CF_LP24;
+    uint32_t xq = (uint32_t)((pv[CP_XMOD] * pv[CP_XMOD]) >> 7);
+    int32_t amp0 = cv.amp0, da = cv.amp1 - cv.amp0, o2n = cv.o2.prev;
+    int32_t l1 = (pv[CP_O1_LVL] * pv[CP_O1_LVL]) >> 7, l2 = (pv[CP_O2_LVL] * pv[CP_O2_LVL]) >> 7;
+    int32_t ln = (pv[CP_NOISE] * pv[CP_NOISE]) >> 7, dr = pv[CP_DRIVE];
+    int32_t drv = 4096 + (dr * dr * 15 * 4096 / 16129);   /* 1 .. 16 into the filter's input stage */
+    int32_t hw1 = (w1 & OSC_SAW ? -65536 : 0) + (w1 & OSC_PLS ? -65536 : 0);
+    int32_t hw2 = (w2 & OSC_SAW ? -65536 : 0) + (w2 & OSC_PLS ? -65536 : 0);
+    for (i = 0; i < CTL; i++) {
+        int32_t s1, s2, mix, lp, bp, hp, y, rt = -1;
+        uint32_t ie = inc1;
+        if (xq) {                               /* OSC2 -> OSC1 linear FM, the step never below inc/16 */
+            int32_t m = (int32_t)(inc1 >> 8 > 0x200000u ? 0x200000u : inc1 >> 8) * (((o2n >> 8) * (int32_t)xq) >> 6);
+            m += (int32_t)inc1;
+            ie = m < (int32_t)(inc1 >> 4) ? inc1 >> 4 : (uint32_t)m;
+            d1 = ie >> 15;
+        }
+        s1 = osc_step(&cv.o1, ie, d1, pw1, w1, hw1, -1);
+        if (sy && cv.o1.ph < ie && d1)          /* hard sync: OSC1's wrap resets OSC2 */
+            rt = (int32_t)(cv.o1.ph / d1);
+        s2 = osc_step(&cv.o2, inc2, d2, pw2, w2, hw2, rt);
+        o2n = cv.o2.prev;
+        mix = s1 * l1 + s2 * l2;
+        if (ln) mix += ((int32_t)(xorshift(&cv.rnd1) >> 16) - 32768) * ln;
+        mix >>= 7;
+        mix = sat_in(((mix >> 3) * drv) >> 9);  /* the input stage: DRIVE's gain, then a tanh (never a hard clip) */
+        if (lp24) y = lad_step(&cv.lc, &cv.lad, mix);
+        else { svf_step(&cv.c, &cv.f, mix, &lp, &bp, &hp); y = lp; }
+        y = sat_knee(y);
+        y = (y * (amp0 + ((da * (int32_t)i) >> 4))) >> 15;
+        out[2u * i] += y;
+        out[2u * i + 1u] += y;
+    }
+}
+
+/* n frames (a multiple of CTL) of the voice, added into out */
+static void cv_render(int32_t *out, uint32_t n)
+{
+    uint32_t b;
+    for (b = 0; b < n; b += CTL) {
+        cv_block();
+        if (cv_quiet()) { cv.amp0 = cv.amp1 = 0; continue; }   /* silent: the oscillators rest */
+        cv_render_block(out + 2u * b);
+    }
+}

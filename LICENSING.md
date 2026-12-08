@@ -14,7 +14,10 @@ complete source under the same licence too.
 | The update loader's screen: `firmware/loader/ldr_screen.c`, `tests/ldr_screen_test.c` | Copyright (C) 2026 zvenson (from OberVave, the Firmware Hub's look); the idea, a loader that draws, its 5 x 7 letters and the order of things from [Skiff](https://github.com/illuminus5/skiff) by illuminus5, GPL-3.0 |
 | From OberVave: the storage (blobs, slots), `LCD_IDLE`, the SMK-37 wiring of `platform.c`, `store.h`, the pad event queue in `smk_input.h`, `tests/smk_flash_test.c`, `tests/run_tests.sh`, the CI workflow | Copyright (C) 2026 zvenson |
 | From OberVave (0.6): `firmware/src/kit_clock.h` (the MIDI clock lock), `kit_midi.h`, `kit_backup.h`, `kit_link.h`, `kit_mirror.h` and the mirror hooks in `lcd.c`, `MIDI_RT_HOOK` in `usb.c` and `midi_uart.c`; `tests/clock_sync_test.py`, `tests/backup_test.c` | Copyright (C) 2026 zvenson; the backup asked for by dmochen (zvenson/obervave#15) |
-| The app `firmware/src/dinghy.c`, the wiring `platform.c`, the host mode `tests/`, the docs | zvenson |
+| The app `firmware/src/chronos.c` (Dinghy's `dinghy.c`), the wiring `platform.c`, the host mode `tests/`, the docs | zvenson, as [Dinghy](https://github.com/zvenson/dinghy); Chronos's changes by the Chronos authors |
+| Chronos's DSP building blocks `firmware/src/chronos_dsp.h`, its tables `firmware/gen/chronos_tables.h` and their generator `tools/gen_tables.py` | Copyright (C) 2026 zvenson, from [OberVave](https://github.com/zvenson/obervave) 3.8 (`obv_dsp.h`, `tools/gen_tables.py`), taken unchanged but trimmed to what one voice uses |
+| Chronos's voice `firmware/src/chronos_voice.h` | the arithmetic Copyright (C) 2026 zvenson, from OberVave 3.8's `obv_engine.h`; reduced to one paraphonic voice for Chronos by the Chronos authors |
+| Chronos's held notes `firmware/src/chronos_notes.h`, `tests/notes_test.c`, `tests/phrase_check.py` | the Chronos authors; the paraphonic assignment after `terra_notes` in [Terracotta](https://github.com/starmojo/Terracotta) (GPL-3.0) |
 
 ## Third-party material
 

@@ -1,18 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Dinghy: the smallest FM-1 firmware to build your own on. A sine wave on the keys, and the basics every instrument
- * needs around it. This is the file to change. Below it, platform.c is done (updates, the USB rescue, MIDI over USB
- * and the TRS jack, USB audio, keys, knobs, LEDs, the screen, flash storage; the FM-1 and the SMK-37), and the kit_*.h
- * files bring what OberVave has grown: take the ones you want.
+/* Chronos: an Erebus-inspired live synth for the M-VAVE FM-1 (SPEC.md), on Dinghy's platform. One voice: two
+ * oscillators played paraphonically (lowest key OSC1, highest OSC2), one filter and amplifier (chronos_voice.h, the
+ * engine from OberVave; chronos_notes.h, the held notes). Below it, platform.c is Dinghy's (updates, the USB rescue,
+ * MIDI over USB and the TRS jack, USB audio, keys, knobs, LEDs, the screen, flash storage; the FM-1 and the SMK-37),
+ * and the kit_*.h files bring MIDI, the clock, the backup, VIBE LINK and FM-1 Mirror.
  *
- *   keys       play sines, 4 voices; the notes go out over USB-MIDI too, on the MIDI channel
+ *   keys       play the voice (the factory sound TERRACOTTA); the notes go out over USB-MIDI too, on the MIDI channel
  *   OCT- OCT+  the octave (kept in flash)
  *   PRESETS    the MIDI channel: OMNI (in: all, out: 1) or 1..16
  *   PLAY       starts / stops the transport (our own tempo; with a MIDI clock coming in, the master leads)
  *   GLO        the GLOBAL page: KNOB 1 MIDI channel, KNOB 2 SYNC AUTO / INTERNAL, KNOB 3 tempo, KNOB 4 the click,
  *              REC tapped = tap tempo, SELECT pressed = VIBE LINK OFF > ON > CONTROL (FM-1); GLO or HOME = back
  *   MASTER     the volume (platform.c); MIDI CC 7 too
- *   MIDI in    notes from USB or the TRS jack, with velocity; pitch bend (+-2), the mod wheel (vibrato), the sustain
- *              pedal, all notes off; a MIDI clock (24 a quarter, START / STOP) runs the transport, locked to it
+ *   MIDI in    notes from USB or the TRS jack into the same held notes as the keys, with velocity; pitch bend (+-2),
+ *              the mod wheel (vibrato), the sustain pedal, all notes off; a MIDI clock (24 a quarter, START / STOP)
+ *              runs the transport, locked to it
  *   USB        audio into any DAW or phone (16-bit stereo, 44.1 / 48 kHz), FM-1 Mirror, the backup page
  *   SMK-37     the keys with velocity, the outer keys too, the pads (white keys F3..G5, lit while they sound), the
  *              pitch wheel bends +-2 semitones
@@ -21,28 +23,29 @@
  * tests/host.c runs this file on a computer: the screen as a PNG, the sound as a WAV.
  * What platform.c and the kit offer: docs/API.md. The chip's rules: docs/RULES.md. */
 #include <stdint.h>
+#define APP_NAME "CHRONOS"                      /* the rescue and the crash screen say this */
 static void app_idle(void);
 static void clock_rt(uint32_t st);
 #define LCD_IDLE app_idle                       /* while the screen's DMA runs: MIDI in (platform.c) */
 #define MIDI_RT_HOOK(st) clock_rt(st)           /* clock and transport as they arrive (usb.c, midi_uart.c): kit_clock.h */
 #define LCD_MIRROR 1                            /* what is painted also goes to FM-1 Mirror: kit_mirror.h */
+#ifdef DINGHY_HOST
+static void host_report(void);
+#define HOST_REPORT host_report                 /* (tests/host.c, at the end of a run: the audio block's time) */
+#endif
 #include "platform.c"
 #if BOARD_SMK37
 #include "smk_wheel.h"
 #endif
 
 /* ---- the sound (runs in the audio ISR: keep it short, no flash, no screen) */
-#define NV 4u                                   /* voices */
-static struct {
-    volatile uint32_t inc;                      /* phase step per frame: f * 2^32 / 44100 (unbent) */
-    volatile int32_t gate;                      /* target level, Q15: 0 = released */
-    int32_t amp;                                /* the level now: glides to gate, no clicks */
-    uint32_t ph, age;
-    uint8_t note;
-} voice[NV];
+#include "chronos_voice.h"
 static volatile int32_t wheel_q12;              /* the SMK-37's pitch wheel, 1/4096 semitone (MIDI's bend: kit_midi.h) */
 static volatile uint32_t click_on;              /* the click on the beat (the GLOBAL page) */
-static uint32_t click_left, click_wait, click_inc, click_ph, vib_ph;
+static uint32_t click_left, click_wait, click_inc, click_ph;
+/* the audio block's time (fm1_ticks, docs/RULES.md: aim under 2900 us of the 5800): the last, the worst since the
+ * main loop last took it, and a sum for the average (host: tests/host.c prints them) */
+static volatile uint32_t cpu_us, cpu_pk, cpu_max, cpu_sum, cpu_n;
 
 static int32_t sine(uint32_t ph)                /* a full cycle over 2^32 -> -32767..32767 (a refined parabola, ~0.1 %) */
 {
@@ -65,7 +68,7 @@ static void app_tick(uint32_t tick, uint32_t ofs)
 #define CLOCK_TICK(tick, ofs) app_tick(tick, ofs)
 #include "kit_clock.h"
 
-/* the kit's MIDI in (kit_midi.h) plays the same voices: the pedal and the channel are already applied */
+/* the kit's MIDI in (kit_midi.h) plays the same held notes as the keys: the pedal and the channel are already applied */
 static void play(uint32_t note, uint32_t vel);
 static void stop(uint32_t note);
 static void all_off(void);
@@ -75,31 +78,15 @@ static void all_off(void);
 
 static void app_audio(int32_t *out, uint32_t n)
 {
-    uint32_t v, i, scale;
-    int32_t pitch, vol;
+    uint32_t i, t0 = fm1_ticks(), us;
+    int32_t vol;
     clock_audio(n);                             /* the transport first: its ticks for this block */
-    pitch = bend_q12() + wheel_q12;
-    vib_ph += 137130000u;                       /* the mod wheel's vibrato: 5.5 Hz (2^32 * 5.5 * 256 / 44100 a block) */
-    pitch += (sine(vib_ph) * (int32_t)midi_mod) >> 11;   /* up to +-1/2 semitone (32767 * 127 >> 11 = 2031) */
-    scale = pitch_q16(pitch);
+    cv_bend8 = (bend_q12() + wheel_q12) >> 4;   /* 1/4096 -> 1/256 semitone */
+    cv_mod = midi_mod;
+    cv_render(out, n);
     vol = midi_vol_q15();
-    for (v = 0; v < NV; v++) {
-        uint32_t ph = voice[v].ph, step = (uint32_t)(((uint64_t)voice[v].inc * scale) >> 16);   /* (int64 multiply: fine) */
-        int32_t amp = voice[v].amp, g = voice[v].gate;
-        if (!amp && !g)
-            continue;                           /* silent: costs nothing */
-        for (i = 0; i < n; i++) {
-            int32_t s;
-            if (amp < g) { amp += 48; if (amp > g) amp = g; }        /* attack ~5 ms */
-            else if (amp > g) { amp -= 6; if (amp < g) amp = g; }    /* release ~45 ms */
-            ph += step;
-            s = (((sine(ph) * amp) >> 15) * vol) >> 15;
-            out[2u * i] += s;                   /* L */
-            out[2u * i + 1u] += s;              /* R */
-        }
-        voice[v].ph = ph;
-        voice[v].amp = amp;
-    }
+    for (i = 0; i < 2u * n; i++)                /* the output stage: CC 7, then a gentle tanh, never a hard clip */
+        out[i] = softclip((int32_t)(((int64_t)clampi(out[i], -262144, 262143) * vol) >> 15));
     for (i = 0; i < n && click_left; i++) {     /* the click */
         int32_t s;
         if (click_wait) { click_wait--; continue; }
@@ -109,49 +96,57 @@ static void app_audio(int32_t *out, uint32_t n)
         out[2u * i + 1u] += s;
         click_left--;
     }
+    us = (fm1_ticks() - t0) / FM1_TICKS_PER_US;
+    cpu_us = us;
+    if (us > cpu_pk) cpu_pk = us;
+    if (us > cpu_max) cpu_max = us;
+    cpu_sum += us;
+    cpu_n++;
 }
 
-/* ---- notes (main loop) */
-static const uint32_t INC_C9[12] = {            /* MIDI 120..131 (C9..B9); lower octaves shift right */
-    815363807u, 863847862u, 915214929u, 969636441u, 1027294024u, 1088380105u,
-    1153098554u, 1221665363u, 1294309365u, 1371273005u, 1452813141u, 1539201906u};
-static uint32_t ages, last_note = 255;
+/* ---- notes (main loop): what is down, by bit, and into the voice's held notes (chronos_notes.h) */
+static uint32_t note_on[4];
 
 static void play(uint32_t note, uint32_t vel)
 {
-    uint32_t v, pick = 0, best = 0xFFFFFFFFu;
     if (note > 127u || !vel) return;
-    for (v = 0; v < NV; v++) {                  /* the same note, else a free voice, else the oldest */
-        uint32_t score = voice[v].note == note && voice[v].gate ? 0u
-                       : voice[v].gate ? 0x80000000u + voice[v].age : (uint32_t)voice[v].amp + 1u;
-        if (score < best) { best = score; pick = v; }
-    }
-    voice[pick].note = (uint8_t)note;
-    voice[pick].age = ++ages;
-    voice[pick].inc = INC_C9[note % 12u] >> (10u - note / 12u);
-    voice[pick].gate = (int32_t)(vel * 90u);    /* 127 -> 11430: four voices stay under full scale */
-    last_note = note;
+    note_on[note >> 5] |= 1u << (note & 31u);
+    cn_post(1, note, vel);
 }
 static void stop(uint32_t note)
 {
-    uint32_t v;
-    for (v = 0; v < NV; v++)
-        if (voice[v].note == note)
-            voice[v].gate = 0;
+    note &= 127u;
+    if (!(note_on[note >> 5] >> (note & 31u) & 1u)) return;   /* (all notes off sends 128: only the held ones go on) */
+    note_on[note >> 5] &= ~(1u << (note & 31u));
+    cn_post(0, note, 0);
 }
 static void all_off(void)
 {
-    uint32_t v;
-    for (v = 0; v < NV; v++)
-        voice[v].gate = 0;
+    note_on[0] = note_on[1] = note_on[2] = note_on[3] = 0;
+    cn_post_panic();
 }
 static int quiet(void)                          /* nothing sounds, not even a release */
 {
-    uint32_t v;
-    for (v = 0; v < NV; v++)
-        if (voice[v].gate || voice[v].amp) return 0;
-    return 1;
+    return !(note_on[0] | note_on[1] | note_on[2] | note_on[3]) && cv_quiet();
 }
+
+#ifdef DINGHY_HOST
+static void host_report(void)                   /* (this computer's time, not the chip's: see tests/host.c) */
+{
+    printf("audio  block %u us average, %u us worst over %u blocks (host clock; the chip's budget is 5800, aim < 2900)\n",
+           cpu_n ? cpu_sum / cpu_n : 0u, cpu_max, cpu_n);
+}
+static void host_trace_osc(void)                /* each change of the oscillators' notes: tests/phrase_check.py reads it */
+{
+    static uint32_t was = ~0u;
+    uint32_t now = cv_ui_n ? cv_ui_note[0] | cv_ui_note[1] << 8 | cv_ui_n << 16 : 0u;
+    if (now == was) return;
+    was = now;
+    printf("%6u ms  osc %u %u held %u\n", fm1_ms, now & 0xFFu, now >> 8 & 0xFFu, now >> 16);
+}
+#else
+#define host_trace_osc() ((void)0)
+#endif
 
 #include "kit_link.h"                           /* the FM-1 as the VIBE FM's controller */
 #include "kit_mirror.h"                         /* FM-1 Mirror: the screen on a computer */
@@ -182,7 +177,7 @@ static void set_load(void)
 }
 
 /* ---- the screen: the name, the last note big, the keyboard with what sounds, the octave; or the GLOBAL page */
-#define C_ACC RGB(180, 140, 255)                /* lilac, as the logo */
+#define C_ACC RGB(180, 140, 255)                /* lilac, Dinghy's (the Art Deco screen comes in phase 2) */
 #define C_KEY RGB(210, 210, 210)
 #define C_OFF RGB(90, 90, 90)
 #define C_TXT RGB(200, 200, 200)
@@ -211,17 +206,23 @@ static void draw_head(void)
 {
     lcd_fill(0, 0, 240, 240, C_BLACK);
     draw_text_box(0, 18, 240, &FONT_L, APP_NAME, C_ACC, 1);
-    draw_text_box(0, 52, 240, &FONT_S, "a sine to build on  v" APP_VER, C_OFF, 1);
+    draw_text_box(0, 52, 240, &FONT_S, "TERRACOTTA  v" APP_VER, C_OFF, 1);
 }
 
-static void draw_note(void)
+static char *put_note(char *p, uint32_t note)
 {
     static const char *const NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    char s[8] = "-";
-    if (last_note < 128u) {
-        char *p = put(s, NAME[last_note % 12u]);
-        if (last_note >= 12u) *p++ = (char)('0' + last_note / 12u - 1u), *p = 0;
-    }
+    if (note > 127u) return put(p, "-");
+    p = put(p, NAME[note % 12u]);
+    if (note >= 12u) *p++ = (char)('0' + note / 12u - 1u), *p = 0;
+    return p;
+}
+
+static void draw_note(uint32_t o1, uint32_t o2)   /* the oscillators' notes: OSC1 the lowest key, OSC2 the highest */
+{
+    char s[24], *p = put_note(s, o1);
+    p = put(p, "  ");
+    put_note(p, o2);
     draw_text_box(0, 82, 240, &FONT_L, s, C_WHITE, 1);
 }
 
@@ -266,7 +267,6 @@ static void draw_global(void)                   /* the GLOBAL page, all of it */
 {
     char s[40], *p;
     lcd_fill(0, 82, 240, 130, C_BLACK);
-    draw_text_box(0, 82, 240, &FONT_S, "GLOBAL", C_ACC, 1);
     p = put(s, "K1 MIDI CH   ");
     if (set.ch) put_u(p, set.ch); else put(p, "OMNI");
     draw_text_box(0, 106, 240, &FONT_S, s, C_TXT, 1);
@@ -283,6 +283,15 @@ static void draw_global(void)                   /* the GLOBAL page, all of it */
     draw_text_box(0, 196, 240, &FONT_S, "REC = TAP   GLO = BACK", C_OFF, 1);
 }
 
+static void draw_cpu(uint32_t us)               /* (GLOBAL's title) the slowest audio block of the last 2 s, of 5800 us */
+{
+    char s[32], *p = put(s, "GLOBAL  ");
+    p = put_u(p, us);
+    put(p, " US");
+    lcd_fill(0, 82, 240, 18, C_BLACK);
+    draw_text_box(0, 82, 240, &FONT_S, s, us > 2900u ? RGB(255, 90, 60) : C_ACC, 1);
+}
+
 /* ---- MIDI in: from the main loop, and from app_idle while the screen draws (idle_ok) */
 static uint32_t idle_ok;
 static void app_idle(void)
@@ -294,6 +303,7 @@ static void app_main(void)
 {
     uint32_t prev = 0, k, t_change = 0, dirty = 0, lit_drawn = ~0u, note_drawn = ~0u, status_drawn = ~0u;
     uint32_t midi_drawn = ~0u, page = 0, page_drawn = ~0u;   /* page: 0 the keyboard, 1 GLOBAL */
+    uint32_t cpu_t = 0, cpu_show = 0, cpu_drawn = ~0u;
     uint8_t held[27] = {0};                     /* the note each key plays */
 #if BOARD_SMK37
     static const uint8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};   /* white key -> key */
@@ -301,6 +311,7 @@ static void app_main(void)
     smk_pw_t wheel = {0};
     smk_pad_events = 1;                         /* the pads as events (smk_pad_take): they play here, lit while they sound */
 #endif
+    cv_init();
     set_load();
     midi_ch = set.ch;
     clk_tempo = set.tempo;
@@ -321,6 +332,7 @@ static void app_main(void)
         if (backup_poll()) { platform_poll(); continue; }   /* a restore from the backup page: nothing else runs */
         platform_poll();
         clock_poll();
+        host_trace_osc();
 
         if (link_mode == 2u) {                  /* VIBE LINK CONTROL: the panel is the VIBE's */
             int32_t o = oct;
@@ -392,9 +404,9 @@ static void app_main(void)
 
         oct = (int8_t)set.oct;
         base = (uint32_t)((int32_t)KEY0 + 12 * oct);
-        for (k = 0; k < NV; k++)                /* what sounds, on the keys of this octave */
-            if (voice[k].gate && voice[k].note >= base && voice[k].note < base + 27u)
-                lit |= 1u << (voice[k].note - base);
+        for (k = 0; k < 27u; k++)               /* what is held, on the keys of this octave */
+            if (base + k < 128u && note_on[(base + k) >> 5] >> ((base + k) & 31u) & 1u)
+                lit |= 1u << k;
         for (k = 0; k < 27u; k++)
             fm1_led_key(KEY_LED(k), lit >> k & 1u);
         fm1_led_key(BTN_OCT_DOWN, oct < 0);
@@ -416,12 +428,15 @@ static void app_main(void)
         idle_ok = 1;                            /* the drawing below may read MIDI meanwhile (LCD_IDLE) */
         if (page != (page_drawn & 0xFFu) || page_drawn == ~0u) {
             page_drawn = page;
-            if (page == 1u) draw_global();
+            if (page == 1u) { draw_global(); cpu_drawn = ~0u; }
             else { lcd_fill(0, 82, 240, 130, C_BLACK); lit_drawn = note_drawn = midi_drawn = ~0u; }
         }
+        if (fm1_ms - cpu_t >= 2000u) { cpu_t = fm1_ms; cpu_show = cpu_pk; cpu_pk = 0; }   /* the worst of 2 s */
+        if (page == 1u && cpu_show != cpu_drawn) { cpu_drawn = cpu_show; draw_cpu(cpu_show); }
         if (page == 0u) {                       /* redraw only what changed */
+            uint32_t nn = cv_ui_n ? cv_ui_note[0] | cv_ui_note[1] << 8 : 0xFFFFu;   /* (nothing held: "-  -") */
             if (lit != lit_drawn) { lit_drawn = lit; draw_keys(lit); }
-            if (last_note != note_drawn) { note_drawn = last_note; draw_note(); }
+            if (nn != note_drawn) { note_drawn = nn; draw_note(nn & 0xFFu, nn >> 8); }
             if ((st = midi_src | clock_bpm10() << 2 | (uint32_t)clk_ext() << 14 | clk_run << 15) != midi_drawn) {
                 midi_drawn = st; draw_midi(midi_src, clock_bpm10(), (uint32_t)clk_ext(), clk_run);
             }

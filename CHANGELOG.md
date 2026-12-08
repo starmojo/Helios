@@ -10,6 +10,28 @@ Every Dinghy release. The packages and their build attestations are on the
 [SPEC.md](SPEC.md), with the voice, the stage UI, the Art Deco tunnel screen, the sources (OberVave's engine, Meldream's tunnel,
 Terracotta's design) and the roadmap in `specs/`.
 
+**Phase 1: sound on Dinghy.** The sine example is gone; the keys and MIDI play the Chronos voice.
+
+- **One paraphonic voice from OberVave's engine** (`firmware/src/chronos_voice.h`, `chronos_dsp.h`): two PolyBLEP
+  oscillators (saw, pulse, saw + pulse) with hard sync, X-MOD and noise, DRIVE into a tanh, the four-pole ladder
+  (LP24) or the SVF (LP12), filter and amp ADSRs with RC curves, an LFO. One filter and amplifier for both oscillators;
+  each oscillator has its own glide and its own drift.
+- **Paraphony** (`chronos_notes.h`): keys, USB and TRS MIDI share one held-note stack after the sustain pedal. One key:
+  both oscillators; two or more: OSC1 the lowest, OSC2 the highest; a new key does not retrigger the envelopes; after
+  the last key the pitches stay for the release. Footage, OSC2's detune, transpose, bend and the LFO are added after the
+  glide, so a glide never dips.
+- **TERRACOTTA** is the sound at power-on (saw 8', square 16' +8 cents, LP24, light drive), peaking near -3 dBFS
+  through a soft output stage. No echo yet (phase 2).
+- **The audio block's time** (`fm1_ticks()`) in GLOBAL's title, the worst of 2 s; the host prints its own. Measured on
+  the host with callgrind: the whole `app_audio` ~290 instructions a sample with two keys held, the voice alone
+  ~260-320 (Dinghy's sine: ~80; sloopDX's engines, which fit, ~1000-1500). Not yet measured on a device.
+- Names: `firmware/src/chronos.c`, `APP_NAME` and the loader's `SCREEN_NAME` = CHRONOS. The packages, the identity
+  (FM-1_990) and `STORE_MAGIC` stay Dinghy's until phase 4.
+- Tests: `tests/notes_test.c` (one, two, three keys, any let go, panic, legato, release, glide) and
+  `tests/phrase_check.py` (C4, C4 + G4, C4 let go: the oscillators in the trace and in the WAV, the level), both in
+  `tests/run_tests.sh`.
+- `.gitattributes`: LF line endings, so the scripts run from a Windows checkout in WSL.
+
 ## 0.6.1 – 2026-11-26
 
 **The newer FM-1s' screen.** The units with the FM-1 / M-VAVE logo under the screen (most with the UC25HQ80 flash,

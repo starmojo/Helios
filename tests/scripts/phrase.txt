@@ -1,0 +1,7 @@
+# Chronos phase 1 exit (specs/roadmap.md): C4, then C4 + G4, then let go of C4 (tests/phrase_check.py).
+# Keys: bit k = key k, 0 = F3: C4 = bit 7, G4 = bit 14.
+300 keys 0x80
+1300 keys 0x4080
+2300 keys 0x4000
+3300 keys 0
+4300 end

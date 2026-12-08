@@ -1,7 +1,9 @@
 <p align="center"><img src="assets/logo.svg" width="96" alt="Dinghy"></p>
 
 > **Chronos.** This repository is becoming Chronos, an Erebus-inspired live synth for the M-VAVE FM-1 built on Dinghy.
-> The plan and the specifications are in [SPEC.md](SPEC.md). Until phase 1 lands, the code and the text below are Dinghy's.
+> The plan and the specifications are in [SPEC.md](SPEC.md). Phase 1 is in: `firmware/src/chronos.c` plays the Chronos
+> voice (where the text below says `dinghy.c`, read `chronos.c`); the rest of this README is still Dinghy's until phase 4.
+> On Windows, build and test inside WSL (Ubuntu, x86-64) with the steps below.
 
 # Dinghy
 

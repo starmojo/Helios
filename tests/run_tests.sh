@@ -24,6 +24,9 @@ run "FM-1 MIDI: USB, the TRS jack, a clock, the channel" sh tests/run_host.sh te
 run "SMK-37: velocity, a pad, an outer key, the pitch wheel" env BOARD=smk37 sh tests/run_host.sh tests/scripts/smk37.txt
 run "FM-1 basics: GLOBAL page, click, PLAY, a MIDI clock, bend, sustain, CC 7, all notes off" sh tests/run_host.sh tests/scripts/basics.txt
 run "MIDI clock sync: locked to a master for 5 minutes, no drift (kit_clock.h)" python3 tests/clock_sync_test.py
+$CC -Ifirmware/src -Ifirmware/gen -o "$OUT/notes_test" tests/notes_test.c
+run "Chronos notes: one, two, three keys, any let go; legato, the shared release, glide (chronos_notes.h, chronos_voice.h)" "$OUT/notes_test"
+run "Chronos phrase: C4, C4 + G4, C4 let go: OSC1 / OSC2 in the trace and in the WAV, the level" python3 tests/phrase_check.py
 $CC -Ifirmware/hal -Ifirmware/src -o "$OUT/backup_test" tests/backup_test.c
 run "backup over SysEx: HELLO, READ, ERASE, WRITE, DONE, the region guard (kit_backup.h)" "$OUT/backup_test"
 
