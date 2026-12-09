@@ -20,7 +20,7 @@ Everything is lines, rectangles, filled discs and points in fixed point; no bitm
 | Element | Driven by |
 | --- | --- |
 | Sun disc | Breathes with the amp level (radius 22 to 25 px) |
-| Moon | The filter where it really is: CUTOFF, the filter envelope and the LFO's CUT, as the voice adds them. A dark disc over the sun when closed (a full eclipse), sliding off to the left on the sun's level as it opens (the author kept the level after trying an arc), clear and gone near the top. Each note's envelope swings it off and lets it back as it decays, so the filter's movement that is heard is seen |
+| Moon | The filter. CUTOFF places it: a dark disc over the sun when closed (a full eclipse), sliding off to the left on the sun's level as it opens (the author kept the level after trying an arc), clear and gone near the top. It does not travel with the filter envelope or the LFO (following them made it jump at the sun, the author found it dizzying); they light a glow round it instead: three thin gilt rings, faint at rest, full when they move the cutoff 40 steps or more, up fast and down slower, drawn under the sun's disc so they show only round the rims |
 | Corona: fine rays (120) | The resonance: short and dim at 0, long and bright as RESO rises; a little longer with the amp level; colour from cutoff (bronze closed, gold open); OSC2's detune makes them shimmer at a beat |
 | Long rays (24) | Length from the amp level. Straight for a pulse wave, swaying flames for a saw, alternating for saw + pulse (OSC1's wave, OSC2's when OSC1 is off) |
 | Turn | The corona turns with the mean pitch: one turn in ~22 s at C4, twice as fast an octave up, C6 at most; nearly still in silence |
@@ -32,7 +32,7 @@ Everything is lines, rectangles, filled discs and points in fixed point; no bitm
 | SYNC | The long rays flicker |
 | KILL | Flares and dust cut at once |
 | Stars | One per effect, shown while its mix is above 0, longer and brighter the higher: ECHO top left, with a trail of one to five dashes for FEEDBACK, swelling with the echo's level (DELAY THROW: full); HALL top right, in a dotted halo as wide as SIZE; CHORUS bottom left, two stars swaying apart at its rate; PHASER bottom right, turning with its sweep; TREMOLO top middle, shorter and darker as it dips the level (shown while DEPTH is above 0 or REC throws it). With every mix at 0 the sky is empty |
-| Modulation | The LFO moves what it modulates, each by its depth: PITCH bobs the sun up and down (±5 px), CUT moves the moon (with the filter, see Moon), PWM swings the pulse planets' lit part, AMP breathes the disc (±3 px). CHORUS sways the fine rays (±2°, a wave round the corona at its rate); PHASER sweeps two dark, short notches opposite each other round the corona with its sweep, wider with its amount; TREMOLO dims the disc towards bronze as it dips the level, and with SPREAD leans the sun up to 6 px to the louder side |
+| Modulation | The LFO moves what it modulates, each by its depth: PITCH bobs the sun up and down (±5 px), CUT brightens the moon's glow (with the filter envelope, see Moon), PWM swings the pulse planets' lit part, AMP breathes the disc (±3 px). CHORUS sways the fine rays (±2°, a wave round the corona at its rate); PHASER sweeps two dark, short notches opposite each other round the corona with its sweep, wider with its amount; TREMOLO dims the disc towards bronze as it dips the level, and with SPREAD leans the sun up to 6 px to the louder side |
 
 ## Other pages
 

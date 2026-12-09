@@ -99,7 +99,7 @@ static void spark_add(int32_t x, int32_t y, uint32_t life)
 static const int16_t ORBIT_RX[4] = {112, 92, 72, 54};   /* by footage: 32' 16' 8' 4' (the vertical radius 5/16) */
 static struct {
     uint32_t started, last_frame, turn, shimmer, attacks_seen, kills_seen, orbit[2];
-    int32_t speed, glow, moon;
+    int32_t speed, glow, moon, halo;              /* (halo: the moon's glow, 0..16 << 8) */
     int32_t m_dx, m_dy, m_moon, m_pw, m_r, m_dim;   /* the modulation this frame: px, px, CUTOFF steps, PW steps, px,
                                                  * 0..32767 */
     uint32_t flare[NFLARE];                     /* when each flare started (fm1_ms | 1), 0 free */
@@ -215,7 +215,7 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
     int32_t cx = SUN_X + sun.m_dx, cy = SUN_Y + sun.m_dy, r = 22 + g * 3 / 256 + sun.m_r;
     uint32_t ca = pv[CP_CHO_MIX] ? pv[CP_CHO_AMT] : 0u, pa = pv[CP_PHS_MIX] ? pv[CP_PHS_AMT] : 0u, dim = (uint32_t)sun.m_dim * 9u / 32768u;
     uint32_t nw = pa ? 0x05555555u + pa * 0x00155555u : 0u;   /* the phaser's notches: half as wide as 1/48 .. 1/16 turn */
-    int32_t fine = (int32_t)pv[CP_O2_FINE] - 64, beat = fine < 0 ? -fine : fine;
+    int32_t fine = (int32_t)pv[CP_O2_FINE] - 64, beat = fine < 0 ? -fine : fine, moff;
     uint16_t ray = mix565(C_BRONZE, C_GOLD, 4u + pv[CP_CUTOFF] * 12u / 127u);
     uint16_t spike = hold ? C_GILT : C_GOLD;
     *ox = cx; *oy = cy;
@@ -259,16 +259,21 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
         int32_t fr = r + 4 + (int32_t)age * 96 / 650;
         if (age < 650u) ellipse(cx, cy, fr, fr, mix565(C_GROUND, C_GILT, flare_gain(age, 14u)), 0, 0);
     }
+    moff = (2 * r + 8) * clampi(sun.moon / 256, 0, 127) / 127;   /* the moon on the sun's level by CUTOFF: over it
+                                                 * when the filter is closed, 2r + 8 to the left (clear) when all open */
+    if (moff < 2 * r + 4) {                     /* its glow, under the sun's disc so it only shows round the rims:
+                                                 * faint at rest, brighter as the envelope and the LFO move the filter */
+        int32_t h = sun.halo >> 8;
+        for (i = 3u; i > 0u; i--)
+            ellipse(cx - moff, cy - 1, r + 1 + 2 * (int32_t)i, r + 1 + 2 * (int32_t)i,
+                    mix565(C_GROUND, C_GILT, (uint32_t)(h * (4 - (int32_t)i) / 3)), 0, 0);
+    }
     disc(cx, cy, r, mix565(mix565(C_GILT, C_GOLD, 6u), C_BRONZE, dim), mix565(C_GOLD, C_BRONZE, dim));   /* the sun
-                                                 * (TREMOLO dims it), its rim, the moon (CUTOFF, the LFO's CUT on it) */
+                                                 * (TREMOLO dims it), its rim, the moon */
     ellipse(cx, cy, r + 1, r + 1, hold ? C_GILT : mix565(C_GOLD, C_BRONZE, 8u), 0, 0);
-    {                                           /* the moon on the sun's level: over it when the filter is closed,
-                                                 * 2r + 8 to the left (clear, not drawn) when it is all open */
-        int32_t c = clampi(sun.moon / 256 + sun.m_moon, 0, 127), off = (2 * r + 8) * c / 127;
-        if (off < 2 * r + 4) {
-            disc(cx - off, cy - 1, r + 1, C_MOON, C_GROUND);
-            ellipse(cx - off, cy - 1, r + 1, r + 1, mix565(C_GROUND, C_BRONZE, 6u), 0, 0);
-        }
+    if (moff < 2 * r + 4) {
+        disc(cx - moff, cy - 1, r + 1, C_MOON, C_GROUND);
+        ellipse(cx - moff, cy - 1, r + 1, r + 1, mix565(C_GROUND, C_BRONZE, 6u), 0, 0);
     }
     ell_hole = r + 3;
     for (i = 0; i < 4u; i++)                    /* the orbits' near halves, the planets in front */
@@ -330,7 +335,11 @@ static void sun_frame(uint32_t hold)
         sun.m_dy = lfo * pv[CP_LFO_PITCH] / 127 * 5 / 128;   /* (up to +-5 px) */
         sun.m_moon = (((cv.fe.level >> 9) * ((int32_t)pv[CP_FENV_AMT] - 64) * 390) >> 23)   /* the envelope and */
                    + ((lfo * ((pv[CP_LFO_FLT] * pv[CP_LFO_FLT]) >> 7) * 97) >> 15);   /* the LFO, as the voice adds them
-                                                 * to the cutoff (helios_voice.h), in CUTOFF steps */
+                                                 * to the cutoff (helios_voice.h), in CUTOFF steps: the moon's glow */
+        {                                       /* the moon's glow: 3 at rest, full at 40 steps; up fast, down slower */
+            int32_t a = sun.m_moon < 0 ? -sun.m_moon : sun.m_moon, ht = clampi(3 + a * 13 / 40, 0, 16) * 256;
+            sun.halo += (ht - sun.halo) / (ht > sun.halo ? 2 : 6);
+        }
         sun.m_pw = lfo * pv[CP_LFO_PWM] / 127 * 60 / 128;
         sun.m_r = lfo * pv[CP_LFO_AMP] / 127 * 3 / 128;
         sun.m_dim = (wl + wr) / 2 * td / 127;

@@ -104,7 +104,7 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
   decay and sustain; the panel showed only attack and release.
 - **SEL + REC** chooses what REC does while held (kept in the settings, version 5): the echo's throw, or the tremolo
   (thrown in at DEPTH 127 by default; on HOME, K3 and K4 then set that depth and the tremolo's RATE).
-- **Modulation on the sun**: the LFO moves what it modulates (PITCH bobs the sun, CUT slides the moon, PWM the pulse
+- **Modulation on the sun**: the LFO moves what it modulates (PITCH bobs the sun, CUT brightens the moon's glow, PWM the pulse
   planets' lit part, AMP the disc's size); CHORUS sways the fine rays, PHASER sweeps two dark notches round the corona,
   TREMOLO dims the disc and, with SPREAD, leans it to the louder side; the tremolo's star at the top.
 - **Chorus and phaser apart**: `MOD  CHORUS` (rate, depth, mix) and `MOD  PHASER` (rate, depth, feedback, mix), each
@@ -117,8 +117,9 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
 - **The echo is mono** (the author plays Helios into one input, where the ping-pong lost every other repeat): one
   line, the same repeats in both channels, half the memory (64 kB of the pool back). The SPACE ripples come from the
   middle.
-- **The moon follows the filter**: CUTOFF, the filter envelope and the LFO's CUT, as the voice adds them, so each
-  note's envelope swings it off the sun and lets it back; on the sun's level, as before (an arc was tried).
+- **The moon glows with the filter**: CUTOFF places it on the sun's level, as before (an arc was tried); the filter
+  envelope and the LFO's CUT light a glow round it, faint at rest, bright as they move the cutoff (the moon following
+  them jumped at the sun and was dizzying).
 - The modes now have up to four pages; a mode's button steps through them and round, SELECT within them.
 - Fixed: a footage's glow, and now the strip's messages, could end at once when started on an even millisecond.
 - Tests: `tests/presets_check.py` (the host script's new `boot`: a power cycle with the flash kept; a rename), and a save in
