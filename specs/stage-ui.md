@@ -28,7 +28,7 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | MASTER | Output level (the platform reads it). |
 | PRESETS | OSC1 footage: each step selects the adjacent register of 32′, 16′, 8′, 4′. |
 | ALGORITHM | OSC2 footage, the same four registers. (A transpose with OCT held was removed on 2026-12-09: the author keeps only the octave.) |
-| OCT− / OCT+ | Octave shift within ±3 on release. Both together reset the octave. Dinghy's USB rescue is OCT− held at power-on (the platform's boot scan), so a reset gesture while running cannot reach it. |
+| OCT− / OCT+ | Octave shift within ±3 on release. Both together reset the octave. The screen does not show the octave (the author removed it from the strip). Dinghy's USB rescue is OCT− held at power-on (the platform's boot scan), so a reset gesture while running cannot reach it. |
 | SELECT | Primary or secondary page of the current mode. |
 | K1–K4 | The four parameters shown on the current page. |
 | HOME | Performance view: cutoff, resonance, mix, detune. |

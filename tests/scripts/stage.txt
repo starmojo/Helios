@@ -29,7 +29,7 @@
 3000 enc 6 1
 3010 enc 1 -1
 3100 shot
-# OCT+ tapped: octave +1 (the strip: OCT +1)
+# OCT+ tapped: octave +1 (not shown on the screen)
 3400 btn 1
 3500 shot
 # GLOBAL

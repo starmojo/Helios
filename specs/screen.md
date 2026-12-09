@@ -52,7 +52,7 @@ The stage shows a graph on black, x 14 to 226: gold curves, a bronze axis, and a
 
 ## Overlay
 
-On HOME: the sound's name at the upper left, the footages `8′ 16′` at the upper right (gilt for 1.2 s after a change), and HOLD, SYNC and THROW marks at the lower left. The strip below the stage on every page: the page name in gold, K1–K4 labels in sand, values in gilt, a bar on a bronze line, then the octave and MIDI source ([stage UI](stage-ui.md#screen-layout)).
+On HOME: the sound's name at the upper left, the footages `8′ 16′` at the upper right (gilt for 1.2 s after a change), and HOLD, SYNC and THROW marks at the lower left. The strip below the stage on every page: the page name in gold, K1–K4 labels in sand, values in gilt, a bar on a bronze line, then the MIDI source (USB or TRS) and SYNC with an external clock; no octave or transpose (the author) ([stage UI](stage-ui.md#screen-layout)).
 
 ## Validation
 

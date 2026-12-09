@@ -122,7 +122,7 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
 - **The echo is mono** (the author plays Helios into one input, where the ping-pong lost every other repeat): one
   line, the same repeats in both channels, half the memory (64 kB of the pool back).
 - **The transpose is gone** (the author keeps only the octave): ALGORITHM is OSC2's footage whether or not an OCT
-  button is held, the strip shows the octave alone, both OCT buttons reset the octave; a transpose saved by an
+  button is held, the strip shows neither the transpose nor the octave, both OCT buttons reset the octave; a transpose saved by an
   earlier build is dropped (its settings byte stays, always 0).
 - **The moon glows with the filter**: CUTOFF places it on the sun's level, as before (an arc was tried); the filter
   envelope and the LFO's CUT light a glow round it, faint at rest, bright as they move the cutoff (the moon following

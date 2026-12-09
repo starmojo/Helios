@@ -1107,7 +1107,7 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
     cv_blit(0, 0);
 }
 
-/* the strip: the page's name, K1..K4 (label, value, bar), then the octave, the channel, the source */
+/* the strip: the page's name, K1..K4 (label, value, bar), then the MIDI source and an external clock */
 static char msg[24];                            /* (main loop) a message on the strip's last line, msg_t: since */
 static uint32_t msg_t;
 static void say(const char *a, uint32_t i)      /* "SAVED 07 HeliOS" and so on, 1.5 s */
@@ -1175,10 +1175,9 @@ static void draw_strip(uint32_t page)
         cv_blit(0, STAGE_H);
         return;
     }
-    p = put(s, "OCT ");
-    p = put_i(p, (int8_t)set.oct);
-    if (midi_src) p = put(p, midi_src == 2u ? "  TRS" : "  USB");
-    if (clk_ext()) put(p, "  SYNC");
+    s[0] = 0; p = s;                            /* (the octave is not shown: the author) */
+    if (midi_src) p = put(p, midi_src == 2u ? "TRS" : "USB");
+    if (clk_ext()) put(p, p != s ? "  SYNC" : "SYNC");
     cv_text(120 - text_w(&FONT_S, s) / 2, 84, &FONT_S, s, C_SAND);
     cv_blit(0, STAGE_H);
 }
@@ -1471,7 +1470,7 @@ static void app_loop(void)
         }
     }
     {
-        uint8_t now[20] = {(uint8_t)page, 0, 0, 0, 0, set.oct, 0, set.ch, set.tempo,
+        uint8_t now[20] = {(uint8_t)page, 0, 0, 0, 0, 0, 0, set.ch, set.tempo,
                            (uint8_t)(set.sync_int | set.click << 1 | clk_ext() << 2), (uint8_t)midi_src, (uint8_t)(1u + lfo_to),
                            set.bright, set.area, set.scale, (uint8_t)(set.root | set.mode << 4), (uint8_t)((msg_t != 0u) | (cv_fx_throw | cv_trm_throw) << 1),
                            (uint8_t)name_pos, (uint8_t)name_to, (uint8_t)name_ch(name_pos)};
