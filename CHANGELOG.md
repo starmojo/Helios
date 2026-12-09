@@ -114,8 +114,9 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
   each chosen from mock-ups: the echo is a spiral galaxy: each note struck takes one of ten arms (the
   oldest is retriggered past ten) and a pulse runs out along it, lighting each repeat's bead as it sounds, every TIME,
   another every TIME while the note is held; a held note keeps its arm lit, a let-go one's darkness runs out along it (a meteor shower, then an orbit of beads,
-  read badly); the hall a ringed planet whose rings are moments of
-  the tail, inner early, outer late, each lit by how loud the hall was that long ago.
+  read badly); the hall a planet's magnetic field whose lines are moments of
+  the tail, inner early, outer late, each lit by how loud the hall was that long ago; it lives while it sounds: crests roll
+  outward through the lit lines and gilt grains flow along them, pole to pole (rings before it stood still).
 - **The echo is mono** (the author plays Helios into one input, where the ping-pong lost every other repeat): one
   line, the same repeats in both channels, half the memory (64 kB of the pool back).
 - **The moon glows with the filter**: CUTOFF places it on the sun's level, as before (an arc was tried); the filter
