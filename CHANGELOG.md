@@ -121,6 +121,19 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
   grains: none at 0, more and faster as it rises); the planet stands still, banded, with aurorae over its poles.
 - **The echo is mono** (the author plays Helios into one input, where the ping-pong lost every other repeat): one
   line, the same repeats in both channels, half the memory (64 kB of the pool back).
+- **More room for the drawings** (the author): the strip under the stage is 72 px (the page name with USB/TRS left
+  and SYNC right, a message such as SAVED in the name's place, then K1..K4), so the stage is 240 x 168 and every page
+  grew into it: the sun, its orbits (taller ellipses) and flares, the echo's galaxy (arms 70 px), the hall's field,
+  the envelopes, waves, phaser, tremolo, oscillators, scale keys, presets, name and GLOBAL. The stage sends 40 % more
+  pixels (about 54 ms a frame at 12 MHz instead of 40): nearer 15 frames a second on the device, not yet measured.
+- **The hall's planet is a sun** (the author): a gold disc glowing with the voice in a clear ring of sky the field
+  lines rise out of, a halo of thin rings that brightens and spreads with the hall; the aurorae over the poles are gone
+  (fine rays, tried first, looked like hair among the lines).
+- **OCT- + OCT+ together open the scale guide** (SCALE), as in Meldream (the author); again: back HOME. They no longer
+  reset the octave on the FM-1 (the SMK-37, with no key lights, still does). `tests/scripts/lights.txt` opens it so.
+- **TIME moves like a tape motor** (`helios_fx.h`, the author: turning TIME in a throw should swoop like a delay
+  pedal): the read point eases to the new time with ~190 ms of inertia, at most an octave up or two down, instead of
+  a constant half-sample slew that gave a short fixed blip per detent.
 - **The transpose is gone** (the author keeps only the octave): ALGORITHM is OSC2's footage whether or not an OCT
   button is held, the strip shows neither the transpose nor the octave, both OCT buttons reset the octave; a transpose saved by an
   earlier build is dropped (its settings byte stays, always 0).
@@ -128,6 +141,8 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
   envelope and the LFO's CUT light a glow round it, faint at rest, bright as they move the cutoff (the moon following
   them jumped at the sun and was dizzying).
 - The modes now have up to four pages; a mode's button steps through them and round, SELECT within them.
+- Fixed: HOLD kept every note struck (all keys stayed lit, and the voice, playing the lowest and the highest, stayed
+  on the first two); it now keeps the last two struck, keys still down keep theirs (`tests/hold_check.py`).
 - Fixed: on SPACE ECHO a second key on top of a held drone got no arm of its own (the drone's arm counted as free
   once its strike was older than the echo's life). `tests/arms_check.py`.
 - Fixed: a footage's glow, and now the strip's messages, could end at once when started on an even millisecond.

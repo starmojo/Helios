@@ -1,0 +1,19 @@
+# HOLD keeps the last two notes struck (tests/hold_check.py). FM-1 ids: PLAY 12 (HOLD). Keys: bits of the keybed.
+# HOLD on, then four keys one after another, each let go: only the last two stay on
+500 btn 12
+1000 keys 0x01
+1100 keys 0
+1300 keys 0x04
+1400 keys 0
+1600 keys 0x10
+1700 keys 0
+1900 keys 0x40
+2000 keys 0
+# a key held down keeps its note while others come and go
+2500 keys 0x100
+2700 keys 0x500
+2800 keys 0x100
+3000 keys 0x1100
+3100 keys 0x100
+3300 keys 0
+4000 end

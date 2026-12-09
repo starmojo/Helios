@@ -32,7 +32,7 @@
  * What platform.c and the kit offer: docs/API.md. The chip's rules: docs/RULES.md. */
 #include <stdint.h>
 #define APP_NAME "HELIOS"                      /* the rescue and the crash screen say this */
-#define CV_MAX (240u * 124u)                    /* the canvas: the stage, 240 x 124 (gfx.c) */
+#define CV_MAX (240u * 168u)                    /* the canvas: the stage, 240 x 168 (gfx.c; STAGE_H) */
 static void app_idle(void);
 static void clock_rt(uint32_t st);
 #define LCD_IDLE app_idle                       /* while the screen's DMA runs: MIDI in (platform.c) */
@@ -137,15 +137,29 @@ static void app_audio(int32_t *out, uint32_t n)
 static uint32_t note_on[4];                     /* posted on and not yet off */
 static uint32_t latch[4];                       /* of those, let go while HOLD was on */
 static uint32_t hold;
+static uint32_t last_struck = 128u;             /* the note struck before this one (HOLD keeps it and the new one) */
 
 static void play(uint32_t note, uint32_t vel)
 {
-    uint32_t bit;
+    uint32_t bit, i, k;
     if (note > 127u || !vel) return;
+    if (hold)                                   /* HOLD keeps the last two struck (the voice plays two): what it
+                                                 * kept from before them ends; keys still down keep theirs */
+        for (i = 0; i < 4u; i++)
+            for (k = 0; k < 32u; k++)
+                if (latch[i] >> k & 1u && i * 32u + k != last_struck && i * 32u + k != note) {
+                    latch[i] &= ~(1u << k); note_on[i] &= ~(1u << k); cn_post(0, i * 32u + k, 0);
+                }
+    last_struck = note;
     bit = 1u << (note & 31u);
     note_on[note >> 5] |= bit;
     latch[note >> 5] &= ~bit;                   /* (struck again while held: a key holds it now) */
     cn_post(1, note, vel);
+#if defined(DINGHY_HOST) && !defined(DINGHY_WEB)
+    printf("%6u ms  on", fm1_ms);               /* (tests/hold_check.py) */
+    for (k = 0; k < 128u; k++) if (note_on[k >> 5] >> (k & 31u) & 1u) printf(" %u", k);
+    printf("\n");
+#endif
 }
 static void stop(uint32_t note)
 {
@@ -601,6 +615,9 @@ static void stage_overlay(uint32_t foot_lit)
 /* the graphs, on black from x 14 to 226: gold curves, a bronze axis; a gilt point shows what runs now */
 #define G_X0 14
 #define G_W 212
+#define G_B (STAGE_H - 18)                     /* the graphs' floor (ENV, TREMOLO) */
+#define G_H (STAGE_H - 40)                     /* their height above it */
+#define G_MID (STAGE_H / 2)                    /* the axis of the waves (LFO, CHORUS) */
 /* SPACE, live (the author chose these from mock-ups, 2026-12-09: the old graphs played once a note and then stood
  * still while the synth sounded).
  * ECHO: a spiral galaxy (the author's idea, 2026-12-09, after an orbit of beads, meteors and ripples): ten arms, dim
@@ -611,15 +628,17 @@ static void stage_overlay(uint32_t foot_lit)
  * stretch as long as TIME (6 .. 30 px), its head as bright as FEEDBACK leaves that repeat, so the pulses fade on the
  * way out (a throw's feedback while thrown). A thread carrying a note is a little brighter, in TONE's colour; with MIX
  * at 0 (no throw) nothing goes in. (Beads with flash rings turned to mush under a throw.)
- * HALL: a planet's magnetic field (the author's idea, after rings): field lines loop from pole to pole on both
+ * HALL: a sun's magnetic field (the author's idea, after rings): field lines loop from pole to pole on both
  * sides, the inner ones the early reflections, the outer ones the late (spread over 0.6 RT60), each lit by how loud
  * the hall was that long ago, so after a note a bright band runs outward and the lines stay lit as long as the tail
  * lasts. It lives while it sounds: two crests roll outward through the lit lines, slower in a bigger hall, and gilt
  * grains flow along them north to south, the inner ones faster. Each knob shows as what it does to the sound: SIZE
  * how many lines and the crests' pace; TONE the late lines' colour and life (dark: bronze, dying sooner, as the highs
  * do; bright: pale sand, lasting, the grains brighter); MIX how bright the whole field is; MOD the grains (the tank's
- * swaying delays: none at 0, up to four a side on each lit line, faster with it). The planet stands still (the author): banded, lit from the left, glowing with the voice,
- * with aurorae over its poles as bright as the hall. */
+ * swaying delays: none at 0, up to four a side on each lit line, faster with it). In the middle a sun, as on HOME
+ * (the author: a sun, not a planet; the aurorae over the poles read oddly and went; rays, among the field lines, looked like
+ * hair): it stands still, glows with the voice, in a clear ring of sky the lines rise out of, filled by a halo of thin
+ * rings that brightens and spreads with the hall. */
 #define NBEAD 13u
 #define NARM 10u
 #define ESLOTS 256u                             /* the past, a slot each 50 ms: 12.8 s */
@@ -684,10 +703,11 @@ static uint32_t arm_ago(uint32_t a, uint32_t ms)   /* whether arm a's note was g
     return arm_bits[a][s >> 5] >> (s & 31u) & 1u;
 }
 #define GAL_X 120
-#define GAL_Y 58
+#define GAL_Y 84
+#define GAL_R 70                                /* an arm's length, px */
 static void arm_xy(uint32_t a, int32_t r, int32_t *x, int32_t *y)   /* r px out along arm a: it curls 0.6 turn */
 {
-    uint32_t ph = a * 429496730u + (uint32_t)r * 47721859u;   /* (2^32 / 10, 2^32 / 90 a px) */
+    uint32_t ph = a * 429496730u + (uint32_t)r * 36709020u;   /* (2^32 / 10, 2^32 / 117 a px) */
     *x = GAL_X + cs(ph, r) * 3 / 2; *y = GAL_Y + sn(ph, r);
 }
 static void stage_echo(void)
@@ -707,7 +727,7 @@ static void stage_echo(void)
     if (nb < 4u) for (i = nb; i < 4u; i++) amps[i] = amps[i - 1u] / 3;   /* (at least three repeats) */
     nb = nb < 4u ? 4u : nb;
     echo_life = t_ms * nb + 50u;                /* (an arm is free once its last repeat has passed) */
-    len = 6 + (int32_t)t_ms * 24 / 735;         /* a pulse's glowing stretch: 6 .. 30 px, longer with a longer TIME */
+    len = 8 + (int32_t)t_ms * 30 / 735;         /* a pulse's glowing stretch: 8 .. 38 px, longer with a longer TIME */
     for (a = 0; a < NARM; a++) {                /* each arm a thread; pulses of light run out along it, one every
                                                  * TIME from the strike while the note is held, fading repeat by repeat */
         uint32_t age = (fm1_ms | 1u) - arm_hit[a], fr = 0, pn = 0, pq[NBEAD], held = 0;
@@ -721,7 +741,7 @@ static void stage_echo(void)
             }
             for (i = 0; i < nb; i++) held |= arm_ago(a, i * t_ms);
         }
-        for (r = 4; r <= 54; r += 2) {          /* the thread, dim; a little brighter while it carries a note */
+        for (r = 4; r <= GAL_R; r += 2) {          /* the thread, dim; a little brighter while it carries a note */
             arm_xy(a, r, &x, &y);
             if (r > 4) cv_line(px, py, x, y, mix565(C_GROUND, held || pn ? tc : C_BRONZE, held || pn ? 6u : 4u));
             px = x; py = y;
@@ -729,7 +749,7 @@ static void stage_echo(void)
         for (i = 0; i < pn; i++) {              /* each pulse: a glowing stretch, the head brightest, fading behind */
             uint32_t k = pq[i] >> 8, f = pq[i] & 255u, j;
             int32_t A = amps[k] + (((k + 1u < nb ? amps[k + 1u] : amps[k]) - amps[k]) * (int32_t)f >> 8);
-            int32_t rp = 10 + (int32_t)(pq[i] * 44u / (256u * (nb - 1u))), hb = 7 + A * 9 / 32767;
+            int32_t rp = 10 + (int32_t)(pq[i] * (GAL_R - 10u) / (256u * (nb - 1u))), hb = 7 + A * 9 / 32767;
             for (j = 0; j <= (uint32_t)len; j++) {
                 int32_t rr = rp - (int32_t)j, b = hb * (len - (int32_t)j) / len;
                 if (rr < 5) break;
@@ -745,49 +765,34 @@ static void stage_echo(void)
             cv_rect(x - 1, y - 1, 3, 3, mix565(C_GROUND, C_GILT, (uint32_t)hb));
         }
     }
-    disc(GAL_X, GAL_Y, 4, mix565(C_BRONZE, C_GILT, (uint32_t)lvl), mix565(C_BRONZE, C_GOLD, (uint32_t)lvl));   /* the voice */
+    disc(GAL_X, GAL_Y, 5, mix565(C_BRONZE, C_GILT, (uint32_t)lvl), mix565(C_BRONZE, C_GOLD, (uint32_t)lvl));   /* the voice */
 }
 #define HIST_N 128u                             /* the hall's level, a frame each (50 ms): 6.4 s back */
 static uint8_t hall_hist[HIST_N];
 static uint32_t hall_pos, hall_t;
+#define HALL_R 20                               /* the sun's radius on the hall's page */
 static uint32_t field_pt(int32_t L, uint32_t th, int32_t side, int32_t *x, int32_t *y)
 {                                               /* a dipole's field line r = L sin^2 th (th 0 .. pi from the north pole),
-                                                 * on the left (-1) or right (1); 0 inside the planet */
+                                                 * on the left (-1) or right (1), half as tall again (the stage is
+                                                 * wider than the loops); 0 inside the sun */
     int32_t s = sine(th), r = (((s * s) >> 15) * L) >> 15;
-    *x = 120 + side * ((r * s) >> 15); *y = 62 - ((r * sine(th + 0x40000000u)) >> 15);
-    return r > 17;
+    int32_t dx = (r * s) >> 15, dy = ((r * sine(th + 0x40000000u)) >> 15) * 3 / 2;
+    *x = 120 + side * dx; *y = STAGE_H / 2 - dy;
+    return dx * dx + dy * dy > (HALL_R + 10) * (HALL_R + 10);   /* (outside the sun's clear ring of sky) */
 }
-static int32_t isqrt_s(int32_t v)               /* (small v) */
+static void hall_sun(int32_t lvl, uint32_t h)   /* a sun, as HOME's: a gold disc glowing with the voice, in a clear
+                                                 * ring of sky the field lines rise out of, filled by a halo of thin
+                                                 * rings that brightens and spreads with the hall */
 {
-    int32_t r = 0;
-    while ((r + 1) * (r + 1) <= v) r++;
-    return r;
-}
-static void hall_planet(int32_t lvl, uint32_t aur)   /* a banded planet lit from the left, glowing with the voice;
-                                                 * aurorae over its poles as bright as the hall */
-{
-    int32_t dy;
-    for (dy = -15; dy <= 15; dy++) {            /* row by row: the bands, the night side a shade darker */
-        int32_t w = isqrt_s(256 - dy * dy), ady = dy < 0 ? -dy : dy, day = w * 2 / 5;
-        uint32_t band = (dy >= -9 && dy <= -8) || (dy >= -3 && dy <= -2) || (dy >= 4 && dy <= 6) || dy == 11;
-        uint16_t c = mix565(C_BRONZE, mix565(C_GOLD, C_GILT, (uint32_t)lvl), (uint32_t)(16 - ady * 8 / 16));
-        if (band) c = mix565(C_BRONZE, c, 9u);
-        cv_rect(120 - w, 62 + dy, w + day, 1, c);
-        cv_rect(120 + day, 62 + dy, w - day + 1, 1, mix565(c, C_GROUND, 7u));
+    int32_t cy = STAGE_H / 2, k, n = 1 + (int32_t)h / 6;   /* (rings: 1 quiet, 3 at full) */
+    disc(120, cy, HALL_R + 10, C_GROUND, C_GROUND);
+    for (k = n; k >= 1; k--) {                  /* the halo: rings 3 px apart, fainter outward */
+        uint32_t t = (3u + h * 9u / 16u) * (uint32_t)(n + 1 - k) / (uint32_t)n;
+        ellipse(120, cy, HALL_R + 1 + 3 * k, HALL_R + 1 + 3 * k, mix565(C_GROUND, C_GOLD, t), 0, 0);
     }
-    cv_rect(110, 54, 3, 2, C_GILT);             /* (a highlight, upper left) */
-    if (aur) {                                  /* the aurorae: curtains of light over each pole, rippling */
-        int32_t xo;
-        for (xo = -6; xo <= 6; xo += 2) {
-            int32_t hgt = 2 + (int32_t)aur * (6 + sn(fm1_ms * 900000u + (uint32_t)xo * 300000000u, 4)) / 16, k;
-            int32_t edge = (xo < 0 ? -xo : xo) / 3;   /* (shorter at the sides) */
-            for (k = 0; k < hgt - edge; k++) {
-                uint16_t c = mix565(C_GROUND, k < 2 ? C_GILT : C_GOLD, aur * (uint32_t)(hgt - k) / (uint32_t)hgt);
-                cv_rect(120 + xo, 46 - k, 1, 1, c);
-                cv_rect(120 + xo, 78 + k, 1, 1, c);
-            }
-        }
-    }
+    disc(120, cy, HALL_R, mix565(mix565(C_GILT, C_GOLD, 6u), C_BRONZE, (uint32_t)(16 - lvl) / 3u),
+         mix565(C_GOLD, C_BRONZE, (uint32_t)(16 - lvl) / 2u));
+    ellipse(120, cy, HALL_R + 1, HALL_R + 1, lvl > 4 ? C_GILT : mix565(C_GOLD, C_BRONZE, 6u), 0, 0);
 }
 static void stage_hall(void)
 {
@@ -806,7 +811,7 @@ static void stage_hall(void)
     if (span >= HIST_N) span = HIST_N - 1u;
     cyc = fm1_ms % (700u + pv[CP_REV_SIZE] * 12u) * 256u / (700u + pv[CP_REV_SIZE] * 12u);   /* (the crests: a round in 0.7 .. 2.2 s) */
     for (i = 0; i < nr; i++) {                  /* the field lines, inner to outer: early to late in the tail */
-        int32_t L = 24 + (int32_t)i * 86 / (int32_t)nr;
+        int32_t L = 30 + (int32_t)i * 82 / (int32_t)nr;
         uint32_t v = hall_hist[(hall_pos + HIST_N - (i * span / nr)) % HIST_N], j, crest = 0, in;
         uint16_t c;
         for (j = 0; j < 2u; j++) {              /* two crests rolling outward, slower in a bigger hall */
@@ -832,7 +837,7 @@ static void stage_hall(void)
             }
         }
     }
-    hall_planet(lvl, h);
+    hall_sun(lvl, h);
 }
 static int32_t e_neg(int32_t u)                 /* e^-u, u Q12 (0 .. 3): Q15 */
 {
@@ -846,15 +851,15 @@ static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_
     int32_t xs[5], sq = (int32_t)s * 32767 / 127, x, px, py, lv, y, l;
     xs[0] = G_X0 + (G_W - wa - wd - ws - wr) / 2;
     xs[1] = xs[0] + wa; xs[2] = xs[1] + wd; xs[3] = xs[2] + ws; xs[4] = xs[3] + wr;
-    cv_rect(G_X0 - 2, 107, G_W + 4, 1, C_BRONZE);
-    px = xs[0]; py = 106;
+    cv_rect(G_X0 - 2, G_B + 1, G_W + 4, 1, C_BRONZE);
+    px = xs[0]; py = G_B;
     for (x = xs[0]; x <= xs[4]; x++) {
         if (x < xs[1]) lv = (45056 * (32768 - e_neg((x - xs[0]) * 4096 / wa * 1299 / 1000))) >> 15;   /* aims at 1.375 */
         else if (x < xs[2]) lv = sq + (((32767 - sq) * e_neg((x - xs[1]) * 12288 / wd)) >> 15);
         else if (x < xs[3]) lv = sq;
         else lv = (sq * e_neg((x - xs[3]) * 12288 / wr)) >> 15;
-        y = 106 - clampi(lv, 0, 32767) * 84 / 32767;
-        if ((x - xs[0]) % 3 == 0 && y < 104) cv_rect(x, y + 2, 1, 106 - y - 2, C_BRONZE);
+        y = G_B - clampi(lv, 0, 32767) * G_H / 32767;
+        if ((x - xs[0]) % 3 == 0 && y < G_B - 2) cv_rect(x, y + 2, 1, G_B - y - 2, C_BRONZE);
         cv_line(px, py, x, y, C_GOLD);
         cv_line(px, py + 1, x, y + 1, C_GOLD);
         px = x; py = y;
@@ -868,7 +873,7 @@ static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_
     default: x = xs[3] + (sq ? wr * (sq - l) / sq : wr); x = clampi(x, xs[3], xs[4]);
     }
     x = clampi(x, xs[0], xs[4]);
-    y = 106 - clampi(l, 0, 32767) * 84 / 32767;
+    y = G_B - clampi(l, 0, 32767) * G_H / 32767;
     cv_rect(x - 2, y - 2, 5, 5, C_GILT);
 }
 /* LFO: two cycles of its wave (four for the random ones), as tall as the depth K4 picks; a gilt point where it is */
@@ -876,20 +881,20 @@ static void stage_lfo(void)
 {
     const uint8_t *pv = cv_live.v;
     uint32_t sh = pv[CP_LFO_SHAPE], cyc = sh >= CL_SH ? 4u : 2u;
-    int32_t amp = 8 + (int32_t)pv[LFO_TO[lfo_to]] * 36 / 127, x, y, v, px = 0, py = 66;
-    cv_rect(G_X0 - 2, 66, G_W + 4, 1, C_BRONZE);
+    int32_t amp = 10 + (int32_t)pv[LFO_TO[lfo_to]] * 52 / 127, x, y, v, px = 0, py = G_MID;
+    cv_rect(G_X0 - 2, G_MID, G_W + 4, 1, C_BRONZE);
     for (x = 0; x <= G_W; x += 2) {
         uint32_t ph = (uint32_t)x * cyc * (0xFFFFFFFFu / G_W), n = (uint32_t)x * cyc / G_W;
         if (sh >= CL_SH) {                      /* (a fixed draw of random values: one a cycle) */
             int32_t a0 = (int32_t)(hash32(n + 1u) >> 16) - 32768, b0 = (int32_t)(hash32(n + 2u) >> 16) - 32768;
             v = sh == CL_SH ? b0 : a0 + (((b0 - a0) * (int32_t)(ph >> 17)) >> 15);
         } else v = cv_lfo_shape(ph, sh);
-        y = 66 - v * amp / 32768;
+        y = G_MID - v * amp / 32768;
         if (x) { cv_line(G_X0 + px, py, G_X0 + x, y, C_GOLD); cv_line(G_X0 + px, py + 1, G_X0 + x, y + 1, C_GOLD); }
         px = x; py = y;
     }
     x = (int32_t)((cv.lfo_ph >> 16) * (G_W / cyc) >> 16);
-    y = 66 - cv_lfo_shape(cv.lfo_ph, sh) * amp / 32768;
+    y = G_MID - cv_lfo_shape(cv.lfo_ph, sh) * amp / 32768;
     cv_rect(G_X0 + x - 2, y - 2, 5, 5, C_GILT);
 }
 /* MOD's second: above, the chorus's two taps over two of its cycles (the delay up, L gold, R sand), as deep as
@@ -905,17 +910,17 @@ static void stage_cho(void)
 {
     const uint8_t *pv = cv_live.v;
     uint32_t ca = pv[CP_CHO_MIX] ? pv[CP_CHO_AMT] : 0u, c;
-    int32_t amp = 8 + (int32_t)pv[CP_CHO_AMT] * 32 / 127, x, y, px[2] = {0, 0}, py[2] = {64, 64};
+    int32_t amp = 11 + (int32_t)pv[CP_CHO_AMT] * 45 / 127, x, y, px[2] = {0, 0}, py[2] = {G_MID, G_MID};
     uint16_t lit = mix565(C_BRONZE, C_GILT, 4u + pv[CP_CHO_MIX] * 12u / 127u);
     for (x = 0; x <= G_W; x += 2)
         for (c = 0; c < 2u; c++) {
-            y = 64 - tri_q((uint32_t)x * 2u * (0xFFFFFFFFu / G_W) + (c ? 0x40000000u : 0u)) * amp / 2048;
+            y = G_MID - tri_q((uint32_t)x * 2u * (0xFFFFFFFFu / G_W) + (c ? 0x40000000u : 0u)) * amp / 2048;
             if (x) cv_line(G_X0 + px[c], py[c], G_X0 + x, y, ca ? (c ? mix565(lit, C_SAND, 8u) : lit) : C_BRONZE);
             px[c] = x; py[c] = y;
         }
     for (c = 0; c < 2u && ca; c++) {
         x = (int32_t)((cho_ph >> 16) * (G_W / 2) >> 16);   /* (both at the same time; R a quarter turn on) */
-        cv_rect(G_X0 + x - 2, 64 - tri_q(cho_ph + (c ? 0x40000000u : 0u)) * amp / 2048 - 2, 5, 5, C_GILT);
+        cv_rect(G_X0 + x - 2, G_MID - tri_q(cho_ph + (c ? 0x40000000u : 0u)) * amp / 2048 - 2, 5, 5, C_GILT);
     }
 }
 /* PHASER: the notches on a 50 Hz .. 12.8 kHz axis where the sweep has them now (left gold, right sand), deeper with
@@ -925,22 +930,22 @@ static void stage_phs(void)
     const uint8_t *pv = cv_live.v;
     uint32_t pa = pv[CP_PHS_AMT], on = pa && pv[CP_PHS_MIX], c, sw;
     int32_t x, y, w = 40 - (int32_t)pv[CP_PHS_FB] * 16 / 127;
-    int32_t dep = on ? 10 + (int32_t)pv[CP_PHS_MIX] * 40 / 127 + (int32_t)pv[CP_PHS_FB] * 20 / 127 : 0, nc[2][2], lo, hi;
+    int32_t dep = on ? 14 + (int32_t)pv[CP_PHS_MIX] * 56 / 127 + (int32_t)pv[CP_PHS_FB] * 28 / 127 : 0, nc[2][2], lo, hi;
     /* the phaser: the break at 150 Hz * 32^(q / 65535); a notch where 4 atan(f / break) = pi/2, 3 pi/2:
      * 0.414 and 2.414 the break (-1.27, +1.27 octaves); the axis 8 octaves from 50 Hz, Q8 octaves */
     lo = 406 + (int32_t)(ph_place(0, pa) * 1280u / 65535u);
     hi = 406 + (int32_t)(ph_place(32768u << 16, pa) * 1280u / 65535u);
-    cv_rect(G_X0 + lo * G_W / 2048, 112, (hi - lo) * G_W / 2048 + 1, 2, on ? C_BRONZE : mix565(C_GROUND, C_BRONZE, 6u));
+    cv_rect(G_X0 + lo * G_W / 2048, G_B + 4, (hi - lo) * G_W / 2048 + 1, 2, on ? C_BRONZE : mix565(C_GROUND, C_BRONZE, 6u));
     for (c = 0; c < 2u; c++) {
         sw = ph_place(ph_ph - (c ? 0x40000000u : 0u), pa);
         nc[c][0] = 406 + (int32_t)(sw * 1280u / 65535u) - 325;
         nc[c][1] = nc[c][0] + 650;
     }
     for (c = 2u; c-- > 0u;) {
-        int32_t qx = 0, qy = 30;
+        int32_t qx = 0, qy = 36;
         for (x = 0; x <= G_W; x += 2) {
             int32_t o = x * 2048 / G_W;
-            y = 30 + ph_dip(o - nc[c][0], w, dep) + ph_dip(o - nc[c][1], w, dep);
+            y = 36 + ph_dip(o - nc[c][0], w, dep) + ph_dip(o - nc[c][1], w, dep);
             if (x) cv_line(G_X0 + qx, qy, G_X0 + x, y, dep ? (c ? C_SAND : C_GOLD) : C_BRONZE);
             qx = x; qy = y;
         }
@@ -953,14 +958,14 @@ static void stage_trem(void)
     const uint8_t *pv = cv_live.v;
     uint32_t sh = pv[CP_TRM_SHAPE], c, d = cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH];
     int32_t sp = pv[CP_TRM_SPREAD], x, y, px = 0, py = 0, w;
-    cv_rect(G_X0 - 2, 107, G_W + 4, 1, C_BRONZE);
-    cv_rect(G_X0 - 2, 21, G_W + 4, 1, mix565(C_GROUND, C_BRONZE, 8u));
+    cv_rect(G_X0 - 2, G_B + 1, G_W + 4, 1, C_BRONZE);
+    cv_rect(G_X0 - 2, G_B - G_H - 1, G_W + 4, 1, mix565(C_GROUND, C_BRONZE, 8u));
     for (c = 2u; c-- > 0u;)
         for (x = 0; x <= G_W; x += 2) {
             uint32_t ph = (uint32_t)x * 2u * (0xFFFFFFFFu / G_W);
             w = trm_dip(ph, sh);
             if (c) w += ((trm_dip(ph + 0x80000000u, sh) - w) * sp) >> 7;
-            y = 22 + w * (int32_t)d / 127 * 84 / 32767;
+            y = G_B - G_H + w * (int32_t)d / 127 * G_H / 32767;
             if (x) cv_line(G_X0 + px, py, G_X0 + x, y, d ? (c ? C_SAND : C_GOLD) : C_BRONZE);
             px = x; py = y;
         }
@@ -969,7 +974,7 @@ static void stage_trem(void)
     for (c = 0; c < 2u; c++) {
         w = trm_dip(trm_ph, sh);
         if (c) w += ((trm_dip(trm_ph + 0x80000000u, sh) - w) * sp) >> 7;
-        cv_rect(G_X0 + x - 2, 22 + w * (int32_t)d / 127 * 84 / 32767 - 2, 5, 5, C_GILT);
+        cv_rect(G_X0 + x - 2, G_B - G_H + w * (int32_t)d / 127 * G_H / 32767 - 2, 5, 5, C_GILT);
     }
 }
 /* EDIT: OSC1 above, OSC2 below over two of OSC1's cycles, OSC2 at its footage against OSC1's (with SYNC restarted
@@ -980,7 +985,7 @@ static void stage_osc(void)
     int32_t oct = (int32_t)(pv[CP_O2_FOOT] & 3u) - (int32_t)(pv[CP_O1_FOOT] & 3u), o, x;
     for (o = 0; o < 2; o++) {
         uint32_t wv = pv[o ? CP_O2_WAVE : CP_O1_WAVE] & 3u, pw = ((uint32_t)pv[o ? CP_O2_PW : CP_O1_PW] << 25) + (1u << 24);
-        int32_t mid = o ? 88 : 38, lvl = o ? cv_lvl2(pv[CP_MIX]) : cv_lvl1(pv[CP_MIX]), px = 0, py = mid, y;
+        int32_t mid = o ? 122 : 46, lvl = o ? cv_lvl2(pv[CP_MIX]) : cv_lvl1(pv[CP_MIX]), px = 0, py = mid, y;
         int32_t div = wv == CW_SAW ? 32768 : wv == CW_PLS ? 65536 : 98304;
         uint16_t c = wv ? mix565(C_BRONZE, C_GILT, 4u + (uint32_t)lvl * 12u / CV_LVL) : C_BRONZE;
         cv_text(0, mid - 8, &FONT_S, o ? "2" : "1", C_SAND);
@@ -988,7 +993,7 @@ static void stage_osc(void)
             uint32_t ph1 = (uint32_t)x * 40518559u, ph = ph1;   /* (2^32 / 106: two cycles over the width) */
             if (o && oct >= 0) ph = ph1 << oct;
             else if (o) ph = pv[CP_SYNC] ? ph1 >> -oct : (uint32_t)(((uint64_t)(uint32_t)x * 40518559u) >> -oct);
-            y = wv ? mid - osc_naive(ph, pw, wv) * 20 / div : mid;
+            y = wv ? mid - osc_naive(ph, pw, wv) * 28 / div : mid;
             if (x) cv_line(G_X0 + px, py, G_X0 + x, y, c);
             px = x; py = y;
         }
@@ -1000,9 +1005,9 @@ static void stage_lights(void)
 {
     static const char *const WHAT[4] = {"EVERY BUTTON AND KEY", "THE PAGE BUTTONS", "THE KEYS", "OCT AND THE LIVE ONES"};
     const char *t = set.bright ? WHAT[set.area & 3u] : "THE BACKLIGHT OFF";
-    cv_text(120 - text_w(&FONT_S, t) / 2, 40, &FONT_S, t, C_GOLD);
+    cv_text(120 - text_w(&FONT_S, t) / 2, 62, &FONT_S, t, C_GOLD);
     t = "WHAT IS ON STAYS BRIGHT";
-    cv_text(120 - text_w(&FONT_S, t) / 2, 70, &FONT_S, t, C_SAND);
+    cv_text(120 - text_w(&FONT_S, t) / 2, 92, &FONT_S, t, C_SAND);
 }
 /* SCALE: the scale's name, and an octave from its root, its keys gold (the root gilt) */
 static void stage_scale(void)
@@ -1014,20 +1019,20 @@ static void stage_scale(void)
     p = put(s, ROOT_NAME[set.root % 12u]);
     p = put(p, " ");
     put(p, t);
-    cv_text(120 - text_w(&FONT_S, s) / 2, 8, &FONT_S, s, set.scale ? C_GOLD : C_BRONZE);
+    cv_text(120 - text_w(&FONT_S, s) / 2, 12, &FONT_S, s, set.scale ? C_GOLD : C_BRONZE);
     for (i = 0; i < 7u; i++) {                  /* C .. B: the white keys, then the black over them */
         uint32_t pc = WHITE_PC[i], on = in_scale(pc);
         int32_t x = 36 + (int32_t)i * 24;
-        cv_rect(x, 34, 23, 64, on ? (pc == set.root ? C_GILT : C_GOLD) : mix565(C_GROUND, C_BRONZE, 8u));
+        cv_rect(x, 42, 23, 92, on ? (pc == set.root ? C_GILT : C_GOLD) : mix565(C_GROUND, C_BRONZE, 8u));
     }
     for (i = 0; i < 5u; i++) {
         uint32_t pc = BLACK_PC[i], on = in_scale(pc);
         int32_t x = 36 + (int32_t)BLACK_AT[i] * 24 + 16;
-        cv_rect(x - 1, 33, 16, 41, C_GROUND);
-        cv_rect(x, 34, 14, 39, on ? (pc == set.root ? C_GILT : C_GOLD) : mix565(C_GROUND, C_BRONZE, 5u));
+        cv_rect(x - 1, 41, 16, 59, C_GROUND);
+        cv_rect(x, 42, 14, 57, on ? (pc == set.root ? C_GILT : C_GOLD) : mix565(C_GROUND, C_BRONZE, 5u));
     }
     t = set.scale ? "EVERY KEY STILL PLAYS" : "THE GUIDE IS OFF";
-    cv_text(120 - text_w(&FONT_S, t) / 2, 110 - 2, &FONT_S, t, C_SAND);
+    cv_text(120 - text_w(&FONT_S, t) / 2, 146, &FONT_S, t, C_SAND);
 }
 
 /* SEL held: the presets, the one PRESETS points at in the middle (gilt), the loaded one marked */
@@ -1038,14 +1043,14 @@ static void stage_presets(void)
     int32_t k;
     cv_text(120 - text_w(&FONT_S, "PRESETS") / 2, 2, &FONT_S, "PRESETS", C_GOLD);
     for (k = -2; k <= 2; k++) {
-        int32_t i = (int32_t)pick + k, y = 52 + k * 18;
+        int32_t i = (int32_t)pick + k, y = 76 + k * 24;
         if (i < 0 || i >= (int32_t)NPRE) continue;
         put_pre(s, (uint32_t)i);
-        if (!k) cv_rect(30, y - 2, 180, 17, mix565(C_GROUND, C_BRONZE, 6u));
+        if (!k) cv_rect(30, y - 3, 180, 21, mix565(C_GROUND, C_BRONZE, 6u));
         cv_text(120 - text_w(&FONT_S, s) / 2, y, &FONT_S, s, !k ? C_GILT : (uint32_t)i == set.preset ? C_GOLD : C_BRONZE);
         if ((uint32_t)i == set.preset) cv_rect(34, y + 5, 5, 5, C_GOLD);
     }
-    cv_text(120 - text_w(&FONT_S, "LET GO: LOAD   SAVE: STORE") / 2, 108, &FONT_S, "LET GO: LOAD   SAVE: STORE", C_SAND);
+    cv_text(120 - text_w(&FONT_S, "LET GO: LOAD   SAVE: STORE") / 2, 146, &FONT_S, "LET GO: LOAD   SAVE: STORE", C_SAND);
 }
 
 /* SAVE: the name large, the letter K1 points at underlined; where it goes */
@@ -1058,16 +1063,16 @@ static void stage_name(void)
     s[NAME_LEN] = 0;
     w = text_w(&FONT_S, s);
     x0 = 120 - w / 2;
-    cv_text(x0, 40, &FONT_S, s, C_GILT);   /* (FONT_L has no lower case) */
+    cv_text(x0, 56, &FONT_S, s, C_GILT);   /* (FONT_L has no lower case) */
     s[name_pos] = 0;
     x = x0 + text_w(&FONT_S, s);
     s[0] = cv_live.name[name_pos] ? cv_live.name[name_pos] : ' ';
     s[1] = 0;
-    cv_rect(x, 58, text_w(&FONT_S, s) > 4 ? text_w(&FONT_S, s) : 8, 2, C_GOLD);
+    cv_rect(x, 74, text_w(&FONT_S, s) > 4 ? text_w(&FONT_S, s) : 8, 2, C_GOLD);
     p = put(t, "INTO ");
     put_pre(p, name_to);
-    cv_text(120 - text_w(&FONT_S, t) / 2, 86, &FONT_S, t, C_SAND);
-    cv_text(120 - text_w(&FONT_S, "HOLD SAVE TO STORE") / 2, 106, &FONT_S, "HOLD SAVE TO STORE", C_BRONZE);
+    cv_text(120 - text_w(&FONT_S, t) / 2, 106, &FONT_S, t, C_SAND);
+    cv_text(120 - text_w(&FONT_S, "HOLD SAVE TO STORE") / 2, 130, &FONT_S, "HOLD SAVE TO STORE", C_BRONZE);
 }
 
 static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint32_t browse)
@@ -1091,23 +1096,24 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
     case PG_NAME: stage_name(); break;
     default: {                                  /* GLOBAL: the name, the version, the audio time */
         char s[32], *p;
-        cv_text(120 - text_w(&FONT_L, "HELIOS") / 2, 28, &FONT_L, "HELIOS", C_GOLD);
-        cv_text(120 - text_w(&FONT_S, "v" APP_VER) / 2, 60, &FONT_S, "v" APP_VER, C_SAND);
+        cv_text(120 - text_w(&FONT_L, "HELIOS") / 2, 40, &FONT_L, "HELIOS", C_GOLD);
+        cv_text(120 - text_w(&FONT_S, "v" APP_VER) / 2, 82, &FONT_S, "v" APP_VER, C_SAND);
         p = put(s, "AUDIO ");
         p = put_u(p, cpu_show);
         put(p, " US");
-        cv_text(120 - text_w(&FONT_S, s) / 2, 80, &FONT_S, s, cpu_show > 2900u ? RGB(255, 90, 60) : C_SAND);
+        cv_text(120 - text_w(&FONT_S, s) / 2, 104, &FONT_S, s, cpu_show > 2900u ? RGB(255, 90, 60) : C_SAND);
 #if !BOARD_SMK37
         p = put(s, "SEL VIBE LINK ");
         put(p, LINK_NAME[link_mode % 3u]);
-        cv_text(120 - text_w(&FONT_S, s) / 2, 98, &FONT_S, s, C_SAND);
+        cv_text(120 - text_w(&FONT_S, s) / 2, 124, &FONT_S, s, C_SAND);
 #endif
     }
     }
     cv_blit(0, 0);
 }
 
-/* the strip: the page's name, K1..K4 (label, value, bar), then the MIDI source and an external clock */
+/* the strip, 72 px: the page's name (a message in its place for 1.5 s) with the MIDI source left and an external
+ * clock right, then K1..K4 (label, value, bar) */
 static char msg[24];                            /* (main loop) a message on the strip's last line, msg_t: since */
 static uint32_t msg_t;
 static void say(const char *a, uint32_t i)      /* "SAVED 07 HeliOS" and so on, 1.5 s */
@@ -1131,7 +1137,7 @@ static void draw_strip(uint32_t page)
     static const char *const NAME[NPG] = {"HOME", "GLOBAL", "SPACE  ECHO", "SPACE  HALL", "ENV  AMP", "ENV  FILTER",
                                           "ENV  DEPTH", "MOD  LFO", "MOD  CHORUS", "MOD  PHASER", "MOD  TREMOLO", "EDIT  OSC",
                                           "EDIT  GLIDE", "GLOBAL  LIGHTS", "GLOBAL  SCALE", "SAVE  NAME"};
-    char v[4][10], s[48], *p;
+    char v[4][10];
     uint32_t bar[4], k;
     if (page == PG_GLO) {
         if (set.ch) put_u(v[0], set.ch); else put(v[0], "OMNI");
@@ -1157,28 +1163,24 @@ static void draw_strip(uint32_t page)
         v[3][0] = 0; bar[3] = 0;
     } else
         for (k = 0; k < 4u; k++) kval_text(v[k], page, k, &bar[k]);
-    cv_begin(240, 240 - STAGE_H, C_GROUND);
-    cv_text(120 - text_w(&FONT_S, NAME[page]) / 2, 5, &FONT_S, NAME[page], C_GOLD);
+    cv_begin(240, 240 - STAGE_H, C_GROUND);     /* (72 px: the name line, then K1..K4) */
+    if (msg_t) cv_text(120 - text_w(&FONT_S, msg) / 2, 3, &FONT_S, msg, C_GILT);   /* (a message stands for the name) */
+    else {
+        cv_text(120 - text_w(&FONT_S, NAME[page]) / 2, 3, &FONT_S, NAME[page], C_GOLD);
+        if (midi_src) cv_text(4, 3, &FONT_S, midi_src == 2u ? "TRS" : "USB", C_SAND);   /* (the octave is not shown: the author) */
+        if (clk_ext()) cv_text(236 - text_w(&FONT_S, "SYNC"), 3, &FONT_S, "SYNC", C_SAND);
+    }
     for (k = 0; k < 4u; k++) {
         int32_t x = 4 + (int32_t)k * 58, w;
         uint32_t thr = page == PG_HOME && k >= 2u && (cv_fx_throw || cv_trm_throw);   /* (REC held: its two, gilt) */
         const char *lab = !thr ? LAB[page][k] : cv_fx_throw ? (k == 2u ? "THR FB" : "TIME") : (k == 2u ? "DEPTH" : "RATE");
         if (!lab[0]) continue;                  /* (a knob with nothing on this page) */
-        cv_text(x + 28 - text_w(&FONT_S, lab) / 2, 28, &FONT_S, lab, thr ? C_GILT : C_SAND);
-        cv_text(x + 28 - text_w(&FONT_S, v[k]) / 2, 46, &FONT_S, v[k], C_GILT);
-        cv_rect(x + 2, 69, 53, 1, C_BRONZE);
+        cv_text(x + 28 - text_w(&FONT_S, lab) / 2, 24, &FONT_S, lab, thr ? C_GILT : C_SAND);
+        cv_text(x + 28 - text_w(&FONT_S, v[k]) / 2, 41, &FONT_S, v[k], C_GILT);
+        cv_rect(x + 2, 64, 53, 1, C_BRONZE);
         w = (int32_t)(bar[k] * 53u / 127u);
-        if (w) cv_rect(x + 2, 67, w, 3, C_GOLD);
+        if (w) cv_rect(x + 2, 62, w, 3, C_GOLD);
     }
-    if (msg_t) {
-        cv_text(120 - text_w(&FONT_S, msg) / 2, 84, &FONT_S, msg, C_GILT);
-        cv_blit(0, STAGE_H);
-        return;
-    }
-    s[0] = 0; p = s;                            /* (the octave is not shown: the author) */
-    if (midi_src) p = put(p, midi_src == 2u ? "TRS" : "USB");
-    if (clk_ext()) put(p, p != s ? "  SYNC" : "SYNC");
-    cv_text(120 - text_w(&FONT_S, s) / 2, 84, &FONT_S, s, C_SAND);
     cv_blit(0, STAGE_H);
 }
 
@@ -1301,10 +1303,16 @@ static void app_loop(void)
     link_buttons(b, rel);                   /* (VIBE LINK ON: they go out as well) */
     link_master();
 
-    /* OCT- / OCT+: a step on release; both together: the octave back to 0 */
+    /* OCT- / OCT+: a step on release; both together (either first, no octave step): on the FM-1 the SCALE guide's
+     * page, as in Meldream (again: back HOME); on the SMK-37, which has no key lights, the octave back to 0 */
     oct_dn |= b & (1u << BTN_OCT_DOWN | 1u << BTN_OCT_UP);
     if ((oct_dn & (1u << BTN_OCT_DOWN | 1u << BTN_OCT_UP)) == (1u << BTN_OCT_DOWN | 1u << BTN_OCT_UP) && !oct_used) {
-        set.oct = 0; oct_used = 1; dirty = 1; t_change = fm1_ms;
+        oct_used = 1;
+#if BOARD_SMK37
+        set.oct = 0; dirty = 1; t_change = fm1_ms;
+#else
+        page = page == PG_SCALE ? PG_HOME : PG_SCALE;
+#endif
     }
     if (rel & (1u << BTN_OCT_DOWN | 1u << BTN_OCT_UP) & oct_dn) {
         if (!oct_used) {

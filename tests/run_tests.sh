@@ -33,6 +33,7 @@ run "Helios chorus and phaser: off is mono bit for bit, on is stereo at the dry 
 run "Helios presets: SAVE held, SEL + PRESETS + SAVE, a program change, an empty preset, a power cycle (specs/presets.md)" python3 tests/presets_check.py
 run "Helios lights: BRIGHT, AREA, the scale guide lights its keys (GLOBAL > LIGHTS, SCALE)" python3 tests/lights_check.py
 run "Helios SPACE echo spiral: a drone keeps its arm, ten arms at most, then retriggers (helios.c)" python3 tests/arms_check.py
+run "Helios HOLD: the last two notes struck stay, a key held keeps its own (helios.c)" python3 tests/hold_check.py
 run "Helios stage: HOLD keeps, KILL ends; the screen's states as PNGs (build/host/stage-sheet.png)" python3 tests/stage_check.py
 if command -v node >/dev/null && [ -f build/emu/helios.wasm ]; then
     run "Helios in the browser emulator (build/emu/helios.wasm in Node): plays, HOLD, KILL, the screen" node tests/emu_check.mjs

@@ -28,7 +28,7 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | MASTER | Output level (the platform reads it). |
 | PRESETS | OSC1 footage: each step selects the adjacent register of 32′, 16′, 8′, 4′. |
 | ALGORITHM | OSC2 footage, the same four registers. (A transpose with OCT held was removed on 2026-12-09: the author keeps only the octave.) |
-| OCT− / OCT+ | Octave shift within ±3 on release. Both together reset the octave. The screen does not show the octave (the author removed it from the strip). Dinghy's USB rescue is OCT− held at power-on (the platform's boot scan), so a reset gesture while running cannot reach it. |
+| OCT− / OCT+ | Octave shift within ±3 on release. Both together (either first, no octave step) open SCALE, the scale guide's page, as in Meldream (the author asked for it); again: back HOME. On the SMK-37, which has no key lights, both together reset the octave. The screen does not show the octave (the author removed it from the strip). Dinghy's USB rescue is OCT− held at power-on (the platform's boot scan), so a reset gesture while running cannot reach it. |
 | SELECT | Primary or secondary page of the current mode. |
 | K1–K4 | The four parameters shown on the current page. |
 | HOME | Performance view: cutoff, resonance, mix, detune. |
@@ -36,7 +36,7 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | LFO | MOD: LFO rate, shape, depth, destination. Again CHORUS: rate, depth, mix. Again PHASER: rate, depth, feedback, mix. Again TREMOLO: rate, depth, shape, spread. |
 | FX | SPACE: echo time, feedback, tone, mix. Again: hall size, tone, mix, mod. |
 | EDIT | Oscillators: OSC1 wave, OSC2 wave, pulse width, noise. Secondary: OSC1 glide, OSC2 glide, sync, drive. |
-| GLO | Global: MIDI channel, clock sync, tempo, click. Again: LIGHTS (backlight brightness and area). Again: SCALE (the scale guide). FM-1 only for LIGHTS and SCALE. |
+| GLO | Global: MIDI channel, clock sync, tempo, click. Again: LIGHTS (backlight brightness and area). Again: SCALE (the scale guide; also OCT− + OCT+ together). FM-1 only for LIGHTS and SCALE. |
 | PLAY/STOP | HOLD. Toggles note hold; the PLAY LED shows it. |
 | REC | Momentary: DELAY THROW, or the tremolo if SEL + REC chose it (SEL + REC toggles, kept in flash, the strip says which). As the tremolo: while held it dips by its own depth (default 127, kept until power-off), and on HOME K3 and K4 become DEPTH and RATE (the tremolo's). As DELAY THROW: While held, the echo's send is fully open and its feedback goes past 1 (default ~1.23), so the echo runs away into a self-oscillation that the loop's saturation holds; on HOME, K3 and K4 become THR FB (the throw's feedback, 60–140 %) and TIME (the echo's time; the pitch bends as on tape) while REC is held, MIX and FINE again on release. On release the send and feedback return and the tail dies away. The REC LED follows the button. |
 | SEQ | SYNC. Toggles OSC2 hard sync (the same setting as on EDIT); the SEQ LED shows it. |
@@ -58,21 +58,21 @@ Phase 2 (2026-12-08), on the host and in the emulator only:
 - 2026-12-09, from Meldream's LIGHTS and SCALE (FM-1 only; GLO cycles GLOBAL → LIGHTS → SCALE, SELECT turns between them, the GLO LED lights on all three):
   - **LIGHTS**: K1 BRIGHT, the panel's backlight 0–100 % (a pulse of up to 4 µs a scan on Dinghy's backlight layer, `fm1_led_bg`); K2 AREA: ALL, PAGES (HOME, SEL, ENV, LFO, FX, EDIT, GLO, SAVE), KEYS, or STAGE (OCT−, OCT+, PLAY, REC, SEQ, ARP). Lit LEDs keep their full brightness. Default: off (BRIGHT 0), as before.
   - **SCALE**: K1 the guide on or off, K2 ROOT (C to B), K3 MODE (major, natural, harmonic and melodic minor, major and minor pentatonic, dorian, phrygian, lydian, mixolydian, locrian; the masks are Meldream's). With the guide on, the keys of the scale take the backlight in place of AREA's keys, at BRIGHT; at BRIGHT 0 nothing shows on the panel. Membership is by the sounding pitch: the octave included (as Meldream). Lighting only: every key still plays. The stage shows the scale's name and an octave with its keys in gold, the root gilt.
-  - Both are settings in flash (settings version 3; version 2's are kept, the new ones start off). Not taken: Meldream's idle wave across the keys, which needs a change in `hal/`; and its OCT− + OCT+ chord, which in Helios resets the octave.
+  - Both are settings in flash (settings version 3; version 2's are kept, the new ones start off). Not taken: Meldream's idle wave across the keys, which needs a change in `hal/`; Meldream's OCT− + OCT+ chord for SCALE was taken later the same day (the author); on the FM-1 the octave is reset by stepping back.
 - 2026-12-09: LFO again, or SELECT, opens MOD · CHORUS PHASER: K1 the chorus's rate (0.1–5.9 Hz), K2 CHORUS (its amount), K3 the phaser's rate (0.05–30 Hz), K4 PHASER (its amount); LFO again goes back to MOD · LFO. The graph: above, the chorus's two taps over two of its cycles with a point at each; below, the phaser's notches on a 50 Hz–12.8 kHz axis where the sweep has them now (left gold, right sand), and a bar under them for the sweep's range. Bronze when the amount is 0.
 - Phase 4, 2026-12-09: presets ([Presets](presets.md)): SEL held shows the bank, PRESETS picks, letting go loads; SAVE with SEL held stores there, SAVE held alone into the sound's own preset; MIDI program changes load. HOME's overlay shows `01 HeliOS`, `*` when edited.
 - 2026-12-09 (the author: ADSR not found, chorus and phaser hidden, a tremolo wanted, REC to choose its job): ENV has three pages, AMP (the amp's full ADSR), FILTER, DEPTH (depth, key tracking, velocity to filter and amp); LFO four, LFO, CHORUS (rate, depth, mix), PHASER (rate, depth, feedback, mix), TREMOLO; chorus and phaser each on its own page, their mix and the phaser's feedback their own knobs now (the author); HALL's K4 is MOD. A mode's button steps through its pages and round. SEL + REC sets REC to the echo's throw or the tremolo.
 
 ## Gestures
 
-- **HOLD** sustains released notes from the keys, USB MIDI and TRS MIDI. New notes join the held stack under the paraphonic rules. Turning HOLD off releases every held note that has no key or sustain pedal down. HOLD is off at power-on.
+- **HOLD** sustains released notes from the keys, USB MIDI and TRS MIDI, the last two struck (the voice plays two): a third note struck ends what HOLD kept from before the one struck just before it, so the last two sound and only their keys stay lit (the author found every key staying lit and the first two sounding). Keys still down keep their notes and join under the paraphonic rules. Turning HOLD off releases every held note that has no key or sustain pedal down. HOLD is off at power-on.
 - **KILL** turns HOLD off and clears the held-note stack from every source. The voice fades within one audio block; effect tails decay naturally. A key still down through KILL sounds again only after it is pressed again. The page and the stored settings stay.
 - **DELAY THROW** works on any page. It does not change the stored send and feedback; TIME turned during a throw on HOME is the echo's own TIME and stays. THR FB is a performance value, kept until power-off, not in presets.
 - **SYNC** state, HOLD and DELAY THROW stay visible on their LEDs across page changes.
 
 ## Screen layout
 
-The top 124 rows are the stage: the [sun](screen.md) on HOME, a parameter graph on the other pages (envelope shape on ENV, LFO wave on LFO, echo repeats on FX, both waveforms on EDIT). Below it: the page name, K1–K4 labels and values, and value bars. The footage of the changed oscillator shows briefly when PRESETS or ALGORITHM turns, on any page.
+The top 168 rows are the stage: the [sun](screen.md) on HOME, a parameter graph on the other pages (envelope shape on ENV, LFO wave on LFO, echo repeats on FX, both waveforms on EDIT). Below it, 72 rows: the page name (with the MIDI source and SYNC beside it), K1–K4 labels and values, and value bars. The footage of the changed oscillator shows briefly when PRESETS or ALGORITHM turns, on any page.
 
 ## MIDI
 

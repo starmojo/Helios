@@ -3,7 +3,8 @@
 """GLOBAL's LIGHTS and the scale guide on the host (helios.c; specs/stage-ui.md): runs tests/scripts/lights.txt and
 reads the backlight helios.c last set (host builds print "lights buttons B keys K ns N" at the end):
   - BRIGHT 60 % is a 2400 ns pulse;
-  - with the guide on (D minor pentatonic, octave 0: key 0 = F3), exactly the keys of D F G A C are lit;
+  - the guide's page opens on OCT- + OCT+ together, as in Meldream, with no octave step: with the guide set there on
+    (D minor pentatonic, octave 0: key 0 = F3), exactly the keys of D F G A C are lit;
   - AREA KEYS lights no button."""
 import re
 import subprocess

@@ -5,8 +5,10 @@
  *
  * A mono delay (the author plays Helios into one input: a ping-pong would lose every other repeat there), the same in
  * both channels: the feedback goes back onto the line through a one-pole low-pass (TONE), so each repeat is darker
- * than the one before. The time moves like a tape: the read point slews to a new TIME at half a sample per sample (the
- * pitch bends, never a click). Up to 743 ms.
+ * than the one before. The time moves like a tape (or a BBD's clock): the read point eases towards a new TIME with a
+ * motor's inertia (a one-pole, ~190 ms), at most an octave up or two down while it moves, so turning TIME bends the
+ * pitch of what is on the line, smoothly and as far as the knob went, and a self-oscillating throw swoops with it
+ * (the old constant slew of half a sample per sample gave short blips a fixed interval away per detent). Up to 743 ms.
  *
  * The lo-fi character (an Erebus's echo is a cheap delay chip, not a studio delay), fixed, no knob:
  *   - each repeat thinner too: a one-pole high-pass at ~55 Hz in the feedback, so long tails do not boom;
@@ -98,8 +100,12 @@ static void fx_echo(int32_t *out, uint32_t n)
         send += (send_t - send) >> 8;           /* ~6 ms */
         if (send_t - send < 256 && send - send_t < 256) send = send_t;
         fb += (fb_t - fb) >> 8;
-        if (dly_cur < time) { dly_cur += 1 << 15; if (dly_cur > time) dly_cur = time; }
-        else if (dly_cur > time) { dly_cur -= 1 << 15; if (dly_cur < time) dly_cur = time; }
+        {                                       /* the tape's motor: the read eases to TIME (~190 ms), as fast as
+                                                 * an octave up / two down at most (never backwards) */
+            int32_t d = (time - dly_cur) >> 13;
+            if (d > 49152) d = 49152; else if (d < -65536) d = -65536;
+            if (d) dly_cur += d; else dly_cur = time;
+        }
         wow_d += wstep;
         w = line_read_q16(&dl, dly_cur + wow_d);
         dly_lp += ((w - dly_lp) * tone_k) >> 8;

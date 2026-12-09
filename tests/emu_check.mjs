@@ -32,11 +32,11 @@ const note = render(500);
 check(note > -30, `C4: sounds (${note.toFixed(1)} dBFS)`);
 const fb = new Uint16Array(ex.memory.buffer, ex.web_screen(), 240 * 240);
 let gold = 0, strip = 0;
-for (let i = 0; i < 240 * 124; i++) {            // gold: red and green well above blue (RGB565)
+for (let i = 0; i < 240 * 168; i++) {            // gold: red and green well above blue (RGB565)
   const c = fb[i], r = c >> 11, g = (c >> 5) & 63, b = c & 31;
   if (r > 18 && g > 30 && b < r - 6) gold++;
 }
-for (let i = 240 * 124; i < 240 * 240; i++) if (fb[i] !== fb[240 * 239]) strip++;
+for (let i = 240 * 168; i < 240 * 240; i++) if (fb[i] !== fb[240 * 239]) strip++;
 check(gold > 500, `screen: the sun in gold (${gold} px)`);
 check(strip > 500, `screen: the strip drawn (${strip} px)`);
 tap(PLAY);

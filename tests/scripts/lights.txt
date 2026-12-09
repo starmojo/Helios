@@ -1,13 +1,17 @@
 # GLOBAL's LIGHTS and SCALE on the host (tests/lights_check.py). FM-1 ids: buttons GLO 7, HOME 8; encoders KNOB1..3
-# 2..4. GLO, again LIGHTS: BRIGHT 60 %, AREA to KEYS (ALL -> PAGES -> KEYS); again SCALE: the guide on, ROOT D, MODE
-# MIN PENT (MAJOR -> NAT MIN -> HRM MIN -> MEL MIN -> MAJ PNT -> MIN PNT)
+# 2..4, OCT- 0, OCT+ 1. GLO, again LIGHTS: BRIGHT 60 %, AREA to KEYS (ALL -> PAGES -> KEYS); then HOME and OCT- + OCT+
+# together (as in Meldream: SCALE, no octave step): the guide on, ROOT D, MODE MIN PENT (MAJOR -> NAT MIN -> HRM MIN -> MEL MIN -> MAJ PNT -> MIN PNT)
 200 btn 7
 300 btn 7
 400 enc 2 60
 500 enc 3 1
 550 enc 3 1
 700 shot
-800 btn 7
+800 btn 8
+820 btndown 1
+840 btndown 0
+860 btnup 1
+880 btnup 0
 900 enc 2 1
 1000 enc 3 1
 1050 enc 3 1
