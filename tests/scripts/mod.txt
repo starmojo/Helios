@@ -3,22 +3,23 @@
 # dry: both off
 200 keys 0x80
 1700 keys 0
-# LFO twice: MOD's second page; K2 CHORUS up to 90
+# LFO twice: MOD's CHORUS page; K2 DEPTH up to 90 (MIX stays at its 96)
 2000 btn 5
 2100 btn 5
 2200 enc 3 90
 2400 keys 0x80
 3300 shot
 3900 keys 0
-# CHORUS back to 0, K4 PHASER up to 100, K3 its rate up (~1 Hz)
+# the chorus's DEPTH back to 0; LFO again: the PHASER page, K2 DEPTH up to 100, K1 its rate up (~1 Hz)
 4200 enc 3 -90
-4300 enc 5 100
-4350 enc 4 25
+4250 btn 5
+4300 enc 3 100
+4350 enc 2 25
 4600 keys 0x80
 5500 shot
 6100 keys 0
 # both off again: the dry voice, bit for bit mono
-6400 enc 5 -100
+6400 enc 3 -100
 6800 keys 0x80
 8300 keys 0
 8800 end

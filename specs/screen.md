@@ -1,6 +1,6 @@
 # Screen: the sun
 
-**Status** · 2026-12-09: the sun on HOME replaced the Art Deco tunnel (chosen over three other looks: an eclipse print, the moon's phases, an orrery), and the stage frame and ornaments are gone (the author: no extra ornament; a sun, gold and black). Built in `firmware/src/helios_sun.h` and `helios.c`; the graphs of SPACE (echo, hall), ENV, LFO and EDIT are built. `tests/stage_check.py` renders the states to `build/host/stage-sheet.png`. Later the same day (the author): the planets show the waves, the stars the effects, the moon's eclipse the filter (CUTOFF) and the corona the resonance. Colours not checked on a panel.
+**Status** · 2026-12-09: the sun on HOME replaced the Art Deco tunnel (chosen over three other looks: an eclipse print, the moon's phases, an orrery), and the stage frame and ornaments are gone (the author: no extra ornament; a sun, gold and black). Built in `firmware/src/helios_sun.h` and `helios.c`; the graphs of SPACE (echo, hall), ENV, LFO and EDIT are built. `tests/stage_check.py` renders the states to `build/host/stage-sheet.png`. Later the same day (the author): the planets show the waves, the stars the effects, the moon's eclipse the filter (CUTOFF) and the corona the resonance; then the modulation moves the sun. Colours not checked on a panel.
 
 Helios's look is **an engraving in gold on black**: a sun with a corona of fine rays, orbits with planets and a few stars, as on celestial charts. No frames, rules, chevrons or beads: the drawing is the sun and the graphs, and the text.
 
@@ -31,7 +31,8 @@ Everything is lines, rectangles, filled discs and points in fixed point; no bitm
 | HOLD | The sun's rim and the long rays turn gilt |
 | SYNC | The long rays flicker |
 | KILL | Flares and dust cut at once |
-| Stars | One per effect, shown while its mix is above 0, longer and brighter the higher: ECHO top left, with a trail of one to five dashes for FEEDBACK, swelling with the echo's level (DELAY THROW: full); HALL top right, in a dotted halo as wide as SIZE; CHORUS bottom left, two stars swaying apart at its rate; PHASER bottom right, turning with its sweep. With every mix at 0 the sky is empty |
+| Stars | One per effect, shown while its mix is above 0, longer and brighter the higher: ECHO top left, with a trail of one to five dashes for FEEDBACK, swelling with the echo's level (DELAY THROW: full); HALL top right, in a dotted halo as wide as SIZE; CHORUS bottom left, two stars swaying apart at its rate; PHASER bottom right, turning with its sweep; TREMOLO top middle, shorter and darker as it dips the level (shown while DEPTH is above 0 or REC throws it). With every mix at 0 the sky is empty |
+| Modulation | The LFO moves what it modulates, each by its depth: PITCH bobs the sun up and down (±5 px), CUT slides the moon (±29 px, on top of CUTOFF's place), PWM swings the pulse planets' lit part, AMP breathes the disc (±3 px). CHORUS sways the fine rays (±2°, a wave round the corona at its rate); PHASER sweeps two dark, short notches opposite each other round the corona with its sweep, wider with its amount; TREMOLO dims the disc towards bronze as it dips the level, and with SPREAD leans the sun up to 6 px to the louder side |
 
 ## Other pages
 
@@ -41,7 +42,10 @@ The stage shows a graph on black, x 14 to 226: gold curves, a bronze axis, and a
 | --- | --- |
 | SPACE echo | The dry hit, then the repeats left (up) and right (down) over 2 s, each the feedback's fraction of the one before; coloured by TONE, filling in as a struck note is heard |
 | SPACE hall | The reflections dying away over 0.7 RT60 on a 7 s axis |
-| ENV (both pages) | The envelope (filter, then amp): each stage as wide as its knob, the sustain a plateau, the voice's RC curves; a point rides it while it runs |
+| ENV | The envelope (AMP: the amp's; FILTER and DEPTH: the filter's): each stage as wide as its knob, the sustain a plateau, the voice's RC curves; a point rides it while it runs |
+| MOD chorus | Its two taps over two of its cycles, the left gold, the right sand, as deep as DEPTH, brighter with MIX; a point at each |
+| MOD phaser | The notches on a 50 Hz–12.8 kHz axis where the sweep has them now (left gold, right sand), deeper with MIX and FDBK; a bar under them for the sweep's range |
+| MOD tremolo | The level over two cycles, the left gold, the right sand (SPREAD moves it against the left), from full (the faint line above) to silence (the axis); points where it is |
 | LFO | Two cycles of the wave (four for S+H and random), as tall as the depth K4 picks; a point at the LFO's phase |
 | EDIT (both pages) | OSC1 above, OSC2 below, over two of OSC1's cycles; OSC2 at its footage against OSC1's and restarted by OSC1 when SYNC is on; each brighter the louder MIX makes it |
 | GLOBAL | The name, the version, the audio block's time, VIBE LINK |

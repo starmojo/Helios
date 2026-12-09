@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 """Helios's chorus and phaser (firmware/src/helios_mod.h) on the host: runs tests/scripts/mod.txt (the voice alone,
-MOD's second page) and checks, on a held C4:
-  - with both amounts at 0 the output is mono bit for bit (left == right), before and after they were used;
-  - CHORUS 90 and PHASER 100 each make it stereo (left / right correlation under 0.98) at about the dry level
+MOD's CHORUS and PHASER pages) and checks, on a held C4:
+  - with both depths at 0 the output is mono bit for bit (left == right), before and after they were used;
+  - the chorus's DEPTH 90 and the phaser's DEPTH 100 (their MIX at the factory's) each make it stereo (left / right correlation under 0.98) at about the dry level
     (within -6 .. +4 dB);
   - nothing clipped."""
 import math

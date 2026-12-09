@@ -6,7 +6,7 @@
 
 Helios starts on HOME, ready to play. K1 controls cutoff, K2 resonance, K3 oscillator mix, K4 OSC2 detune. PRESETS and ALGORITHM set the two oscillator footages independently while playing the [voice](voice.md).
 
-HOLD, DELAY THROW, SYNC and KILL work from any page without changing pages. ENV, LFO, FX and EDIT each open their primary page with one press; SELECT moves to the secondary page of the current mode where there is one. HOME returns to the performance view. Page changes never interrupt sounding notes or change the sound.
+HOLD, REC (DELAY THROW or the tremolo), SYNC and KILL work from any page without changing pages. ENV, LFO, FX and EDIT each open their first page with one press and step to the next with each press after, round to the first; SELECT turns between a mode's pages. HOME returns to the performance view. Page changes never interrupt sounding notes or change the sound.
 
 ## FM-1 panel
 
@@ -32,17 +32,17 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | SELECT | Primary or secondary page of the current mode. |
 | K1–K4 | The four parameters shown on the current page. |
 | HOME | Performance view: cutoff, resonance, mix, detune. |
-| ENV | Filter envelope: attack, decay, sustain, release. Secondary: envelope depth, key tracking, amp attack, amp release. |
-| LFO | MOD: LFO rate, shape, depth, destination. Secondary: chorus rate and amount, phaser rate and amount. |
-| FX | SPACE: echo time, feedback, tone, mix. Secondary: hall size, tone, mix. |
+| ENV | AMP: the amp's attack, decay, sustain, release. Again FILTER: the filter's. Again DEPTH: envelope depth, key tracking, velocity to the filter, velocity to the amp. |
+| LFO | MOD: LFO rate, shape, depth, destination. Again CHORUS: rate, depth, mix. Again PHASER: rate, depth, feedback, mix. Again TREMOLO: rate, depth, shape, spread. |
+| FX | SPACE: echo time, feedback, tone, mix. Again: hall size, tone, mix, mod. |
 | EDIT | Oscillators: OSC1 wave, OSC2 wave, pulse width, noise. Secondary: OSC1 glide, OSC2 glide, sync, drive. |
 | GLO | Global: MIDI channel, clock sync, tempo, click. Again: LIGHTS (backlight brightness and area). Again: SCALE (the scale guide). FM-1 only for LIGHTS and SCALE. |
 | PLAY/STOP | HOLD. Toggles note hold; the PLAY LED shows it. |
-| REC | DELAY THROW, momentary. While held, the echo's send is fully open and its feedback goes past 1 (default ~1.23), so the echo runs away into a self-oscillation that the loop's saturation holds; on HOME, K3 and K4 become THR FB (the throw's feedback, 60–140 %) and TIME (the echo's time; the pitch bends as on tape) while REC is held, MIX and FINE again on release. On release the send and feedback return and the tail dies away. The REC LED follows the button. |
+| REC | Momentary: DELAY THROW, or the tremolo if SEL + REC chose it (SEL + REC toggles, kept in flash, the strip says which). As the tremolo: while held it dips by its own depth (default 127, kept until power-off), and on HOME K3 and K4 become DEPTH and RATE (the tremolo's). As DELAY THROW: While held, the echo's send is fully open and its feedback goes past 1 (default ~1.23), so the echo runs away into a self-oscillation that the loop's saturation holds; on HOME, K3 and K4 become THR FB (the throw's feedback, 60–140 %) and TIME (the echo's time; the pitch bends as on tape) while REC is held, MIX and FINE again on release. On release the send and feedback return and the tail dies away. The REC LED follows the button. |
 | SEQ | SYNC. Toggles OSC2 hard sync (the same setting as on EDIT); the SEQ LED shows it. |
 | ARP | KILL. Silences all notes and clears held notes at once. |
 | SAVE | Opens the name page (K1 letter, K2 which, K3 into which preset); held 0.8 s: stores the sound there, by default its own preset. With SEL held: into the preset PRESETS picked. See [Presets](presets.md). |
-| SEL | Preset browser: SEL + PRESETS chooses a preset, release loads it. (Open: confirm on hardware that the gesture is reachable.) On GLOBAL, a tap steps VIBE LINK. |
+| SEL | Preset browser: SEL + PRESETS chooses a preset, release loads it. SEL + REC: what REC does. (Open: confirm on hardware that the gesture is reachable.) On GLOBAL, a tap steps VIBE LINK. |
 | Keybed | Notes at the current octave and transpose. |
 
 ## What is built
@@ -61,6 +61,7 @@ Phase 2 (2026-12-08), on the host and in the emulator only:
   - Both are settings in flash (settings version 3; version 2's are kept, the new ones start off). Not taken: Meldream's idle wave across the keys, which needs a change in `hal/`; and its OCT− + OCT+ chord, which in Helios resets octave and transpose.
 - 2026-12-09: LFO again, or SELECT, opens MOD · CHORUS PHASER: K1 the chorus's rate (0.1–5.9 Hz), K2 CHORUS (its amount), K3 the phaser's rate (0.05–30 Hz), K4 PHASER (its amount); LFO again goes back to MOD · LFO. The graph: above, the chorus's two taps over two of its cycles with a point at each; below, the phaser's notches on a 50 Hz–12.8 kHz axis where the sweep has them now (left gold, right sand), and a bar under them for the sweep's range. Bronze when the amount is 0.
 - Phase 4, 2026-12-09: presets ([Presets](presets.md)): SEL held shows the bank, PRESETS picks, letting go loads; SAVE with SEL held stores there, SAVE held alone into the sound's own preset; MIDI program changes load. HOME's overlay shows `01 HeliOS`, `*` when edited.
+- 2026-12-09 (the author: ADSR not found, chorus and phaser hidden, a tremolo wanted, REC to choose its job): ENV has three pages, AMP (the amp's full ADSR), FILTER, DEPTH (depth, key tracking, velocity to filter and amp); LFO four, LFO, CHORUS (rate, depth, mix), PHASER (rate, depth, feedback, mix), TREMOLO; chorus and phaser each on its own page, their mix and the phaser's feedback their own knobs now (the author); HALL's K4 is MOD. A mode's button steps through its pages and round. SEL + REC sets REC to the echo's throw or the tremolo.
 
 ## Gestures
 

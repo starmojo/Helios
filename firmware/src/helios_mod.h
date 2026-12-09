@@ -3,14 +3,18 @@
  * one line around 12 ms, a triangle sweep, Hermite reads); the phaser is Terracotta's (starmojo/Terracotta,
  * firmware/src/perform.c: four first-order all-pass stages a side, PH_A, the right side a quarter of the sweep behind,
  * (dry + all-passed) / 2), both reduced for Helios. */
-/* Helios: chorus and phaser, after the voice and before the echo (specs/voice.md). They make the mono voice stereo.
+/* Helios: chorus, phaser and tremolo, after the voice and before the echo (specs/voice.md). They make the mono voice
+ * stereo.
  *
- *   CHORUS   RATE 0.1 .. 5.9 Hz; AMOUNT the depth (+-0.8 .. +-5.7 ms) and the wet's share (a quarter .. a half on top of
- *            the dry)
- *   PHASER   RATE (the LFO's scale, 0.05 .. 30 Hz); AMOUNT the sweep's width (a third of 150 Hz .. 4.8 kHz up to
- *            all of it), the feedback (0 .. 0.47) and the blend (dry .. (dry + all-passed) / 2)
+ *   CHORUS   RATE 0.1 .. 5.9 Hz; DEPTH (+-0.8 .. +-5.7 ms); MIX the wet's share (0 .. a half on top of the dry)
+ *   PHASER   RATE (the LFO's scale, 0.05 .. 30 Hz); DEPTH the sweep's width (a third of 150 Hz .. 4.8 kHz up to all
+ *            of it); FDBK the feedback (0 .. 0.47); MIX the blend (dry .. (dry + all-passed) / 2)
  *
- * AMOUNT 0: nothing runs (bit for bit the dry voice). An amount glides (~6 ms); from 0 the state starts from rest. */
+ *   TREMOLO  RATE 0.5 .. 20 Hz; DEPTH how far the level dips (to silence at 127); SHAPE SINE, SQR (a soft square),
+ *            SAW (falls, then back up: a chop); SPREAD the right side's phase: 0 with the left (a tremolo), 127 against
+ *            it (an auto-pan). REC held, when REC is set to the tremolo, dips by cv_trm_thr instead (DEPTH stays)
+ *
+ * DEPTH or MIX 0: nothing runs (bit for bit the dry voice). A mix glides (~6 ms); from 0 the state starts from rest. */
 #pragma once
 
 #define CHO_N 1024u                             /* the chorus's line: 23 ms */
@@ -71,7 +75,8 @@ static void fx_mod(int32_t *out, uint32_t n)
 {
     const uint8_t *pv = cv_p->v;
     uint32_t i, ca = pv[CP_CHO_AMT], pa = pv[CP_PHS_AMT];
-    int32_t cw_t = ca ? (64 + (int32_t)ca / 2) << 7 : 0, pw_t = (int32_t)pa * 258;   /* the wet shares, Q15 */
+    int32_t cw_t = ca ? (int32_t)pv[CP_CHO_MIX] * 129 : 0, pw_t = pa ? (int32_t)pv[CP_PHS_MIX] * 258 : 0;   /* the wet
+                                                 * shares, Q15 */
     if (cw_t || cho_w) {
         uint32_t inc = mod_cho_hz100(pv[CP_CHO_RATE]) * 974u;   /* (2^32 / 44100 / 100) */
         int32_t dk = 16 * 67 + (int32_t)ca * 55;   /* x the triangle's +-2048: Q16 samples, +-0.8 .. +-5.7 ms */
@@ -88,7 +93,7 @@ static void fx_mod(int32_t *out, uint32_t n)
     } else cho_ph += mod_cho_hz100(pv[CP_CHO_RATE]) * 974u * n;
     if (pw_t || ph_w) {
         uint32_t q = ph_ph + (n >> 1) * (LFO_INC[pv[CP_PHS_RATE] & 127u] / CTL);   /* (a block at a time, at its middle) */
-        int32_t a0 = ph_coef(ph_place(q, pa)), a1 = ph_coef(ph_place(q - 0x40000000u, pa)), fbk = (int32_t)pa * 120;
+        int32_t a0 = ph_coef(ph_place(q, pa)), a1 = ph_coef(ph_place(q - 0x40000000u, pa)), fbk = (int32_t)pv[CP_PHS_FB] * 120;
         if (!ph_w) { memset(ph_x, 0, sizeof ph_x); memset(ph_y, 0, sizeof ph_y); ph_fb[0] = ph_fb[1] = 0; }
         for (i = 0; i < n; i++) {
             int32_t l = out[2u * i], r = out[2u * i + 1u];
@@ -99,4 +104,42 @@ static void fx_mod(int32_t *out, uint32_t n)
         }
     }
     ph_ph += n * (LFO_INC[pv[CP_PHS_RATE] & 127u] / CTL);
+}
+
+/* ---- the tremolo: the level dipped by a wave, each side by its own phase; after the chorus and the phaser */
+static uint32_t trm_ph;                         /* its phase (the screen reads it) */
+static int32_t trm_d, trm_gl = 32767, trm_gr = 32767;   /* the depth now (glides), the two gains now (Q15) */
+static volatile uint32_t cv_trm_throw;          /* (main loop) REC held, set to the tremolo */
+static volatile uint32_t cv_trm_thr = 127;      /* (main loop) the depth while REC holds it, 0..127 */
+static uint32_t mod_trm_hz100(uint32_t v) { return 50u + v * v * 1950u / 16129u; }   /* RATE -> Hz x 100: 0.5 .. 20 */
+static int32_t trm_dip(uint32_t ph, uint32_t sh)   /* how far the wave dips the level now, 0..32767 */
+{
+    int32_t s;
+    if (sh == CM_SAW) return (int32_t)(ph >> 17);   /* (the gains' slew rounds the jump back up) */
+    s = sine(ph);
+    if (sh == CM_SQR) s = clampi(s * 4, -32767, 32767);
+    return (32767 - s) >> 1;
+}
+static void fx_trem(int32_t *out, uint32_t n)
+{
+    const uint8_t *pv = cv_p->v;
+    uint32_t i, sh = pv[CP_TRM_SHAPE], inc = mod_trm_hz100(pv[CP_TRM_RATE]) * 974u;   /* (2^32 / 44100 / 100) */
+    int32_t d_t = (int32_t)(cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH]) * 258, sp = pv[CP_TRM_SPREAD];
+    if (!d_t && !trm_d && trm_gl == 32767 && trm_gr == 32767) { trm_ph += inc * n; return; }   /* (off: the dry) */
+    for (i = 0; i < n; i++) {
+        int32_t wl, wr, gl, gr;
+        trm_d += (d_t - trm_d) >> 8;
+        if (d_t - trm_d < 256 && trm_d - d_t < 256) trm_d = d_t;
+        trm_ph += inc;
+        wl = trm_dip(trm_ph, sh);
+        wr = wl + (((trm_dip(trm_ph + 0x80000000u, sh) - wl) * sp) >> 7);
+        gl = 32767 - ((wl * trm_d) >> 15);
+        gr = 32767 - ((wr * trm_d) >> 15);
+        trm_gl += (gl - trm_gl) >> 5;           /* (~0.7 ms: a square or a saw's edge without a click) */
+        trm_gr += (gr - trm_gr) >> 5;
+        if (gl - trm_gl < 32 && trm_gl - gl < 32) trm_gl = gl;
+        if (gr - trm_gr < 32 && trm_gr - gr < 32) trm_gr = gr;
+        out[2u * i] += (out[2u * i] * ((trm_gl - 32767) >> 3)) >> 12;   /* (at 32767: the dry exactly) */
+        out[2u * i + 1u] += (out[2u * i + 1u] * ((trm_gr - 32767) >> 3)) >> 12;
+    }
 }

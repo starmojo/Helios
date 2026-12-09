@@ -55,7 +55,8 @@ static void host_boot(void);
 /* ---- the sound (runs in the audio ISR: keep it short, no flash, no screen) */
 #include "helios_voice.h"
 #include "helios_fx.h"
-#include "helios_mod.h"                       /* the chorus and the phaser */
+static int32_t sine(uint32_t ph);
+#include "helios_mod.h"                       /* the chorus, the phaser, the tremolo */
 static volatile int32_t wheel_q12;              /* the SMK-37's pitch wheel, 1/4096 semitone (MIDI's bend: kit_midi.h) */
 static volatile uint32_t click_on;              /* the click on the beat (the GLOBAL page) */
 static uint32_t click_left, click_wait, click_inc, click_ph;
@@ -107,6 +108,7 @@ static void app_audio(int32_t *out, uint32_t n)
     cv_mod = midi_mod;
     cv_render(out, n);
     fx_mod(out, n);                             /* the chorus and the phaser: the voice becomes stereo */
+    fx_trem(out, n);                            /* the tremolo, before the echo: the repeats keep the pulse */
     fx_echo(out, n);                            /* the echo after the voice, before the volume: its tail rides MASTER */
     fx_hall(out, n);                            /* then the hall, over the voice and its echo */
     vol = midi_vol_q15();
@@ -216,13 +218,14 @@ static void host_trace_osc(void)                /* each change of the oscillator
 
 /* ---- what survives a power-off (add yours, up to SECTOR_MAX bytes) */
 #define NPRE 32u                                /* presets in the bank (blob 0) */
-#define SET_VER 4u
+#define SET_VER 5u
 /* 3 added the lights (bright 0..100 %, area: LIGHT_*) and the scale guide (on, root 0..11, mode: SCALE_MASK);
- * 4 the preset last loaded or saved (0..NPRE-1) */
+ * 4 the preset last loaded or saved (0..NPRE-1); 5 what REC does while held (0 the echo's throw, 1 the tremolo) */
 typedef struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr; } set2_t;
 typedef struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode; } set3_t;
-static struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset; } set =
-    {0, 0, SET_VER, 0, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+typedef struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset; } set4_t;
+static struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset, rec; } set =
+    {0, 0, SET_VER, 0, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 static void set_check(void)
 {
@@ -238,15 +241,18 @@ static void set_check(void)
     if (set.root > 11u) set.root = 0;
     if (set.mode > 10u) set.mode = 0;
     if (set.preset >= NPRE) set.preset = 0;
+    set.rec &= 1u;
 }
 static void set_load(void)
 {
     if (settings_load(&set, sizeof set) || set.ver != SET_VER) {
+        set4_t v4;
         set3_t v3;
         set2_t v2;
         struct { uint8_t oct, ch; } old;        /* 0.5 kept the octave and the channel only */
         memset(&set, 0, sizeof set);
-        if (!settings_load(&v3, sizeof v3) && v3.ver == 3u) memcpy(&set, &v3, sizeof v3);   /* (the preset: 1) */
+        if (!settings_load(&v4, sizeof v4) && v4.ver == 4u) memcpy(&set, &v4, sizeof v4);   /* (REC: the throw) */
+        else if (!settings_load(&v3, sizeof v3) && v3.ver == 3u) memcpy(&set, &v3, sizeof v3);   /* (the preset: 1) */
         else if (!settings_load(&v2, sizeof v2) && v2.ver == 2u) memcpy(&set, &v2, sizeof v2);   /* (the lights: off) */
         else {
             if (!settings_load(&old, sizeof old)) set.oct = old.oct, set.ch = old.ch;
@@ -348,19 +354,34 @@ static uint32_t exp_us(uint32_t base, uint32_t x)   /* base (us, < 65536) x 2^(x
 static const char *const FOOT_NAME[4] = {"32'", "16'", "8'", "4'"};
 
 /* the pages: HOME, GLOBAL, then each mode's first and second (its button again, or SELECT, goes between them) */
-enum { PG_HOME, PG_GLO, PG_ECHO, PG_HALL, PG_FENV, PG_AENV, PG_LFO, PG_LFO2, PG_OSC, PG_GLIDE, PG_LIGHTS, PG_SCALE,
-       PG_NAME, NPG };   /* (GLO's: GLOBAL, LIGHTS, SCALE; LIGHTS and SCALE the FM-1's only; NAME: SAVE's) */
+enum { PG_HOME, PG_GLO, PG_ECHO, PG_HALL, PG_AENV, PG_FENV, PG_DEPTH, PG_LFO, PG_CHO, PG_PHS, PG_TREM, PG_OSC, PG_GLIDE,
+       PG_LIGHTS, PG_SCALE, PG_NAME, NPG };   /* (GLO's: GLOBAL, LIGHTS, SCALE; LIGHTS and SCALE the FM-1's only; NAME:
+                                                 * SAVE's) */
+/* the modes: FX (ECHO, HALL), ENV (AMP, FILTER, DEPTH), LFO (LFO, CHORUS, PHASER, TREMOLO), EDIT (OSC, GLIDE) */
+#define MODE_PAGE(p) ((p) >= PG_ECHO && (p) <= PG_GLIDE)
+static uint32_t mode_first(uint32_t p) { return p >= PG_OSC ? PG_OSC : p >= PG_LFO ? PG_LFO : p >= PG_AENV ? PG_AENV : PG_ECHO; }
+static uint32_t mode_last(uint32_t p) { return p >= PG_OSC ? PG_GLIDE : p >= PG_LFO ? PG_TREM : p >= PG_AENV ? PG_DEPTH : PG_HALL; }
+static uint32_t mode_press(uint32_t page, uint32_t first)   /* a mode's button: its first page, again the next, round */
+{
+    if (MODE_PAGE(page) && mode_first(page) == first) return page == mode_last(page) ? first : page + 1u;
+    return first;
+}
 #define GLO_PAGE(p) ((p) == PG_GLO || (p) == PG_LIGHTS || (p) == PG_SCALE)
 /* what K1..K4 edit on each page (GLOBAL's are settings: app_loop); NCP nothing */
 #define KV_PW (NCP + 1)                         /* EDIT's K3: both oscillators' pulse width */
 #define KV_DEPTH (NCP + 2)                      /* LFO's K3: the depth to K4's destination */
 #define KV_DEST (NCP + 3)                       /* LFO's K4: which depth K3 edits (lfo_to: a view, not the sound) */
 #define KV_TFB (NCP + 4)                        /* HOME's K3 while REC is held: DELAY THROW's feedback (cv_throw_fb) */
+#define KV_TDEP (NCP + 5)                       /* HOME's K3 while REC holds the tremolo: its depth (cv_trm_thr) */
 static const uint8_t KP[NPG][4] = {
     [PG_HOME] = {CP_CUTOFF, CP_RESO, CP_MIX, CP_O2_FINE}, [PG_GLO] = {NCP, NCP, NCP, NCP},
-    [PG_ECHO] = {CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX}, [PG_HALL] = {CP_REV_SIZE, CP_REV_TONE, CP_REV_MIX, NCP},
-    [PG_FENV] = {CP_FA, CP_FD, CP_FS, CP_FR}, [PG_AENV] = {CP_FENV_AMT, CP_KEYTRK, CP_AA, CP_AR},
-    [PG_LFO] = {CP_LFO_RATE, CP_LFO_SHAPE, KV_DEPTH, KV_DEST}, [PG_LFO2] = {CP_CHO_RATE, CP_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT},
+    [PG_ECHO] = {CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX},
+    [PG_HALL] = {CP_REV_SIZE, CP_REV_TONE, CP_REV_MIX, CP_REV_MOD},
+    [PG_AENV] = {CP_AA, CP_AD, CP_AS, CP_AR}, [PG_FENV] = {CP_FA, CP_FD, CP_FS, CP_FR},
+    [PG_DEPTH] = {CP_FENV_AMT, CP_KEYTRK, CP_VEL_FLT, CP_VEL_AMP},
+    [PG_LFO] = {CP_LFO_RATE, CP_LFO_SHAPE, KV_DEPTH, KV_DEST}, [PG_CHO] = {CP_CHO_RATE, CP_CHO_AMT, CP_CHO_MIX, NCP},
+    [PG_PHS] = {CP_PHS_RATE, CP_PHS_AMT, CP_PHS_FB, CP_PHS_MIX},
+    [PG_TREM] = {CP_TRM_RATE, CP_TRM_DEPTH, CP_TRM_SHAPE, CP_TRM_SPREAD},
     [PG_OSC] = {CP_O1_WAVE, CP_O2_WAVE, KV_PW, CP_NOISE}, [PG_GLIDE] = {CP_GLIDE1, CP_GLIDE2, CP_SYNC, CP_DRIVE},
     [PG_LIGHTS] = {NCP, NCP, NCP, NCP}, [PG_SCALE] = {NCP, NCP, NCP, NCP}, [PG_NAME] = {NCP, NCP, NCP, NCP}};
 static const uint8_t LFO_TO[4] = {CP_LFO_PITCH, CP_LFO_FLT, CP_LFO_PWM, CP_LFO_AMP};
@@ -371,22 +392,25 @@ static uint32_t kparam(uint32_t page, uint32_t k)   /* the sound's parameter K k
 {
     uint32_t p = KP[page][k];
     if (page == PG_HOME && cv_fx_throw && k >= 2u) return k == 2u ? KV_TFB : CP_DLY_TIME;   /* (THROW: the echo's) */
+    if (page == PG_HOME && cv_trm_throw && k >= 2u) return k == 2u ? KV_TDEP : CP_TRM_RATE;   /* (the tremolo's) */
     return p == KV_PW ? CP_O1_PW : p == KV_DEPTH ? LFO_TO[lfo_to] : p;
 }
 static uint32_t cp_max(uint32_t p)              /* a parameter's top: most are 0..127, a choice its count - 1 */
 {
-    return p == CP_O1_WAVE || p == CP_O2_WAVE ? CW_BOTH : p == CP_SYNC ? 1u : p == CP_LFO_SHAPE ? CL_RND : 127u;
+    return p == CP_O1_WAVE || p == CP_O2_WAVE ? CW_BOTH : p == CP_SYNC ? 1u : p == CP_LFO_SHAPE ? CL_RND
+         : p == CP_TRM_SHAPE ? CM_SAW : 127u;
 }
 static uint32_t kval(uint32_t page, uint32_t k) /* what K k stands at */
 {
     uint32_t q = kparam(page, k);
-    return q == KV_DEST ? lfo_to : q == KV_TFB ? cv_throw_fb : q < NCP ? cv_live.v[q] : 0u;
+    return q == KV_DEST ? lfo_to : q == KV_TFB ? cv_throw_fb : q == KV_TDEP ? cv_trm_thr : q < NCP ? cv_live.v[q] : 0u;
 }
 static void knob(uint32_t page, uint32_t k, int32_t e)   /* K k turned by e: a choice steps one at a time */
 {
     uint32_t q = kparam(page, k), max;
     if (q == KV_DEST) { lfo_to = (uint32_t)clampi((int32_t)lfo_to + (e > 0 ? 1 : -1), 0, 3); return; }
     if (q == KV_TFB) { cv_throw_fb = (uint32_t)clampi((int32_t)cv_throw_fb + e, 0, 127); return; }
+    if (q == KV_TDEP) { cv_trm_thr = (uint32_t)clampi((int32_t)cv_trm_thr + e, 0, 127); return; }
     if (q >= NCP) return;
     max = cp_max(q);
     if (max < 127u) e = e > 0 ? 1 : -1;
@@ -507,11 +531,13 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *bar)
 {
     static const char *const WAVE[4] = {"OFF", "SAW", "PULSE", "BOTH"};
     static const char *const SHAPE[6] = {"TRI", "SAW", "RAMP", "SQR", "S+H", "RND"};
+    static const char *const TSHAPE[3] = {"SINE", "SQR", "SAW"};
     uint32_t q = kparam(page, k), v = kval(page, k), ms;
     *s = 0;
     *bar = 0;
     if (q == KV_DEST) { put(s, LFO_TO_NAME[v & 3u]); *bar = v * 127u / 3u; return; }
     if (q == KV_TFB) { put(put_u(s, (uint32_t)throw_fb_q15(v) * 100u >> 15), "%"); *bar = v; return; }
+    if (q == KV_TDEP) { put_u(s, v); *bar = v; return; }
     if (q >= NCP) return;
     *bar = v * 127u / cp_max(q);
     switch (q) {
@@ -525,12 +551,14 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *bar)
         *s++ = (char)('0' + ms / 100u % 10u);
         put(s, "S");
         break;
-    case CP_FA: case CP_FD: case CP_FR: case CP_AA: case CP_AR: put_time(s, ENV_US(v)); break;
+    case CP_FA: case CP_FD: case CP_FR: case CP_AA: case CP_AD: case CP_AR: put_time(s, ENV_US(v)); break;
     case CP_GLIDE1: case CP_GLIDE2: if (v) put_time(s, GLIDE_US(v)); else put(s, "OFF"); break;
     case CP_LFO_RATE: case CP_PHS_RATE:         /* LFO_INC is the phase step of a control block */
         put_hz(s, (uint32_t)(((uint64_t)LFO_INC[v] * 275625u) >> 32));   /* (44100 x 100 / 16 / 2^32) */
         break;
     case CP_CHO_RATE: put_hz(s, mod_cho_hz100(v)); break;
+    case CP_TRM_RATE: put_hz(s, mod_trm_hz100(v)); break;
+    case CP_TRM_SHAPE: put(s, TSHAPE[v % 3u]); break;
     case CP_LFO_SHAPE: put(s, SHAPE[v % 6u]); break;
     case CP_O1_WAVE: case CP_O2_WAVE: put(s, WAVE[v & 3u]); break;
     case CP_O1_PW: put_u(s, (2u * v + 1u) * 100u / 256u); break;   /* the duty, % */
@@ -567,6 +595,7 @@ static void stage_overlay(uint32_t foot_lit)
     if (hold) w = mark(w, "HOLD");
     if (cv_live.v[CP_SYNC]) w = mark(w, "SYNC");
     if (cv_fx_throw) mark(w, "THROW");
+    if (cv_trm_throw) mark(w, "TREM");
 }
 
 /* the graphs, on black from x 14 to 226: gold curves, a bronze axis; a gilt point shows what runs now */
@@ -674,40 +703,77 @@ static int32_t ph_dip(int32_t d, int32_t w, int32_t dep)   /* a notch's depth d 
 {
     return dep * w * w / (w * w + d * d);
 }
-static void stage_mod(void)
+/* CHORUS: its two taps over two of its cycles (left gold, right sand, as deep as DEPTH, brighter with MIX), a point at
+ * each */
+static void stage_cho(void)
 {
     const uint8_t *pv = cv_live.v;
-    uint32_t ca = pv[CP_CHO_AMT], pa = pv[CP_PHS_AMT], c, sw;
-    int32_t amp = 4 + (int32_t)ca * 14 / 127, x, y, px[2] = {0, 0}, py[2] = {42, 42}, w = 40 - (int32_t)pa * 16 / 127;
-    int32_t dep = pa ? 6 + (int32_t)pa * 30 / 127 : 0, nc[2][2], lo, hi;
-    for (x = 0; x <= G_W; x += 2)               /* the chorus */
+    uint32_t ca = pv[CP_CHO_MIX] ? pv[CP_CHO_AMT] : 0u, c;
+    int32_t amp = 8 + (int32_t)pv[CP_CHO_AMT] * 32 / 127, x, y, px[2] = {0, 0}, py[2] = {64, 64};
+    uint16_t lit = mix565(C_BRONZE, C_GILT, 4u + pv[CP_CHO_MIX] * 12u / 127u);
+    for (x = 0; x <= G_W; x += 2)
         for (c = 0; c < 2u; c++) {
-            y = 42 - tri_q((uint32_t)x * 2u * (0xFFFFFFFFu / G_W) + (c ? 0x40000000u : 0u)) * amp / 2048;
-            if (x) cv_line(G_X0 + px[c], py[c], G_X0 + x, y, ca ? (c ? C_SAND : C_GOLD) : C_BRONZE);
+            y = 64 - tri_q((uint32_t)x * 2u * (0xFFFFFFFFu / G_W) + (c ? 0x40000000u : 0u)) * amp / 2048;
+            if (x) cv_line(G_X0 + px[c], py[c], G_X0 + x, y, ca ? (c ? mix565(lit, C_SAND, 8u) : lit) : C_BRONZE);
             px[c] = x; py[c] = y;
         }
-    for (c = 0; c < 2u; c++) {
+    for (c = 0; c < 2u && ca; c++) {
         x = (int32_t)((cho_ph >> 16) * (G_W / 2) >> 16);   /* (both at the same time; R a quarter turn on) */
-        if (ca) cv_rect(G_X0 + x - 2, 42 - tri_q(cho_ph + (c ? 0x40000000u : 0u)) * amp / 2048 - 2, 5, 5, C_GILT);
+        cv_rect(G_X0 + x - 2, 64 - tri_q(cho_ph + (c ? 0x40000000u : 0u)) * amp / 2048 - 2, 5, 5, C_GILT);
     }
+}
+/* PHASER: the notches on a 50 Hz .. 12.8 kHz axis where the sweep has them now (left gold, right sand), deeper with
+ * MIX and FDBK, and a bar under them for the sweep's range */
+static void stage_phs(void)
+{
+    const uint8_t *pv = cv_live.v;
+    uint32_t pa = pv[CP_PHS_AMT], on = pa && pv[CP_PHS_MIX], c, sw;
+    int32_t x, y, w = 40 - (int32_t)pv[CP_PHS_FB] * 16 / 127;
+    int32_t dep = on ? 10 + (int32_t)pv[CP_PHS_MIX] * 40 / 127 + (int32_t)pv[CP_PHS_FB] * 20 / 127 : 0, nc[2][2], lo, hi;
     /* the phaser: the break at 150 Hz * 32^(q / 65535); a notch where 4 atan(f / break) = pi/2, 3 pi/2:
      * 0.414 and 2.414 the break (-1.27, +1.27 octaves); the axis 8 octaves from 50 Hz, Q8 octaves */
     lo = 406 + (int32_t)(ph_place(0, pa) * 1280u / 65535u);
     hi = 406 + (int32_t)(ph_place(32768u << 16, pa) * 1280u / 65535u);
-    cv_rect(G_X0 + lo * G_W / 2048, 112, (hi - lo) * G_W / 2048 + 1, 2, pa ? C_BRONZE : mix565(C_GROUND, C_BRONZE, 6u));
+    cv_rect(G_X0 + lo * G_W / 2048, 112, (hi - lo) * G_W / 2048 + 1, 2, on ? C_BRONZE : mix565(C_GROUND, C_BRONZE, 6u));
     for (c = 0; c < 2u; c++) {
         sw = ph_place(ph_ph - (c ? 0x40000000u : 0u), pa);
         nc[c][0] = 406 + (int32_t)(sw * 1280u / 65535u) - 325;
         nc[c][1] = nc[c][0] + 650;
     }
     for (c = 2u; c-- > 0u;) {
-        int32_t qx = 0, qy = 74;
+        int32_t qx = 0, qy = 30;
         for (x = 0; x <= G_W; x += 2) {
             int32_t o = x * 2048 / G_W;
-            y = 74 + ph_dip(o - nc[c][0], w, dep) + ph_dip(o - nc[c][1], w, dep);
-            if (x) cv_line(G_X0 + qx, qy, G_X0 + x, y, pa ? (c ? C_SAND : C_GOLD) : C_BRONZE);
+            y = 30 + ph_dip(o - nc[c][0], w, dep) + ph_dip(o - nc[c][1], w, dep);
+            if (x) cv_line(G_X0 + qx, qy, G_X0 + x, y, dep ? (c ? C_SAND : C_GOLD) : C_BRONZE);
             qx = x; qy = y;
         }
+    }
+}
+/* TREMOLO: the level over two of its cycles, the left gold, the right sand (SPREAD moves it against the left), from
+ * full (the line above) to silence (the axis); gilt points where it is */
+static void stage_trem(void)
+{
+    const uint8_t *pv = cv_live.v;
+    uint32_t sh = pv[CP_TRM_SHAPE], c, d = cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH];
+    int32_t sp = pv[CP_TRM_SPREAD], x, y, px = 0, py = 0, w;
+    cv_rect(G_X0 - 2, 107, G_W + 4, 1, C_BRONZE);
+    cv_rect(G_X0 - 2, 21, G_W + 4, 1, mix565(C_GROUND, C_BRONZE, 8u));
+    for (c = 2u; c-- > 0u;)
+        for (x = 0; x <= G_W; x += 2) {
+            uint32_t ph = (uint32_t)x * 2u * (0xFFFFFFFFu / G_W);
+            w = trm_dip(ph, sh);
+            if (c) w += ((trm_dip(ph + 0x80000000u, sh) - w) * sp) >> 7;
+            y = 22 + w * (int32_t)d / 127 * 84 / 32767;
+            if (x) cv_line(G_X0 + px, py, G_X0 + x, y, d ? (c ? C_SAND : C_GOLD) : C_BRONZE);
+            px = x; py = y;
+        }
+    if (!d) return;
+    x = (int32_t)((trm_ph >> 16) * (G_W / 2) >> 16);
+    for (c = 0; c < 2u; c++) {
+        w = trm_dip(trm_ph, sh);
+        if (c) w += ((trm_dip(trm_ph + 0x80000000u, sh) - w) * sp) >> 7;
+        cv_rect(G_X0 + x - 2, 22 + w * (int32_t)d / 127 * 84 / 32767 - 2, 5, 5, C_GILT);
     }
 }
 /* EDIT: OSC1 above, OSC2 below over two of OSC1's cycles, OSC2 at its footage against OSC1's (with SYNC restarted
@@ -817,10 +883,12 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
     case PG_HOME: sun_frame(hold); stage_overlay(foot_lit); break;
     case PG_ECHO: stage_echo(); break;
     case PG_HALL: stage_hall(); break;
-    case PG_FENV: stage_env(pv[CP_FA], pv[CP_FD], pv[CP_FS], pv[CP_FR], &cv.fe); break;
+    case PG_FENV: case PG_DEPTH: stage_env(pv[CP_FA], pv[CP_FD], pv[CP_FS], pv[CP_FR], &cv.fe); break;
     case PG_AENV: stage_env(pv[CP_AA], pv[CP_AD], pv[CP_AS], pv[CP_AR], &cv.ae); break;
     case PG_LFO: stage_lfo(); break;
-    case PG_LFO2: stage_mod(); break;
+    case PG_CHO: stage_cho(); break;
+    case PG_PHS: stage_phs(); break;
+    case PG_TREM: stage_trem(); break;
     case PG_OSC: case PG_GLIDE: stage_osc(); break;
     case PG_LIGHTS: stage_lights(); break;
     case PG_SCALE: stage_scale(); break;
@@ -859,12 +927,14 @@ static void draw_strip(uint32_t page)
 {
     static const char *const LAB[NPG][4] = {
         {"CUT", "RES", "MIX", "FINE"}, {"MIDI", "SYNC", "TEMPO", "CLICK"}, {"TIME", "FB", "TONE", "MIX"},
-        {"SIZE", "TONE", "MIX", ""}, {"ATK", "DEC", "SUS", "REL"}, {"DEPTH", "KEY", "AMP A", "AMP R"},
-        {"RATE", "SHAPE", "DEPTH", "TO"}, {"CHO RT", "CHORUS", "PHS RT", "PHASER"}, {"OSC1", "OSC2", "PW", "NOISE"},
+        {"SIZE", "TONE", "MIX", "MOD"}, {"ATK", "DEC", "SUS", "REL"}, {"ATK", "DEC", "SUS", "REL"},
+        {"DEPTH", "KEY", "VEL F", "VEL A"}, {"RATE", "SHAPE", "DEPTH", "TO"}, {"RATE", "DEPTH", "MIX", ""},
+        {"RATE", "DEPTH", "FDBK", "MIX"},
+        {"RATE", "DEPTH", "SHAPE", "SPREAD"}, {"OSC1", "OSC2", "PW", "NOISE"},
         {"GLD1", "GLD2", "SYNC", "DRIVE"}, {"BRIGHT", "AREA", "", ""}, {"GUIDE", "ROOT", "MODE", ""}, {"POS", "LETTER", "INTO", ""}};
-    static const char *const NAME[NPG] = {"HOME", "GLOBAL", "SPACE  ECHO", "SPACE  HALL", "ENV  FILTER",
-                                          "ENV  DEPTH  AMP", "MOD  LFO", "MOD  CHORUS  PHASER", "EDIT  OSC", "EDIT  GLIDE",
-                                          "GLOBAL  LIGHTS", "GLOBAL  SCALE", "SAVE  NAME"};
+    static const char *const NAME[NPG] = {"HOME", "GLOBAL", "SPACE  ECHO", "SPACE  HALL", "ENV  AMP", "ENV  FILTER",
+                                          "ENV  DEPTH", "MOD  LFO", "MOD  CHORUS", "MOD  PHASER", "MOD  TREMOLO", "EDIT  OSC",
+                                          "EDIT  GLIDE", "GLOBAL  LIGHTS", "GLOBAL  SCALE", "SAVE  NAME"};
     char v[4][10], s[48], *p;
     uint32_t bar[4], k;
     if (page == PG_GLO) {
@@ -895,9 +965,10 @@ static void draw_strip(uint32_t page)
     cv_text(120 - text_w(&FONT_S, NAME[page]) / 2, 5, &FONT_S, NAME[page], C_GOLD);
     for (k = 0; k < 4u; k++) {
         int32_t x = 4 + (int32_t)k * 58, w;
-        const char *lab = page == PG_HOME && cv_fx_throw && k >= 2u ? (k == 2u ? "THR FB" : "TIME") : LAB[page][k];
+        uint32_t thr = page == PG_HOME && k >= 2u && (cv_fx_throw || cv_trm_throw);   /* (REC held: its two, gilt) */
+        const char *lab = !thr ? LAB[page][k] : cv_fx_throw ? (k == 2u ? "THR FB" : "TIME") : (k == 2u ? "DEPTH" : "RATE");
         if (!lab[0]) continue;                  /* (a knob with nothing on this page) */
-        cv_text(x + 28 - text_w(&FONT_S, lab) / 2, 28, &FONT_S, lab, page == PG_HOME && cv_fx_throw && k >= 2u ? C_GILT : C_SAND);
+        cv_text(x + 28 - text_w(&FONT_S, lab) / 2, 28, &FONT_S, lab, thr ? C_GILT : C_SAND);
         cv_text(x + 28 - text_w(&FONT_S, v[k]) / 2, 46, &FONT_S, v[k], C_GILT);
         cv_rect(x + 2, 69, 53, 1, C_BRONZE);
         w = (int32_t)(bar[k] * 53u / 127u);
@@ -933,7 +1004,7 @@ static void foot_step(uint32_t p, int32_t e)    /* a footage register up or down
 
 /* the main loop's state between passes */
 static uint32_t prev, t_change, dirty, page, frame_t, full = 1, cpu_t, cpu_show, foot_t, oct_dn, oct_used, hit_seen;
-static uint32_t sel_turned, sel_saved, save_t, save_again, browse;   /* SEL + PRESETS: turned, SAVE pressed; SAVE held
+static uint32_t sel_turned, sel_saved, save_t, save_again, browse, rec_set;   /* SEL + PRESETS: turned, SAVE pressed; SAVE held
                                                  * since; pressed on its own page */
 static uint8_t strip_drawn[20];                 /* what the strip shows now */
 static uint8_t held[27];                        /* the note each key plays */
@@ -986,7 +1057,7 @@ static void host_boot(void)                     /* the RAM's state gone, the fla
 static void app_loop(void)
 {
     uint32_t k;
-    uint32_t keys, down, up, rel, b, lit = 0;
+    uint32_t keys, down, up, rel, b, lit = 0, rec;
     int32_t oct = (int8_t)set.oct, e;
     uint32_t base = (uint32_t)((int32_t)KEY0 + 12 * oct);
     if (mirror_poll()) full = 1;            /* FM-1 Mirror opened (or rows were lost): everything drawn again */
@@ -1099,20 +1170,25 @@ static void app_loop(void)
     if (b & (1u << BTN_PLAY)) hold_set(!hold);
     if (b & (1u << BTN_ARP)) kill();
     if (b & (1u << BTN_SEQ)) cv_live.v[CP_SYNC] ^= 1u;
-    cv_fx_throw = fm1_in.buttons >> BTN_REC & 1u;
+    if (b & (1u << BTN_REC) && fm1_in.buttons >> BTN_SEL & 1u) {   /* SEL + REC: what REC does, the echo's throw
+                                                 * or the tremolo (kept); nothing thrown until REC is let go */
+        set.rec ^= 1u; rec_set = 1; sel_saved = 1; dirty = 1; t_change = fm1_ms;
+        say(set.rec ? "REC  TREMOLO" : "REC  ECHO THROW", NPRE);
+    }
+    if (!(fm1_in.buttons >> BTN_REC & 1u)) rec_set = 0;
+    rec = (fm1_in.buttons >> BTN_REC & 1u) && !rec_set;
+    cv_fx_throw = rec && !set.rec;
+    cv_trm_throw = rec && set.rec;
 #if BOARD_SMK37
     if (b & (1u << BTN_GLO)) page = page == PG_GLO ? PG_HOME : PG_GLO;
 #else
     if (b & (1u << BTN_GLO))                /* GLOBAL, again LIGHTS, again SCALE, again GLOBAL */
         page = page == PG_GLO ? PG_LIGHTS : page == PG_LIGHTS ? PG_SCALE : PG_GLO;
 #endif
-    if (b & (1u << BTN_FX)) page = page == PG_ECHO ? PG_HALL : PG_ECHO;   /* a mode: its first page, again its second */
-    if (b & (1u << BTN_ENV)) page = page == PG_FENV ? PG_AENV : PG_FENV;
-    if (b & (1u << BTN_LFO)) {
-        if (page == PG_LFO) page = PG_LFO2;     /* (its second: chorus, phaser) */
-        else { lfo_pick(); page = PG_LFO; }
-    }
-    if (b & (1u << BTN_EDIT)) page = page == PG_OSC ? PG_GLIDE : PG_OSC;
+    if (b & (1u << BTN_FX)) page = mode_press(page, PG_ECHO);   /* a mode: its first page, again the next */
+    if (b & (1u << BTN_ENV)) page = mode_press(page, PG_AENV);
+    if (b & (1u << BTN_LFO)) { page = mode_press(page, PG_LFO); if (page == PG_LFO) lfo_pick(); }
+    if (b & (1u << BTN_EDIT)) page = mode_press(page, PG_OSC);
     if (b & (1u << BTN_HOME)) page = PG_HOME;
     if ((e = link_enc_take(ENC_SELECT)) != 0) {   /* SELECT: within the mode */
 #if !BOARD_SMK37
@@ -1120,7 +1196,7 @@ static void app_loop(void)
             page = e > 0 ? (page == PG_GLO ? PG_LIGHTS : PG_SCALE) : (page == PG_SCALE ? PG_LIGHTS : PG_GLO);
         else
 #endif
-        if (page >= PG_ECHO && page <= PG_GLIDE) page = (page & ~1u) | (e > 0 ? 1u : 0u);
+        if (MODE_PAGE(page)) page = e > 0 ? (page < mode_last(page) ? page + 1u : page) : (page > mode_first(page) ? page - 1u : page);
     }
     if (cv_ui_attacks != hit_seen) { hit_seen = cv_ui_attacks; t_hit = fm1_ms | 1u; }
     if (page == PG_NAME) {                  /* SAVE's page: the name, where to */
@@ -1177,13 +1253,13 @@ static void app_loop(void)
     fm1_led_key(BTN_OCT_UP, oct > 0);
     fm1_led_key(BTN_HOME, page == PG_HOME);
     fm1_led_key(BTN_GLO, GLO_PAGE(page));
-    fm1_led_key(BTN_FX, page == PG_ECHO || page == PG_HALL);
-    fm1_led_key(BTN_ENV, page == PG_FENV || page == PG_AENV);
-    fm1_led_key(BTN_LFO, page == PG_LFO || page == PG_LFO2);
-    fm1_led_key(BTN_EDIT, page == PG_OSC || page == PG_GLIDE);
+    fm1_led_key(BTN_FX, MODE_PAGE(page) && mode_first(page) == PG_ECHO);
+    fm1_led_key(BTN_ENV, MODE_PAGE(page) && mode_first(page) == PG_AENV);
+    fm1_led_key(BTN_LFO, MODE_PAGE(page) && mode_first(page) == PG_LFO);
+    fm1_led_key(BTN_EDIT, MODE_PAGE(page) && mode_first(page) == PG_OSC);
     fm1_led_key(BTN_SAVE, page == PG_NAME);
     fm1_led_key(BTN_PLAY, hold);
-    fm1_led_key(BTN_REC, cv_fx_throw);
+    fm1_led_key(BTN_REC, cv_fx_throw || cv_trm_throw);
     fm1_led_key(BTN_SEQ, cv_live.v[CP_SYNC] != 0u);
 #if BOARD_SMK37
     for (k = 0; k < 16u; k++) {             /* a pad glows gold while its key sounds */
@@ -1211,7 +1287,7 @@ static void app_loop(void)
     {
         uint8_t now[20] = {(uint8_t)page, 0, 0, 0, 0, set.oct, set.tr, set.ch, set.tempo,
                            (uint8_t)(set.sync_int | set.click << 1 | clk_ext() << 2), (uint8_t)midi_src, (uint8_t)(1u + lfo_to),
-                           set.bright, set.area, set.scale, (uint8_t)(set.root | set.mode << 4), (uint8_t)((msg_t != 0u) | cv_fx_throw << 1),
+                           set.bright, set.area, set.scale, (uint8_t)(set.root | set.mode << 4), (uint8_t)((msg_t != 0u) | (cv_fx_throw | cv_trm_throw) << 1),
                            (uint8_t)name_pos, (uint8_t)name_to, (uint8_t)name_ch(name_pos)};
         for (k = 0; k < 4u; k++)                /* the values the K's show on this page */
             now[1u + k] = (uint8_t)kval(page, k);

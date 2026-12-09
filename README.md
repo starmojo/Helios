@@ -6,7 +6,7 @@
 
 Helios turns the FM-1 into a single instrument in the spirit of a two-oscillator Erebus. Two oscillators with their
 own pitch and hard sync go through one resonant filter: one key plays both, two keys split them. A lo-fi echo you can
-throw into self-oscillation, a hall, a chorus and a phaser are always under your fingers. On the screen a gold sun
+throw into self-oscillation, a hall, a chorus, a phaser and a tremolo are always under your fingers. On the screen a gold sun
 moves with the sound: the oscillators are planets on their octaves' orbits and the effects are stars.
 
 <p align="center"><img src="docs/helios.png" width="240" alt="Helios's HOME screen: a gold sun with fine rays, two planets on their orbits, two stars for the echo and the hall, the knobs CUT RES MIX FINE below"></p>
@@ -24,14 +24,15 @@ moves with the sound: the oscillators are planets on their octaves' orbits and t
 | K1–K4 on HOME | Cutoff, resonance, the oscillators' mix, OSC2's detune. |
 | PRESETS / ALGORITHM | OSC1's / OSC2's footage: 32′ 16′ 8′ 4′. With OCT− or OCT+ held, ALGORITHM transposes ±12. |
 | OCT− / OCT+ | Octave ±3 (on release); both together: octave and transpose back to 0. |
-| ENV | Filter envelope; again: envelope depth, key tracking, amp attack and release. |
-| LFO | Rate, shape, depth and destination; again: chorus and phaser, a rate and an amount each. |
-| FX | Echo: time, feedback, tone, mix; again: hall size, tone, mix. |
+| ENV | The amp's ADSR; again: the filter's ADSR; again: envelope depth, key tracking, velocity to filter and amp. |
+| LFO | Rate, shape, depth and destination; again: chorus (rate, depth, mix); again: phaser (rate, depth, feedback, mix); again: tremolo (rate, depth, shape, spread). |
+| FX | Echo: time, feedback, tone, mix; again: hall size, tone, mix, mod. |
 | EDIT | Waves (saw, pulse, both, off), pulse width, noise; again: both glides, sync, drive. |
 | SELECT | Between a mode's two pages. |
 | GLO | MIDI channel, clock sync, tempo, click; again: the panel's backlight; again: the scale guide (lights the keys of a scale; every key still plays). |
 | PLAY | HOLD: the notes ring on after you let go. |
-| REC (held) | DELAY THROW: the echo opens fully and runs away into oscillation; on HOME, K3 and K4 then set its feedback and time. Let go: the tail dies away. |
+| REC (held) | DELAY THROW: the echo opens fully and runs away into oscillation; on HOME, K3 and K4 then set its feedback and time. Let go: the tail dies away. Or the tremolo, full depth while held (K3 its depth, K4 its rate). |
+| SEL + REC | REC's job: the echo's throw or the tremolo (kept). |
 | SEQ | SYNC: OSC2 hard-synced to OSC1. |
 | ARP | KILL: everything stops at once. |
 | SEL held + PRESETS | Pick a preset (32); let go of SEL to load it, or press SAVE meanwhile to store the sound there. |
@@ -99,7 +100,7 @@ Without an FM-1: `tests/run_host.sh [script]` runs the firmware on your computer
 ```
 firmware/src/helios.c         the app: pages, gestures, presets, settings, the screen
 firmware/src/helios_voice.h   the voice (OberVave's engine reduced to one paraphonic voice), helios_notes.h the keys
-firmware/src/helios_mod.h     chorus and phaser; helios_fx.h the echo; helios_hall.h the hall
+firmware/src/helios_mod.h     chorus, phaser, tremolo; helios_fx.h the echo; helios_hall.h the hall
 firmware/src/helios_sun.h     the sun on HOME
 firmware/src/platform.c, hal/ Dinghy's platform (Felucca / SLOOP): boot, USB, MIDI, updates, audio, storage
 firmware/src/kit_*.h          OberVave's basics: clock sync, MIDI, FM-1 Mirror, backup, VIBE LINK

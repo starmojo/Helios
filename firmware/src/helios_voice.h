@@ -31,13 +31,17 @@ enum {
     CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX,   /* the echo (helios_fx.h) */
     CP_REV_SIZE, CP_REV_TONE, CP_REV_MIX,       /* the hall (helios_hall.h) */
     CP_CHO_RATE, CP_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* the chorus and the phaser (helios_mod.h) */
+    CP_REV_MOD,                                 /* the hall's sway (helios_hall.h) */
+    CP_TRM_RATE, CP_TRM_DEPTH, CP_TRM_SHAPE, CP_TRM_SPREAD,   /* the tremolo (helios_mod.h) */
+    CP_CHO_MIX, CP_PHS_FB, CP_PHS_MIX,          /* the chorus's and the phaser's own pages (CHO_AMT, PHS_AMT: DEPTH) */
     NCP
 };
 enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH };      /* waves: the bits are OSC_SAW / OSC_PLS (helios_dsp.h) */
 enum { CF_LP24, CF_LP12 };
 enum { CFT_32, CFT_16, CFT_8, CFT_4 };          /* footage: 32' 16' 8' 4' = -24 -12 0 +12 semitones */
 enum { CL_TRI, CL_SAW, CL_RAMP, CL_SQR, CL_SH, CL_RND };
-enum { CT_O1, CT_O2, CT_BOTH };                 /* the LFO's pitch: to OSC1, OSC2 or both */
+enum { CT_O1, CT_O2, CT_BOTH };
+enum { CM_SINE, CM_SQR, CM_SAW };               /* the tremolo's shapes (a saw falls: a chop) */                 /* the LFO's pitch: to OSC1, OSC2 or both */
 
 typedef struct { uint8_t v[NCP]; char name[11]; } cv_patch_t;
 
@@ -58,6 +62,8 @@ static const cv_patch_t CV_HELIOS = {{
     [CP_DLY_TIME] = 91, [CP_DLY_FB] = 50, [CP_DLY_TONE] = 70, [CP_DLY_MIX] = 32,
     [CP_REV_SIZE] = 75, [CP_REV_TONE] = 64, [CP_REV_MIX] = 36,
     [CP_CHO_RATE] = 40, [CP_CHO_AMT] = 0, [CP_PHS_RATE] = 30, [CP_PHS_AMT] = 0,
+    [CP_REV_MOD] = 64, [CP_TRM_RATE] = 67, [CP_TRM_DEPTH] = 0, [CP_TRM_SHAPE] = 0, [CP_TRM_SPREAD] = 0,
+    [CP_CHO_MIX] = 96, [CP_PHS_FB] = 64, [CP_PHS_MIX] = 127,
 }, "HeliOS"};
 
 /* the oscillators' levels from MIX (OberVave's LEVEL 108 each at the centre: two saws peak just under the input

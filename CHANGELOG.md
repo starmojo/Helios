@@ -91,9 +91,30 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
   eclipse at 0), the corona's fine rays the resonance (short and dim at 0, long and bright as it rises), the long rays
   the amp; the planets show their wave (a ringed disc for a saw, a disc lit as far as the pulse width for a pulse);
   the effects are stars (ECHO, HALL, CHORUS, PHASER), shown while their mix is above 0.
+- **A new reverb** (`helios_hall.h`, the author: the hall was metallic and flat): Dattorro's figure-of-eight tank (a
+  Lexicon 224-style hall, as OberVave carries it) at 22.05 kHz with its lengths x 1.4, set for warmth after S.
+  Costello's notes (Valhalla DSP blog): moderate diffusion, the tank's two allpasses swaying slowly, a ~7 kHz bandwidth,
+  the highs damped in the loop, 20 ms of pre-delay, only the rumble below ~120 Hz cut. SIZE (RT60), TONE and MIX as
+  before; HALL's K4 is new, MOD (how far the tank sways). 47 kB of the pool; ~110 instructions a sample more than the
+  old hall on the host (~480 for the hall).
+- **A tremolo** (`helios_mod.h`), on LFO's last page `MOD  TREMOLO`: RATE 0.5-20 Hz, DEPTH, SHAPE (SINE, SQR, SAW: a
+  chop), SPREAD (0 a tremolo, 127 an auto-pan); after chorus and phaser, before the echo. Off it is the dry bit for bit.
+- **The amp's full ADSR on the panel**: ENV opens `ENV  AMP` (attack, decay, sustain, release), again `ENV  FILTER`,
+  again `ENV  DEPTH` (envelope depth, key tracking, velocity to the filter and to the amp). The voice had the amp's
+  decay and sustain; the panel showed only attack and release.
+- **SEL + REC** chooses what REC does while held (kept in the settings, version 5): the echo's throw, or the tremolo
+  (thrown in at DEPTH 127 by default; on HOME, K3 and K4 then set that depth and the tremolo's RATE).
+- **Modulation on the sun**: the LFO moves what it modulates (PITCH bobs the sun, CUT slides the moon, PWM the pulse
+  planets' lit part, AMP the disc's size); CHORUS sways the fine rays, PHASER sweeps two dark notches round the corona,
+  TREMOLO dims the disc and, with SPREAD, leans it to the louder side; the tremolo's star at the top.
+- **Chorus and phaser apart**: `MOD  CHORUS` (rate, depth, mix) and `MOD  PHASER` (rate, depth, feedback, mix), each
+  with its graph; until now they shared a page and one amount each. Older presets get the new knobs at their factory
+  values.
+- The modes now have up to four pages; a mode's button steps through them and round, SELECT within them.
 - Fixed: a footage's glow, and now the strip's messages, could end at once when started on an even millisecond.
 - Tests: `tests/presets_check.py` (the host script's new `boot`: a power cycle with the flash kept; a rename), and a save in
-  `tests/emu_check.mjs`.
+  `tests/emu_check.mjs`; `tests/hall_check.py` holds the new reverb to the same RT60, stereo and silence checks;
+  `tests/scripts/stage.txt` shoots the three ENV pages and the tremolo.
 
 **Phase 3, under way: the hall, the lo-fi echo, SPACE, ENV, LFO, EDIT, chorus and phaser, and the sun.**
 
