@@ -26,7 +26,7 @@
 
 - **Build:**
   - HOME with K1–K4;
-  - both footage encoders, octave and transpose;
+  - both footage encoders, the octave;
   - HOLD, KILL, DELAY THROW (with a first echo);
   - `chronos_tunnel.h` from Meldream (replaced by the sun in phase 3), driven by the voice ([screen](screen.md));
   - the browser emulator from Meldream's `web/emu`.

@@ -7,7 +7,7 @@
  *
  * Each oscillator has its own note (helios_notes.h: lowest / highest held key), its own glide and its own slow drift,
  * so a paraphonic interval glides as two lines and the two oscillators beat against each other as two analog ones
- * would. Footage, OSC2's fine detune, transpose, bend and the LFO are added AFTER the glide: a new note glides from
+ * would. Footage, OSC2's fine detune, bend and the LFO are added AFTER the glide: a new note glides from
  * where the oscillator is, with no dip (Terracotta added them before and dipped).
  *
  * Runs in the audio ISR: cv_render(out, n) adds the voice, mono in both channels, Q15-ish (the app's output stage
@@ -131,7 +131,6 @@ static cn_stack_t cv_held;                      /* (ISR) the held notes */
 
 /* the controllers, written by the app (main loop or the ISR before cv_render) */
 static int32_t cv_bend8;                        /* bend, Q8 semitones */
-static int32_t cv_transpose;                    /* semitones */
 static uint32_t cv_mod;                         /* the mod wheel 0..127: vibrato from the LFO */
 
 /* ISR -> main loop (the screen) */
@@ -243,7 +242,7 @@ static void cv_block(void)
     cv.drift[1] -= cv.drift[1] >> 11;
 
     /* pitch, Q8 semitones: the gliding base, then the offsets */
-    d = cv_bend8 + cv_transpose * 256 + ((lfo * (int32_t)cv_mod * 4) >> 15);   /* the mod wheel's vibrato */
+    d = cv_bend8 + ((lfo * (int32_t)cv_mod * 4) >> 15);   /* the mod wheel's vibrato */
     lfo_to = (lfo * ((pv[CP_LFO_PITCH] * pv[CP_LFO_PITCH]) >> 7) * 24) >> 15;
     p1 = (cv.pitch16[0] >> 8) + d + CV_FOOT_SEMI[pv[CP_O1_FOOT] & 3u] * 256
        + ((CV_VINT_TUNE8[0] * vint) >> 7) + ((cv.drift[0] * vint) >> 10)

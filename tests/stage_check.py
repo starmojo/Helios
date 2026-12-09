@@ -5,7 +5,7 @@ checks the voice's trace (helios.c, host builds: "osc LO HI held N"):
   - HOLD (PLAY) keeps both notes sounding after the keys are let go;
   - KILL (ARP) ends them at once (within a control block or two);
 then tiles every shot the script asks for into build/host/stage-sheet.png (specs/screen.md#validation: idle, one
-note, two notes, HOLD, SYNC, DELAY THROW, KILL, footages, octave and transpose, GLOBAL) to look at."""
+note, two notes, HOLD, SYNC, DELAY THROW, KILL, footages, octave, GLOBAL) to look at."""
 import re
 import subprocess
 import sys

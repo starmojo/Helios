@@ -21,7 +21,7 @@ Helios is an Erebus: the voice must be **fat** on its own and **cut through a mi
 - Two or more held keys (paraphonic legato): OSC1 follows the lowest held key, OSC2 the highest. Releasing either key moves that oscillator to the next lowest or highest key still held.
 - The envelopes start on the first key and release after the last key is lifted. A new key while others are held does not retrigger them (legato).
 - Keys, USB MIDI and TRS MIDI share one held-note stack. Sustain (CC 64) and HOLD keep released notes in the stack.
-- Glide applies to each oscillator's own target, so a paraphonic interval glides as two lines. Footage, transpose and detune are offsets applied on top of the gliding base pitch. (Terracotta applied them before the glide and dipped in pitch at each new note; do not repeat that.) A glide starts from where the oscillator is, also after a release.
+- Glide applies to each oscillator's own target, so a paraphonic interval glides as two lines. Footage and detune are offsets applied on top of the gliding base pitch. (Terracotta applied them before the glide and dipped in pitch at each new note; do not repeat that.) A glide starts from where the oscillator is, also after a release.
 - All notes off empties the stack in order with the other note events: a key struck after it still plays.
 - Key tracking follows the middle of the two oscillators' gliding pitches.
 

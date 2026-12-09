@@ -29,10 +29,7 @@
 3000 enc 6 1
 3010 enc 1 -1
 3100 shot
-# OCT- held + ALGORITHM: transpose +2, the octave unchanged; then OCT+ tapped: octave +1 (the strip: OCT +1 TR +2)
-3200 btndown 0
-3250 enc 1 2
-3300 btnup 0
+# OCT+ tapped: octave +1 (the strip: OCT +1)
 3400 btn 1
 3500 shot
 # GLOBAL

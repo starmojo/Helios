@@ -27,8 +27,8 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | --- | --- |
 | MASTER | Output level (the platform reads it). |
 | PRESETS | OSC1 footage: each step selects the adjacent register of 32′, 16′, 8′, 4′. |
-| ALGORITHM | OSC2 footage, the same four registers. With OCT− or OCT+ held: transpose within ±12 semitones, OSC2 footage unchanged. |
-| OCT− / OCT+ | Octave shift within ±3 on release. Both together reset octave and transpose. Dinghy's USB rescue is OCT− held at power-on (the platform's boot scan), so a reset gesture while running cannot reach it. |
+| ALGORITHM | OSC2 footage, the same four registers. (A transpose with OCT held was removed on 2026-12-09: the author keeps only the octave.) |
+| OCT− / OCT+ | Octave shift within ±3 on release. Both together reset the octave. Dinghy's USB rescue is OCT− held at power-on (the platform's boot scan), so a reset gesture while running cannot reach it. |
 | SELECT | Primary or secondary page of the current mode. |
 | K1–K4 | The four parameters shown on the current page. |
 | HOME | Performance view: cutoff, resonance, mix, detune. |
@@ -43,13 +43,13 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | ARP | KILL. Silences all notes and clears held notes at once. |
 | SAVE | Opens the name page (K1 letter, K2 which, K3 into which preset); held 0.8 s: stores the sound there, by default its own preset. With SEL held: into the preset PRESETS picked. See [Presets](presets.md). |
 | SEL | Preset browser: SEL + PRESETS chooses a preset, release loads it. SEL + REC: what REC does. (Open: confirm on hardware that the gesture is reachable.) On GLOBAL, a tap steps VIBE LINK. |
-| Keybed | Notes at the current octave and transpose. |
+| Keybed | Notes at the current octave. |
 
 ## What is built
 
 Phase 2 (2026-12-08), on the host and in the emulator only:
 
-- HOME: K1 cutoff, K2 resonance, K3 mix, K4 OSC2 detune in cents. PRESETS, ALGORITHM, OCT−/OCT+ and transpose as in the control map; octave and transpose are kept in flash.
+- HOME: K1 cutoff, K2 resonance, K3 mix, K4 OSC2 detune in cents. PRESETS, ALGORITHM and OCT−/OCT+ as in the control map; the octave is kept in flash.
 - PLAY = HOLD, REC = DELAY THROW, SEQ = SYNC, ARP = KILL, with their LEDs (PLAY, REC, SEQ; HOME and GLO light for the page).
 - GLO: K1 MIDI channel, K2 clock sync, K3 tempo, K4 the click; SELECT pressed there steps VIBE LINK. The transport now runs only from an incoming MIDI clock, since PLAY is HOLD; tap tempo moved off REC with it.
 - MIDI CC 74 cutoff, 71 resonance, 5 both glides.
@@ -57,8 +57,8 @@ Phase 2 (2026-12-08), on the host and in the emulator only:
 - Phase 3, 2026-12-09: ENV opens ENV · FILTER (K1–K4 the filter's attack, decay, sustain, release, shown in ms or s); ENV again or SELECT, ENV · DEPTH AMP (K1 envelope depth ±63, K2 key tracking, K3 amp attack, K4 amp release). LFO opens MOD · LFO: K1 rate in Hz, K2 shape (TRI, SAW, RAMP, SQR, S+H, RND), K3 the depth to the destination K4 picks (PITCH, CUT, PWM, AMP; each destination keeps its own depth, and opening the page picks the first one in use). EDIT opens EDIT · OSC (K1 OSC1 wave, K2 OSC2 wave: OFF, SAW, PULSE, BOTH; K3 both pulse widths as a duty %; K4 noise); EDIT again or SELECT, EDIT · GLIDE (K1 OSC1 glide, K2 OSC2 glide, OFF or 5 ms – 5 s; K3 SYNC, the same as SEQ; K4 drive). A choice steps one per detent. The ENV, LFO and EDIT LEDs light on their pages.
 - 2026-12-09, from Meldream's LIGHTS and SCALE (FM-1 only; GLO cycles GLOBAL → LIGHTS → SCALE, SELECT turns between them, the GLO LED lights on all three):
   - **LIGHTS**: K1 BRIGHT, the panel's backlight 0–100 % (a pulse of up to 4 µs a scan on Dinghy's backlight layer, `fm1_led_bg`); K2 AREA: ALL, PAGES (HOME, SEL, ENV, LFO, FX, EDIT, GLO, SAVE), KEYS, or STAGE (OCT−, OCT+, PLAY, REC, SEQ, ARP). Lit LEDs keep their full brightness. Default: off (BRIGHT 0), as before.
-  - **SCALE**: K1 the guide on or off, K2 ROOT (C to B), K3 MODE (major, natural, harmonic and melodic minor, major and minor pentatonic, dorian, phrygian, lydian, mixolydian, locrian; the masks are Meldream's). With the guide on, the keys of the scale take the backlight in place of AREA's keys, at BRIGHT; at BRIGHT 0 nothing shows on the panel. Membership is by the sounding pitch: octave and transpose included (Meldream counts the octave only; Helios transposes too). Lighting only: every key still plays. The stage shows the scale's name and an octave with its keys in gold, the root gilt.
-  - Both are settings in flash (settings version 3; version 2's are kept, the new ones start off). Not taken: Meldream's idle wave across the keys, which needs a change in `hal/`; and its OCT− + OCT+ chord, which in Helios resets octave and transpose.
+  - **SCALE**: K1 the guide on or off, K2 ROOT (C to B), K3 MODE (major, natural, harmonic and melodic minor, major and minor pentatonic, dorian, phrygian, lydian, mixolydian, locrian; the masks are Meldream's). With the guide on, the keys of the scale take the backlight in place of AREA's keys, at BRIGHT; at BRIGHT 0 nothing shows on the panel. Membership is by the sounding pitch: the octave included (as Meldream). Lighting only: every key still plays. The stage shows the scale's name and an octave with its keys in gold, the root gilt.
+  - Both are settings in flash (settings version 3; version 2's are kept, the new ones start off). Not taken: Meldream's idle wave across the keys, which needs a change in `hal/`; and its OCT− + OCT+ chord, which in Helios resets the octave.
 - 2026-12-09: LFO again, or SELECT, opens MOD · CHORUS PHASER: K1 the chorus's rate (0.1–5.9 Hz), K2 CHORUS (its amount), K3 the phaser's rate (0.05–30 Hz), K4 PHASER (its amount); LFO again goes back to MOD · LFO. The graph: above, the chorus's two taps over two of its cycles with a point at each; below, the phaser's notches on a 50 Hz–12.8 kHz axis where the sweep has them now (left gold, right sand), and a bar under them for the sweep's range. Bronze when the amount is 0.
 - Phase 4, 2026-12-09: presets ([Presets](presets.md)): SEL held shows the bank, PRESETS picks, letting go loads; SAVE with SEL held stores there, SAVE held alone into the sound's own preset; MIDI program changes load. HOME's overlay shows `01 HeliOS`, `*` when edited.
 - 2026-12-09 (the author: ADSR not found, chorus and phaser hidden, a tremolo wanted, REC to choose its job): ENV has three pages, AMP (the amp's full ADSR), FILTER, DEPTH (depth, key tracking, velocity to filter and amp); LFO four, LFO, CHORUS (rate, depth, mix), PHASER (rate, depth, feedback, mix), TREMOLO; chorus and phaser each on its own page, their mix and the phaser's feedback their own knobs now (the author); HALL's K4 is MOD. A mode's button steps through its pages and round. SEL + REC sets REC to the echo's throw or the tremolo.
@@ -81,8 +81,8 @@ Kit defaults from Dinghy (`kit_midi.h`): channel, pitch bend, mod wheel, sustain
 ## Hardware validation
 
 - Play a phrase. Sweep cutoff and resonance on HOME, change both footages, and throw the delay without changing pages. Hold a note while opening FX and returning with HOME; the sound continues.
-- Change OSC1 and OSC2 footage from several pages. Check all four registers, both transpose modifiers, the two-button reset, and that transpose leaves OSC2 footage alone.
+- Change OSC1 and OSC2 footage from several pages. Check all four registers and the two-button octave reset.
 - Open ENV, LFO, FX, EDIT and GLO with their buttons. Check each K1–K4 label against what it edits and that SELECT changes pages within the mode.
 - Play with one hand on the keybed. Check reach to PLAY/STOP, REC, SEQ and ARP and that their LEDs are visible in low light. KILL a note held by HOLD.
 - Check whether the unit has encoder push switches; nothing requires them.
-- GLO → LIGHTS: BRIGHT 30 % with each AREA; labels readable in the dark, lit LEDs still clearly brighter. GLO → SCALE: a guide on, its keys lit across octave and transpose changes; every key still sounds.
+- GLO → LIGHTS: BRIGHT 30 % with each AREA; labels readable in the dark, lit LEDs still clearly brighter. GLO → SCALE: a guide on, its keys lit across octave changes; every key still sounds.

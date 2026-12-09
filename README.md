@@ -22,8 +22,8 @@ moves with the sound: the oscillators are planets on their octaves' orbits and t
 | --- | --- |
 | Keys | One key: both oscillators. Two or more: OSC1 the lowest, OSC2 the highest, one filter and envelope for both (legato). |
 | K1–K4 on HOME | Cutoff, resonance, the oscillators' mix, OSC2's detune. |
-| PRESETS / ALGORITHM | OSC1's / OSC2's footage: 32′ 16′ 8′ 4′. With OCT− or OCT+ held, ALGORITHM transposes ±12. |
-| OCT− / OCT+ | Octave ±3 (on release); both together: octave and transpose back to 0. |
+| PRESETS / ALGORITHM | OSC1's / OSC2's footage: 32′ 16′ 8′ 4′. |
+| OCT− / OCT+ | Octave ±3 (on release); both together: back to 0. |
 | ENV | The amp's ADSR; again: the filter's ADSR; again: envelope depth, key tracking, velocity to filter and amp. |
 | LFO | Rate, shape, depth and destination; again: chorus (rate, depth, mix); again: phaser (rate, depth, feedback, mix); again: tremolo (rate, depth, shape, spread). |
 | FX | Echo: time, feedback, tone, mix; again: hall size, tone, mix, mod. |

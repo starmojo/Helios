@@ -8,8 +8,8 @@
  *
  *   keys       play the voice (the factory sound HeliOS); the notes go out over USB-MIDI too, on the MIDI channel
  *   K1..K4     HOME: cutoff, resonance, the oscillators' mix, OSC2's detune. GLOBAL: MIDI channel, SYNC, tempo, click
- *   PRESETS    OSC1's footage (32' 16' 8' 4'); ALGORITHM OSC2's, or with OCT- / OCT+ held the transpose (+-12)
- *   OCT- OCT+  the octave on release (+-3); both together: octave and transpose back to 0 (both kept in flash)
+ *   PRESETS    OSC1's footage (32' 16' 8' 4'); ALGORITHM OSC2's
+ *   OCT- OCT+  the octave on release (+-3); both together: back to 0 (kept in flash)
  *   PLAY       HOLD: released notes keep sounding; off lets go of what no key or pedal holds (the PLAY LED)
  *   REC        DELAY THROW while held: the echo's send and feedback open (the REC LED)
  *   SEQ        SYNC: OSC2 hard-synced to OSC1 (the SEQ LED)
@@ -230,7 +230,7 @@ static struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, 
 static void set_check(void)
 {
     if ((int8_t)set.oct < -3 || (int8_t)set.oct > 3) set.oct = 0;
-    if ((int8_t)set.tr < -12 || (int8_t)set.tr > 12) set.tr = 0;
+    set.tr = 0;                                 /* (the transpose's old byte: gone, the author kept only the octave) */
     if (set.ch > 16u) set.ch = 0;
     if (set.tempo < 40u || set.tempo > 240u) set.tempo = 120;
     set.sync_int &= 1u; set.click &= 1u;
@@ -302,7 +302,7 @@ static void fm1_led_backlight(uint32_t buttons, uint32_t keys, uint32_t ns) { (v
 #endif
 #endif
 /* PAGES: the buttons that open pages; STAGE: the octave and the live ones (HOLD, THROW, SYNC, KILL); KEYS: the keys,
- * or with the guide on, the scale's keys (the sounding pitch: octave and transpose in) */
+ * or with the guide on, the scale's keys (the sounding pitch: the octave in) */
 static void lights_apply(void)
 {
     const uint32_t pages = 1u << BTN_HOME | 1u << BTN_SEL | 1u << BTN_ENV | 1u << BTN_LFO | 1u << BTN_FX |
@@ -311,7 +311,7 @@ static void lights_apply(void)
                            1u << BTN_ARP;
     uint32_t a = set.area, keys = a == LIGHT_KEYS || a == LIGHT_ALL ? (1u << 27) - 1u : 0u, k;
     if (set.scale) {
-        int32_t base = (int32_t)KEY0 + 12 * (int8_t)set.oct + (int8_t)set.tr + 120;   /* (+120: never negative) */
+        int32_t base = (int32_t)KEY0 + 12 * (int8_t)set.oct + 120;   /* (+120: never negative) */
         keys = 0;
         for (k = 0; k < 27u; k++)
             if (in_scale((uint32_t)(base + (int32_t)k) % 12u)) keys |= 1u << k;
@@ -1107,7 +1107,7 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
     cv_blit(0, 0);
 }
 
-/* the strip: the page's name, K1..K4 (label, value, bar), then the octave, the transpose, the channel, the source */
+/* the strip: the page's name, K1..K4 (label, value, bar), then the octave, the channel, the source */
 static char msg[24];                            /* (main loop) a message on the strip's last line, msg_t: since */
 static uint32_t msg_t;
 static void say(const char *a, uint32_t i)      /* "SAVED 07 HeliOS" and so on, 1.5 s */
@@ -1177,11 +1177,8 @@ static void draw_strip(uint32_t page)
     }
     p = put(s, "OCT ");
     p = put_i(p, (int8_t)set.oct);
-    p = put(p, "  TR ");
-    p = put_i(p, (int8_t)set.tr);
-    p = put(p, "  ");
-    if (midi_src) p = put(p, midi_src == 2u ? "TRS " : "USB ");
-    if (clk_ext()) put(p, "SYNC");
+    if (midi_src) p = put(p, midi_src == 2u ? "  TRS" : "  USB");
+    if (clk_ext()) put(p, "  SYNC");
     cv_text(120 - text_w(&FONT_S, s) / 2, 84, &FONT_S, s, C_SAND);
     cv_blit(0, STAGE_H);
 }
@@ -1305,10 +1302,10 @@ static void app_loop(void)
     link_buttons(b, rel);                   /* (VIBE LINK ON: they go out as well) */
     link_master();
 
-    /* OCT- / OCT+: a step on release, unless ALGORITHM turned meanwhile; both together: octave and transpose 0 */
+    /* OCT- / OCT+: a step on release; both together: the octave back to 0 */
     oct_dn |= b & (1u << BTN_OCT_DOWN | 1u << BTN_OCT_UP);
     if ((oct_dn & (1u << BTN_OCT_DOWN | 1u << BTN_OCT_UP)) == (1u << BTN_OCT_DOWN | 1u << BTN_OCT_UP) && !oct_used) {
-        set.oct = 0; set.tr = 0; oct_used = 1; dirty = 1; t_change = fm1_ms;
+        set.oct = 0; oct_used = 1; dirty = 1; t_change = fm1_ms;
     }
     if (rel & (1u << BTN_OCT_DOWN | 1u << BTN_OCT_UP) & oct_dn) {
         if (!oct_used) {
@@ -1318,12 +1315,7 @@ static void app_loop(void)
         oct_dn &= ~rel;
         if (!oct_dn) oct_used = 0;
     }
-    if ((e = link_enc_take(ENC_ALGORITHM)) != 0) {
-        if (oct_dn) {                       /* with an OCT held: the transpose */
-            set.tr = (uint8_t)clampi((int8_t)set.tr + e, -12, 12);
-            oct_used = 1; dirty = 1; t_change = fm1_ms;
-        } else { foot_step(CP_O2_FOOT, e); foot_t = fm1_ms | 1u; }
-    }
+    if ((e = link_enc_take(ENC_ALGORITHM)) != 0) { foot_step(CP_O2_FOOT, e); foot_t = fm1_ms | 1u; }
     /* SEL held: PRESETS picks a preset (the stage shows the bank), SAVE stores the sound there, letting go of SEL
      * loads it (unless SAVE stored). SAVE alone opens its page (the name, where to); held 0.8 s it stores the sound
      * there (at once: into its own preset) and goes back; pressed again on its page, back without storing */
@@ -1433,7 +1425,6 @@ static void app_loop(void)
         if (link_mode == 2u) { kill(); return; }
     }
     midi_ch = set.ch;
-    cv_transpose = (int8_t)set.tr;
 
     midi_poll(0);
 
@@ -1465,10 +1456,10 @@ static void app_loop(void)
 #endif
 
     if (fm1_ms - cpu_t >= 2000u) { cpu_t = fm1_ms; cpu_show = cpu_pk; cpu_pk = 0; }   /* the worst of 2 s */
-    {                                       /* the backlight: again when it, the octave or the transpose change */
+    {                                       /* the backlight: again when it or the octave change */
         static uint32_t lsig = ~0u;
         uint32_t sig = set.bright | (uint32_t)set.area << 8 | (uint32_t)set.scale << 10 | (uint32_t)set.root << 11 |
-                       (uint32_t)set.mode << 15 | (uint32_t)set.oct << 19 | (uint32_t)set.tr << 24;
+                       (uint32_t)set.mode << 15 | (uint32_t)set.oct << 19;
         if (sig != lsig) { lsig = sig; lights_apply(); }
     }
     idle_ok = 1;                            /* the drawing below may read MIDI meanwhile (LCD_IDLE) */
@@ -1480,7 +1471,7 @@ static void app_loop(void)
         }
     }
     {
-        uint8_t now[20] = {(uint8_t)page, 0, 0, 0, 0, set.oct, set.tr, set.ch, set.tempo,
+        uint8_t now[20] = {(uint8_t)page, 0, 0, 0, 0, set.oct, 0, set.ch, set.tempo,
                            (uint8_t)(set.sync_int | set.click << 1 | clk_ext() << 2), (uint8_t)midi_src, (uint8_t)(1u + lfo_to),
                            set.bright, set.area, set.scale, (uint8_t)(set.root | set.mode << 4), (uint8_t)((msg_t != 0u) | (cv_fx_throw | cv_trm_throw) << 1),
                            (uint8_t)name_pos, (uint8_t)name_to, (uint8_t)name_ch(name_pos)};

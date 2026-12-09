@@ -1,6 +1,6 @@
 # Presets
 
-A preset is a whole sound: every voice parameter (the footages, the K1–K4 values of every page, SYNC, the effects) and its name. Octave, transpose, MIDI channel, tempo, lights and the scale guide are settings, not part of a preset.
+A preset is a whole sound: every voice parameter (the footages, the K1–K4 values of every page, SYNC, the effects) and its name. Octave, MIDI channel, tempo, lights and the scale guide are settings, not part of a preset.
 
 ## Gestures
 

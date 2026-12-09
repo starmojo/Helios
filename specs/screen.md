@@ -52,11 +52,11 @@ The stage shows a graph on black, x 14 to 226: gold curves, a bronze axis, and a
 
 ## Overlay
 
-On HOME: the sound's name at the upper left, the footages `8′ 16′` at the upper right (gilt for 1.2 s after a change), and HOLD, SYNC and THROW marks at the lower left. The strip below the stage on every page: the page name in gold, K1–K4 labels in sand, values in gilt, a bar on a bronze line, then the octave, transpose and MIDI source ([stage UI](stage-ui.md#screen-layout)).
+On HOME: the sound's name at the upper left, the footages `8′ 16′` at the upper right (gilt for 1.2 s after a change), and HOLD, SYNC and THROW marks at the lower left. The strip below the stage on every page: the page name in gold, K1–K4 labels in sand, values in gilt, a bar on a bronze line, then the octave and MIDI source ([stage UI](stage-ui.md#screen-layout)).
 
 ## Validation
 
-- Host PNG renders (`tests/scripts/stage.txt`): idle, one note, a two-note glide, HOLD, SYNC, a DELAY THROW burst, KILL, footages, octave and transpose, GLOBAL, two saws with long rays, the effects' four stars, a closed filter (eclipse), a high resonance (corona), each page's graph, SAVE's name page.
+- Host PNG renders (`tests/scripts/stage.txt`): idle, one note, a two-note glide, HOLD, SYNC, a DELAY THROW burst, KILL, footages, octave, GLOBAL, two saws with long rays, the effects' four stars, a closed filter (eclipse), a high resonance (corona), each page's graph, SAVE's name page.
 - Check gold, sand and bronze on the physical panel: the newer FM-1 panels shift colour (see [newer FM-1 screen](../docs/NEWER-FM1-SCREEN.md)); gold must not turn green or brown.
 - Browser emulator: the corona turns with the pitch and glide, flares follow the attacks, dust follows the echo.
 - On hardware: frame time with `fm1_ticks()`, and that a chord or a fast CC stream is not delayed by drawing (Dinghy's `LCD_IDLE`).
