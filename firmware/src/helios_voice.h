@@ -30,6 +30,7 @@ enum {
     CP_VEL_AMP, CP_VEL_FLT, CP_VINTAGE, CP_VOLUME,
     CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX,   /* the echo (helios_fx.h) */
     CP_REV_SIZE, CP_REV_TONE, CP_REV_MIX,       /* the hall (helios_hall.h) */
+    CP_CHO_RATE, CP_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* the chorus and the phaser (helios_mod.h) */
     NCP
 };
 enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH };      /* waves: the bits are OSC_SAW / OSC_PLS (helios_dsp.h) */
@@ -56,6 +57,7 @@ static const cv_patch_t CV_HELIOS = {{
     [CP_VEL_AMP] = 40, [CP_VEL_FLT] = 20, [CP_VINTAGE] = 30, [CP_VOLUME] = 112,
     [CP_DLY_TIME] = 91, [CP_DLY_FB] = 50, [CP_DLY_TONE] = 70, [CP_DLY_MIX] = 32,
     [CP_REV_SIZE] = 75, [CP_REV_TONE] = 64, [CP_REV_MIX] = 36,
+    [CP_CHO_RATE] = 40, [CP_CHO_AMT] = 0, [CP_PHS_RATE] = 30, [CP_PHS_AMT] = 0,
 }, "HeliOS"};
 
 /* the oscillators' levels from MIX (OberVave's LEVEL 108 each at the centre: two saws peak just under the input

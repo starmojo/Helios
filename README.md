@@ -2,7 +2,7 @@
 
 > **Helios.** This repository is becoming Helios, an Erebus-inspired live synth for the M-VAVE FM-1 built on Dinghy.
 > The plan and the specifications are in [SPEC.md](SPEC.md). Phases 1 and 2 are in, phase 3 under way: `firmware/src/helios.c`
-> plays the Helios voice with its echo and hall and draws the sun (where the text below says `dinghy.c`, read `helios.c`); the
+> plays the Helios voice with its chorus, phaser, echo and hall and draws the sun (where the text below says `dinghy.c`, read `helios.c`); the
 > rest of this README is still Dinghy's until phase 4.
 > In the browser: `python3 -m venv .venv-zig && .venv-zig/bin/pip install ziglang` (Windows: `.venv-zig/Scripts`), then
 > `web/emu/build.sh` and `python3 -m http.server -d build/emu 8790` (<http://localhost:8790/>).

@@ -43,6 +43,7 @@ What OberVave does not have, and Helios adds: the paraphonic assignment (lowest 
 - the [voice](voice.md) design, the control map and the gestures ([stage UI](stage-ui.md));
 - the paraphonic note assignment (`terra_notes` in `firmware/src/eng_analog.c`), as a reference for the behaviour and its edge cases;
 - the factory sound `TERRACOTTA`, renamed `HeliOS` in Helios.
+- one piece of code, the exception: the phaser in `firmware/src/perform.c` (four all-pass stages a side, its coefficient table `PH_A`, the right side a quarter of the sweep behind), reduced in `helios_mod.h`.
 
 Not taken: Felucca's graphics stack and palettes, the red-figure style and the `TERRA` palette, the groovebox layer. Terracotta's glide dipped at each new note (`eng_analog.c`, offsets applied before the glide); Helios applies offsets after it.
 

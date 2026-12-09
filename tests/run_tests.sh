@@ -28,6 +28,8 @@ $CC -Ifirmware/src -Ifirmware/gen -o "$OUT/notes_test" tests/notes_test.c
 run "Helios notes: one, two, three keys, any let go; legato, the shared release, glide (helios_notes.h, helios_voice.h)" "$OUT/notes_test"
 run "Helios phrase: C4, C4 + G4, C4 let go: OSC1 / OSC2 in the trace and in the WAV, the level" python3 tests/phrase_check.py
 run "Helios hall: RT60 at two sizes, stereo, no clip, the tail ends in silence (helios_hall.h)" python3 tests/hall_check.py
+run "Helios echo: ping-pong, each repeat quieter, darker and thinner, the tail ends in silence (helios_fx.h)" python3 tests/echo_check.py
+run "Helios chorus and phaser: off is mono bit for bit, on is stereo at the dry level (helios_mod.h)" python3 tests/mod_check.py
 run "Helios lights: BRIGHT, AREA, the scale guide lights its keys (GLOBAL > LIGHTS, SCALE)" python3 tests/lights_check.py
 run "Helios stage: HOLD keeps, KILL ends; the screen's states as PNGs (build/host/stage-sheet.png)" python3 tests/stage_check.py
 if command -v node >/dev/null && [ -f build/emu/helios.wasm ]; then

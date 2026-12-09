@@ -33,7 +33,7 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | K1–K4 | The four parameters shown on the current page. |
 | HOME | Performance view: cutoff, resonance, mix, detune. |
 | ENV | Filter envelope: attack, decay, sustain, release. Secondary: envelope depth, key tracking, amp attack, amp release. |
-| LFO | MOD: LFO rate, shape, depth, destination. Secondary: chorus and phaser. |
+| LFO | MOD: LFO rate, shape, depth, destination. Secondary: chorus rate and amount, phaser rate and amount. |
 | FX | SPACE: echo time, feedback, tone, mix. Secondary: hall size, tone, mix. |
 | EDIT | Oscillators: OSC1 wave, OSC2 wave, pulse width, noise. Secondary: OSC1 glide, OSC2 glide, sync, drive. |
 | GLO | Global: MIDI channel, clock sync, tempo, click. Again: LIGHTS (backlight brightness and area). Again: SCALE (the scale guide). FM-1 only for LIGHTS and SCALE. |
@@ -59,7 +59,8 @@ Phase 2 (2026-12-08), on the host and in the emulator only:
   - **LIGHTS**: K1 BRIGHT, the panel's backlight 0–100 % (a pulse of up to 4 µs a scan on Dinghy's backlight layer, `fm1_led_bg`); K2 AREA: ALL, PAGES (HOME, SEL, ENV, LFO, FX, EDIT, GLO, SAVE), KEYS, or STAGE (OCT−, OCT+, PLAY, REC, SEQ, ARP). Lit LEDs keep their full brightness. Default: off (BRIGHT 0), as before.
   - **SCALE**: K1 the guide on or off, K2 ROOT (C to B), K3 MODE (major, natural, harmonic and melodic minor, major and minor pentatonic, dorian, phrygian, lydian, mixolydian, locrian; the masks are Meldream's). With the guide on, the keys of the scale take the backlight in place of AREA's keys, at BRIGHT; at BRIGHT 0 nothing shows on the panel. Membership is by the sounding pitch: octave and transpose included (Meldream counts the octave only; Helios transposes too). Lighting only: every key still plays. The stage shows the scale's name and an octave with its keys in gold, the root gilt.
   - Both are settings in flash (settings version 3; version 2's are kept, the new ones start off). Not taken: Meldream's idle wave across the keys, which needs a change in `hal/`; and its OCT− + OCT+ chord, which in Helios resets octave and transpose.
-- Not yet: the LFO's second page (chorus and phaser), SAVE and the preset browser on SEL (phase 4). Footages and the K1–K4 values are not stored until presets exist.
+- 2026-12-09: LFO again, or SELECT, opens MOD · CHORUS PHASER: K1 the chorus's rate (0.1–5.9 Hz), K2 CHORUS (its amount), K3 the phaser's rate (0.05–30 Hz), K4 PHASER (its amount); LFO again goes back to MOD · LFO. The graph: above, the chorus's two taps over two of its cycles with a point at each; below, the phaser's notches on a 50 Hz–12.8 kHz axis where the sweep has them now (left gold, right sand), and a bar under them for the sweep's range. Bronze when the amount is 0.
+- Not yet: SAVE and the preset browser on SEL (phase 4). Footages and the K1–K4 values are not stored until presets exist.
 
 ## Gestures
 

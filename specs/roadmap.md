@@ -41,7 +41,7 @@
   - hard sync on SEQ;
   - two glides;
   - filter ADSR, key tracking, LFO;
-  - the lo-fi echo character, chorus, phaser, reverb;
+  - the lo-fi echo character, chorus, phaser, reverb (all built);
   - the ENV, LFO, FX, EDIT and GLO pages with their graphs;
   - the sun's sync flicker (built: the long rays flicker).
 - **Exit:**
@@ -93,7 +93,7 @@
 ## Risks
 
 - **No hardware run yet.** Neither Terracotta nor Helios has run on a physical FM-1. Dinghy 0.3 was tested on one; later Dinghy versions on the host and inside OberVave.
-- **CPU.** One voice, echo, chorus and reverb should fit in half the block. On the host (callgrind, the phrase with HeliOS): ~290 instructions a sample for the whole audio block with the voice in phase 1, ~410 with the echo in phase 2, ~790 (-O2) to ~870 (-Os) with the hall in phase 3, of which the hall is ~375 (sloopDX's engines, which fit the chip, ~1000-1500); chorus and phaser are not in yet and nothing is measured on a device. If the device's block time runs over half, the hall is the part to move to the second core. OberVave's second core is the fallback.
+- **CPU.** One voice, echo, chorus and reverb should fit in half the block. On the host (callgrind, the phrase with HeliOS): ~290 instructions a sample for the whole audio block with the voice in phase 1, ~410 with the echo in phase 2, ~790 (-O2) to ~870 (-Os) with the hall in phase 3, of which the hall is ~375 (sloopDX's engines, which fit the chip, ~1000-1500); chorus and phaser at full amount add ~365, the echo's lo-fi character ~90 (a held C4 with everything on: ~1290 in all; chorus and phaser at amount 0 cost nothing). Nothing is measured on a device yet. If the device's block time runs over half, the hall is the part to move to the second core. OberVave's second core is the fallback.
 - **Stage frame time.** Not measured on hardware; drawing must not delay MIDI (`LCD_IDLE`). Helios draws the stage every 50 ms and the strip only when a value changes; neither is measured on a device.
-- **OberVave coupling.** Resolved for the voice: its DSP blocks came over unchanged, the voice arithmetic was rewritten around one voice. The effects (`obv_fx.h`) read OberVave's patch and tempo and share the second core's job; the echo got the same treatment in phase 2 (its delay line, slew and tone kept, the rest rewritten on the Helios patch), chorus and reverb still need it in phase 3.
+- **OberVave coupling.** Resolved for the voice: its DSP blocks came over unchanged, the voice arithmetic was rewritten around one voice. The effects (`obv_fx.h`) read OberVave's patch and tempo and share the second core's job; the echo got the same treatment in phase 2 (its delay line, slew and tone kept, the rest rewritten on the Helios patch), the chorus got it in phase 3 (`helios_mod.h`, with Terracotta's phaser); the reverb is Felucca's hall instead.
 - **Factory sound.** `HeliOS` (Terracotta's `TERRACOTTA`) will change character with the new oscillators and filter; tune by ear.

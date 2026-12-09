@@ -66,7 +66,7 @@ The sources (`helios.c`, `helios_*.h`, `helios_tables.h`), the name on the scree
 factory sound (HeliOS), the emulator (`build/emu/helios.wasm`) and the documents follow. The package identity,
 STORE_MAGIC and the output file names stay Dinghy's until phase 4.
 
-**Phase 3, under way: the hall, SPACE, ENV, LFO, EDIT and the sun.**
+**Phase 3, under way: the hall, the lo-fi echo, SPACE, ENV, LFO, EDIT, chorus and phaser, and the sun.**
 
 - **The sun on HOME** (`firmware/src/helios_sun.h`) replaces the Art Deco tunnel, and the stage frame, rules,
   chevrons and beads are gone: a gold sun drawn like an engraving on black. It breathes with the amp; 120 fine rays
@@ -86,6 +86,21 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
   shape, the depth to the destination K4 picks: pitch, cutoff, pulse width, amp), its wave and phase; EDIT · OSC (both
   waves, pulse width, noise) and EDIT · GLIDE (both glides, SYNC, drive), the two waveforms with sync and footage. The
   ENV, LFO and EDIT LEDs light on their pages. Times show in ms or s, the LFO in Hz.
+
+- **The echo's lo-fi character** (`helios_fx.h`), fixed, no knob: a ~55 Hz high-pass in the feedback beside TONE's
+  low-pass, each pass onto the line through a tanh driven x2 and cut to 11 bits (a normal send stays clean, a thrown
+  echo grits; the grain grows with each repeat; the tail ends in exact silence instead of a hum of the last bits), and
+  a slow wow of up to 0.15 % of the time (~3 cents). ~90 instructions a sample more on the host. Tests:
+  `tests/echo_check.py` (ping-pong; each repeat quieter, darker, thinner; the silent end).
+- `tests/validation.py` renders the voice validation's three phrases on the host (a dry detuned bass, a hard-sync
+  lead with a filter sweep, a phrase through the echo and DELAY THROW) for the comparison with the Erebus by ear.
+- **Chorus and phaser** (`firmware/src/helios_mod.h`) after the voice, before the echo: OberVave's stereo chorus (two
+  taps a quarter turn apart, 0.1-5.9 Hz) and Terracotta's phaser (four all-pass stages a side, the right a quarter of
+  the sweep behind, 0.05-30 Hz). LFO again opens MOD · CHORUS PHASER: K1/K3 the rates, K2 CHORUS and K4 PHASER the
+  amounts (each sets depth, mix and, for the phaser, feedback together), with a graph of the chorus's taps and the
+  phaser's moving notches. At 0 they do not run (HeliOS: both 0, unchanged). The echo now takes both channels. Both at
+  full add ~365 instructions a sample on the host. Tests: `tests/mod_check.py` (mono bit for bit when off, stereo at
+  the dry level when on, no clip).
 
 - **A hall reverb** (`firmware/src/helios_hall.h`): Felucca's HALL as Meldream carries it, at 22.05 kHz: two
   diffusers, eight lines feeding each other through a Paley matrix, four of them drifting, four through TONE's low-pass.
