@@ -116,7 +116,9 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
   TIME, one at the strike and another every TIME while the note is held, fading repeat by repeat (a meteor shower,
   then an orbit of beads, read badly; beads turned to mush under a throw); the hall a planet's magnetic field whose lines are moments of
   the tail, inner early, outer late, each lit by how loud the hall was that long ago; it lives while it sounds: crests roll
-  outward through the lit lines and gilt grains flow along them, pole to pole (rings before it stood still).
+  outward through the lit lines and gilt grains flow along them, pole to pole (rings before it stood still); each knob
+  shows as what it does (TONE the late lines' colour and life, MIX the field's brightness, MOD a ripple in the lines);
+  the planet stands still, banded, with aurorae over its poles.
 - **The echo is mono** (the author plays Helios into one input, where the ping-pong lost every other repeat): one
   line, the same repeats in both channels, half the memory (64 kB of the pool back).
 - **The moon glows with the filter**: CUTOFF places it on the sun's level, as before (an arc was tried); the filter
