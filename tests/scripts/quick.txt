@@ -1,0 +1,53 @@
+# HOME's quick panel (tests/quick_check.py). FM-1 ids: encoders SELECT 0, KNOB1..4 2..5. On HOME, SELECT steps K1..K4
+# through HOME, AMP, FILTER, DEPTH, ECHO, HALL, LFO, CHORUS, PHASER, TREMOLO, OSC, GLIDE, round both ways; the page
+# stays HOME. SELECT back past HOME: GLIDE, K2 GLD2 +2; HOME pressed on HOME: HOME's own again, K1 cutoff +3
+200 enc 0 -1
+230 enc 3 2
+260 btn 8
+300 enc 2 3
+# SELECT +1: AMP, K1 attack +5
+400 enc 0 1
+500 enc 2 5
+600 shot
+# SELECT +3 more: ECHO, K1 time +10
+700 enc 0 1
+750 enc 0 1
+800 enc 0 1
+900 enc 2 10
+1000 shot
+# SELECT +5 more: TREMOLO, K1 rate +7
+1100 enc 0 1
+1150 enc 0 1
+1200 enc 0 1
+1250 enc 0 1
+1300 enc 0 1
+1400 enc 2 7
+1500 shot
+# on past GLIDE, round: HOME's own again, K1 cutoff -1
+1600 enc 0 1
+1650 enc 0 1
+1700 enc 0 1
+2100 enc 2 -1
+2200 shot
+# K2 (RES) spun fast, a detent every 20 ms: it speeds up (x1, x2, then x4: +35 for 10 detents)
+2400 enc 3 1
+2420 enc 3 1
+2440 enc 3 1
+2460 enc 3 1
+2480 enc 3 1
+2500 enc 3 1
+2520 enc 3 1
+2540 enc 3 1
+2560 enc 3 1
+2580 enc 3 1
+# then slowly, a detent every 300 ms: one step each (+5)
+2900 enc 3 1
+3200 enc 3 1
+3500 enc 3 1
+3800 enc 3 1
+4100 enc 3 1
+# HOME's K3 PITCH: +7, HOME pressed on HOME brings it back to none, then +20: it stays there
+4400 enc 4 7
+4700 btn 8
+5000 enc 4 20
+5300 end

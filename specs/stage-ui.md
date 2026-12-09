@@ -29,13 +29,13 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | PRESETS | OSC1 footage: each step selects the adjacent register of 32′, 16′, 8′, 4′. |
 | ALGORITHM | OSC2 footage, the same four registers. (A transpose with OCT held was removed on 2026-12-09: the author keeps only the octave.) |
 | OCT− / OCT+ | Octave shift within ±3 on release. Both together (either first, no octave step) open SCALE, the scale guide's page, as in Meldream (the author asked for it); again: back HOME. On the SMK-37, which has no key lights, both together reset the octave. The screen does not show the octave (the author removed it from the strip). Dinghy's USB rescue is OCT− held at power-on (the platform's boot scan), so a reset gesture while running cannot reach it. |
-| SELECT | Primary or secondary page of the current mode. |
-| K1–K4 | The four parameters shown on the current page. |
-| HOME | Performance view: cutoff, resonance, mix, detune. |
-| ENV | AMP: the amp's attack, decay, sustain, release. Again FILTER: the filter's. Again DEPTH: envelope depth, key tracking, velocity to the filter, velocity to the amp. |
+| K1–K4 | The page's four parameters. They speed up when turned fast (the author: CUT and RES took too long to sweep): one step a detent when slow, x2 past 15 detents a second, x4 past 30, a fresh turn after a quarter second's rest starts at one step; a choice (a wave, a shape) still steps one at a time. |
+| SELECT | Between the pages of the current mode. On HOME: the quick panel (the author: other knobs under the hands without leaving the sun): it steps K1–K4 through HOME's own, AMP, FILTER, DEPTH, ECHO, HALL, LFO, CHORUS, PHASER, TREMOLO, OSC, GLIDE, round both ways (the author: from HOME's own one step back is GLIDE); HOME pressed on HOME goes back to HOME's own; the strip's title says which in gilt ("ECHO") and a row of moon phases beside it shows where SELECT stands; the stage stays the sun. Kept while on other pages, in RAM only: every start is on HOME's own. REC held still puts the throw's or the tremolo's two on K3 and K4. |
+| HOME | Performance view: cutoff, resonance, PITCH, detune. PITCH (the author, 2026-12-09, in place of MIX, which went to EDIT · OSC) bends both oscillators up to ±12 semitones at its ends (the author: an octave; 64 steps, 0.19 semitone a step, eased over ~45 ms), added to MIDI's bend and the SMK-37's wheel; it stays where it is turned (the author chose that over a spring back), is not part of a preset, and HOME pressed on HOME brings it back to none. |
+| ENV | AMP: the amp's attack, decay, sustain, release. Again FILTER: the filter's. Again DEPTH: envelope depth, key tracking, velocity to the filter, velocity to the amp (the last two on the SMK-37 only: the FM-1's keys have no velocity, so the author had them hidden there; a preset's values still act on MIDI notes). |
 | LFO | MOD: LFO rate, shape, depth, destination. Again CHORUS: rate, depth, mix. Again PHASER: rate, depth, feedback, mix. Again TREMOLO: rate, depth, shape, spread. |
 | FX | SPACE: echo time, feedback, tone, mix. Again: hall size, tone, mix, mod. |
-| EDIT | Oscillators: OSC1 wave, OSC2 wave, pulse width, noise. Secondary: OSC1 glide, OSC2 glide, sync, drive. |
+| EDIT | Oscillators: OSC1 wave, OSC2 wave, pulse width, MIX (0 OSC1 alone, 64 both full, 127 OSC2 alone). Secondary: OSC1 glide, OSC2 glide, noise, drive. Sync is on SEQ only. |
 | GLO | Global: MIDI channel, clock sync, tempo, click. Again: LIGHTS (backlight brightness and area). Again: SCALE (the scale guide; also OCT− + OCT+ together). FM-1 only for LIGHTS and SCALE. |
 | PLAY/STOP | HOLD. Toggles note hold; the PLAY LED shows it. |
 | REC | Momentary: DELAY THROW, or the tremolo if SEL + REC chose it (SEL + REC toggles, kept in flash, the strip says which). As the tremolo: while held it dips by its own depth (default 127, kept until power-off), and on HOME K3 and K4 become DEPTH and RATE (the tremolo's). As DELAY THROW: While held, the echo's send is fully open and its feedback goes past 1 (default ~1.23), so the echo runs away into a self-oscillation that the loop's saturation holds; on HOME, K3 and K4 become THR FB (the throw's feedback, 60–140 %) and TIME (the echo's time; the pitch bends as on tape) while REC is held, MIX and FINE again on release. On release the send and feedback return and the tail dies away. The REC LED follows the button. |
@@ -49,7 +49,7 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 
 Phase 2 (2026-12-08), on the host and in the emulator only:
 
-- HOME: K1 cutoff, K2 resonance, K3 mix, K4 OSC2 detune in cents. PRESETS, ALGORITHM and OCT−/OCT+ as in the control map; the octave is kept in flash.
+- HOME: K1 cutoff, K2 resonance, K3 mix (PITCH since 2026-12-09), K4 OSC2 detune in cents. PRESETS, ALGORITHM and OCT−/OCT+ as in the control map; the octave is kept in flash.
 - PLAY = HOLD, REC = DELAY THROW, SEQ = SYNC, ARP = KILL, with their LEDs (PLAY, REC, SEQ; HOME and GLO light for the page).
 - GLO: K1 MIDI channel, K2 clock sync, K3 tempo, K4 the click; SELECT pressed there steps VIBE LINK. The transport now runs only from an incoming MIDI clock, since PLAY is HOLD; tap tempo moved off REC with it.
 - MIDI CC 74 cutoff, 71 resonance, 5 both glides.

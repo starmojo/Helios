@@ -9,7 +9,7 @@ own pitch and hard sync go through one resonant filter: one key plays both, two 
 throw into self-oscillation, a hall, a chorus, a phaser and a tremolo are always under your fingers. On the screen a gold sun
 moves with the sound: the oscillators are planets on their octaves' orbits and the effects are stars.
 
-<p align="center"><img src="docs/helios.png" width="240" alt="Helios's HOME screen: a gold sun with fine rays, two planets on their orbits, two stars for the echo and the hall, the knobs CUT RES MIX FINE below"></p>
+<p align="center"><img src="docs/helios.png" width="240" alt="Helios's HOME screen: a gold sun with fine rays, two planets on their orbits, two stars for the echo and the hall, the knobs CUT RES MIX FINE below (an older screen: K3 is PITCH now)"></p>
 
 > **Status: in development, not yet run on a physical FM-1.** Everything below works on the host and in the browser
 > emulator, and the packages build and pass every check. The first install on a device is the next step
@@ -21,14 +21,14 @@ moves with the sound: the oscillators are planets on their octaves' orbits and t
 | Control | What it does |
 | --- | --- |
 | Keys | One key: both oscillators. Two or more: OSC1 the lowest, OSC2 the highest, one filter and envelope for both (legato). |
-| K1–K4 on HOME | Cutoff, resonance, the oscillators' mix, OSC2's detune. |
+| K1–K4 on HOME | Cutoff, resonance, PITCH (a bend of up to ±12 semitones that stays where it is turned; HOME again: back to none), OSC2's detune. |
 | PRESETS / ALGORITHM | OSC1's / OSC2's footage: 32′ 16′ 8′ 4′. |
 | OCT− / OCT+ | Octave ±3 (on release); both together: the scale guide's page (again: HOME; on the SMK-37: the octave back to 0). |
 | ENV | The amp's ADSR; again: the filter's ADSR; again: envelope depth, key tracking, velocity to filter and amp. |
 | LFO | Rate, shape, depth and destination; again: chorus (rate, depth, mix); again: phaser (rate, depth, feedback, mix); again: tremolo (rate, depth, shape, spread). |
 | FX | Echo: time, feedback, tone, mix; again: hall size, tone, mix, mod. |
-| EDIT | Waves (saw, pulse, both, off), pulse width, noise; again: both glides, sync, drive. |
-| SELECT | Between a mode's two pages. |
+| EDIT | Waves (saw, pulse, both, off), pulse width, the oscillators' mix; again: both glides, noise, drive. (Sync: SEQ.) |
+| SELECT | Between a mode's pages. On HOME: a quick panel, K1–K4 become the amp envelope, the echo, the tremolo and so on, the sun staying; HOME again: back to CUT RES PITCH FINE. |
 | GLO | MIDI channel, clock sync, tempo, click; again: the panel's backlight; again: the scale guide (lights the keys of a scale; every key still plays). |
 | PLAY | HOLD: the notes ring on after you let go. |
 | REC (held) | DELAY THROW: the echo opens fully and runs away into oscillation; on HOME, K3 and K4 then set its feedback and time. Let go: the tail dies away. Or the tremolo, full depth while held (K3 its depth, K4 its rate). |

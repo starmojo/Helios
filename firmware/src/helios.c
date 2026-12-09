@@ -58,6 +58,8 @@ static void host_boot(void);
 static int32_t sine(uint32_t ph);
 #include "helios_mod.h"                       /* the chorus, the phaser, the tremolo */
 static volatile int32_t wheel_q12;              /* the SMK-37's pitch wheel, 1/4096 semitone (MIDI's bend: kit_midi.h) */
+static volatile uint32_t knob_bend = 64;        /* (main loop) HOME's K3 PITCH, 0..127, 64 = none; it stays where it
+                                                 * is turned (the author), HOME pressed on HOME brings it back */
 static volatile uint32_t click_on;              /* the click on the beat (the GLOBAL page) */
 static uint32_t click_left, click_wait, click_inc, click_ph;
 /* the audio block's time (fm1_ticks, docs/RULES.md: aim under 2900 us of the 5800): the last, the worst since the
@@ -104,7 +106,11 @@ static void app_audio(int32_t *out, uint32_t n)
     uint32_t i, t0 = fm1_ticks(), us;
     int32_t vol;
     clock_audio(n);                             /* the transport first: its ticks for this block */
-    cv_bend8 = (bend_q12() + wheel_q12) >> 4;   /* 1/4096 -> 1/256 semitone */
+    {                                           /* HOME's PITCH: +-12 semitones at its ends, eased over ~45 ms */
+        static int32_t kb;
+        kb += (((int32_t)knob_bend - 64) * 196608 - kb) >> 3;   /* (Q8 of 1/4096 semitone: 64 steps = an octave) */
+        cv_bend8 = (bend_q12() + wheel_q12 + (kb >> 8)) >> 4;   /* 1/4096 -> 1/256 semitone */
+    }
     cv_mod = midi_mod;
     cv_render(out, n);
     fx_mod(out, n);                             /* the chorus and the phaser: the voice becomes stereo */
@@ -212,6 +218,9 @@ static void host_report(void)                   /* (this computer's time, not th
     printf("audio  block %u us average, %u us worst over %u blocks (host clock; the chip's budget is 5800, aim < 2900)\n",
            cpu_n ? cpu_sum / cpu_n : 0u, cpu_max, cpu_n);
     printf("lights buttons %#x keys %#x ns %u\n", host_bg_buttons, host_bg_keys, host_bg_ns);   /* (tests/lights_check.py) */
+    printf("params cutoff %u time %u attack %u trem %u reso %u glide %u bend %u\n", cv_live.v[CP_CUTOFF], cv_live.v[CP_DLY_TIME],
+           cv_live.v[CP_AA], cv_live.v[CP_TRM_RATE], cv_live.v[CP_RESO], cv_live.v[CP_GLIDE2],
+           knob_bend);                          /* (tests/quick_check.py) */
 }
 static void host_trace_osc(void)                /* each change of the oscillators' notes: tests/phrase_check.py reads it */
 {
@@ -387,24 +396,43 @@ static uint32_t mode_press(uint32_t page, uint32_t first)   /* a mode's button: 
 #define KV_DEST (NCP + 3)                       /* LFO's K4: which depth K3 edits (lfo_to: a view, not the sound) */
 #define KV_TFB (NCP + 4)                        /* HOME's K3 while REC is held: DELAY THROW's feedback (cv_throw_fb) */
 #define KV_TDEP (NCP + 5)                       /* HOME's K3 while REC holds the tremolo: its depth (cv_trm_thr) */
+#define KV_BEND (NCP + 6)                       /* HOME's K3: PITCH, a bend that stays (knob_bend; not in a preset) */
 static const uint8_t KP[NPG][4] = {
-    [PG_HOME] = {CP_CUTOFF, CP_RESO, CP_MIX, CP_O2_FINE}, [PG_GLO] = {NCP, NCP, NCP, NCP},
+    [PG_HOME] = {CP_CUTOFF, CP_RESO, KV_BEND, CP_O2_FINE}, [PG_GLO] = {NCP, NCP, NCP, NCP},
     [PG_ECHO] = {CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX},
     [PG_HALL] = {CP_REV_SIZE, CP_REV_TONE, CP_REV_MIX, CP_REV_MOD},
     [PG_AENV] = {CP_AA, CP_AD, CP_AS, CP_AR}, [PG_FENV] = {CP_FA, CP_FD, CP_FS, CP_FR},
+#if BOARD_SMK37
     [PG_DEPTH] = {CP_FENV_AMT, CP_KEYTRK, CP_VEL_FLT, CP_VEL_AMP},
+#else                                           /* (the FM-1's keys have no velocity: VEL F and VEL A hidden, the author;
+                                                 * a preset's values still act on MIDI notes) */
+    [PG_DEPTH] = {CP_FENV_AMT, CP_KEYTRK, NCP, NCP},
+#endif
     [PG_LFO] = {CP_LFO_RATE, CP_LFO_SHAPE, KV_DEPTH, KV_DEST}, [PG_CHO] = {CP_CHO_RATE, CP_CHO_AMT, CP_CHO_MIX, NCP},
     [PG_PHS] = {CP_PHS_RATE, CP_PHS_AMT, CP_PHS_FB, CP_PHS_MIX},
     [PG_TREM] = {CP_TRM_RATE, CP_TRM_DEPTH, CP_TRM_SHAPE, CP_TRM_SPREAD},
-    [PG_OSC] = {CP_O1_WAVE, CP_O2_WAVE, KV_PW, CP_NOISE}, [PG_GLIDE] = {CP_GLIDE1, CP_GLIDE2, CP_SYNC, CP_DRIVE},
+    [PG_OSC] = {CP_O1_WAVE, CP_O2_WAVE, KV_PW, CP_MIX}, [PG_GLIDE] = {CP_GLIDE1, CP_GLIDE2, CP_NOISE, CP_DRIVE},   /* (SYNC:
+                                                 * the SEQ button) */
     [PG_LIGHTS] = {NCP, NCP, NCP, NCP}, [PG_SCALE] = {NCP, NCP, NCP, NCP}, [PG_NAME] = {NCP, NCP, NCP, NCP}};
 static const uint8_t LFO_TO[4] = {CP_LFO_PITCH, CP_LFO_FLT, CP_LFO_PWM, CP_LFO_AMP};
 static const char *const LFO_TO_NAME[4] = {"PITCH", "CUT", "PWM", "AMP"};
 static uint32_t lfo_to;
+/* HOME's quick panel (the author: from HOME, SELECT should bring other knobs under the hands, the sun staying):
+ * SELECT turned on HOME steps K1..K4 through these pages' knobs, HOME's own first, round both ways; HOME pressed on HOME
+ * goes back to HOME's own; the strip says which. In RAM only: every start is on HOME's own */
+static const uint8_t QUICK[] = {PG_HOME, PG_AENV, PG_FENV, PG_DEPTH, PG_ECHO, PG_HALL, PG_LFO, PG_CHO, PG_PHS, PG_TREM,
+                                PG_OSC, PG_GLIDE};
+#define NQUICK (sizeof QUICK)
+static uint32_t home_q;                         /* (main loop) the quick panel's place in QUICK */
+#define QR_X (232 - 13 * ((int32_t)NQUICK - 1))   /* the strip's SELECT moons: the first one's centre */
+static uint32_t kpage(uint32_t page)            /* whose knobs K1..K4 are on this page */
+{
+    return page == PG_HOME ? QUICK[home_q] : page;
+}
 
 static uint32_t kparam(uint32_t page, uint32_t k)   /* the sound's parameter K k edits (KV_DEST, NCP: none) */
 {
-    uint32_t p = KP[page][k];
+    uint32_t p = KP[kpage(page)][k];
     if (page == PG_HOME && cv_fx_throw && k >= 2u) return k == 2u ? KV_TFB : CP_DLY_TIME;   /* (THROW: the echo's) */
     if (page == PG_HOME && cv_trm_throw && k >= 2u) return k == 2u ? KV_TDEP : CP_TRM_RATE;   /* (the tremolo's) */
     return p == KV_PW ? CP_O1_PW : p == KV_DEPTH ? LFO_TO[lfo_to] : p;
@@ -417,7 +445,23 @@ static uint32_t cp_max(uint32_t p)              /* a parameter's top: most are 0
 static uint32_t kval(uint32_t page, uint32_t k) /* what K k stands at */
 {
     uint32_t q = kparam(page, k);
-    return q == KV_DEST ? lfo_to : q == KV_TFB ? cv_throw_fb : q == KV_TDEP ? cv_trm_thr : q < NCP ? cv_live.v[q] : 0u;
+    return q == KV_DEST ? lfo_to : q == KV_TFB ? cv_throw_fb : q == KV_TDEP ? cv_trm_thr : q == KV_BEND ? knob_bend : q < NCP ? cv_live.v[q] : 0u;
+}
+/* K1..K4 speed up when turned fast (the author: CUT and RES took too long to sweep): by the detents a second over
+ * the last turns, x1 slow (one step a detent, for fine work), x2 past 15 a second, x4 past 30; a choice still steps
+ * one at a time (knob) */
+static int32_t knob_accel(uint32_t k, int32_t e)
+{
+    static uint32_t last[4];
+    static int32_t rate[4];                     /* detents a second, smoothed */
+    uint32_t dt = fm1_ms - last[k], fresh = !last[k] || dt > 250u;
+    int32_t a = e < 0 ? -e : e, r;
+    last[k] = fm1_ms | 1u;
+    if (fresh || a > 8) { rate[k] = 0; return e; }   /* (a fresh turn starts fine; a jump of more than a hand's
+                                                 * spin in one go, a host script's, is taken as it is) */
+    r = a * 1000 / (int32_t)(dt ? dt : 1u);
+    rate[k] = (rate[k] + r) / 2;
+    return rate[k] > 30 ? e * 4 : rate[k] > 15 ? e * 2 : e;
 }
 static void knob(uint32_t page, uint32_t k, int32_t e)   /* K k turned by e: a choice steps one at a time */
 {
@@ -425,11 +469,12 @@ static void knob(uint32_t page, uint32_t k, int32_t e)   /* K k turned by e: a c
     if (q == KV_DEST) { lfo_to = (uint32_t)clampi((int32_t)lfo_to + (e > 0 ? 1 : -1), 0, 3); return; }
     if (q == KV_TFB) { cv_throw_fb = (uint32_t)clampi((int32_t)cv_throw_fb + e, 0, 127); return; }
     if (q == KV_TDEP) { cv_trm_thr = (uint32_t)clampi((int32_t)cv_trm_thr + e, 0, 127); return; }
+    if (q == KV_BEND) { knob_bend = (uint32_t)clampi((int32_t)knob_bend + e, 0, 127); return; }
     if (q >= NCP) return;
     max = cp_max(q);
     if (max < 127u) e = e > 0 ? 1 : -1;
     cv_live.v[q] = (uint8_t)clampi((int32_t)cv_live.v[q] + e, 0, (int32_t)max);
-    if (KP[page][k] == KV_PW) cv_live.v[CP_O2_PW] = cv_live.v[q];
+    if (KP[kpage(page)][k] == KV_PW) cv_live.v[CP_O2_PW] = cv_live.v[q];
 }
 static void lfo_pick(void)                      /* opening LFO: K4 at the first destination the LFO reaches */
 {
@@ -552,6 +597,14 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *bar)
     if (q == KV_DEST) { put(s, LFO_TO_NAME[v & 3u]); *bar = v * 127u / 3u; return; }
     if (q == KV_TFB) { put(put_u(s, (uint32_t)throw_fb_q15(v) * 100u >> 15), "%"); *bar = v; return; }
     if (q == KV_TDEP) { put_u(s, v); *bar = v; return; }
+    if (q == KV_BEND) {                         /* semitones, a tenth: "+7.3" (64 steps = 12) */
+        int32_t t = ((int32_t)v - 64) * 120 / 64, a = t < 0 ? -t : t;
+        *s++ = t < 0 ? '-' : t ? '+' : ' ';
+        s = put_u(s, (uint32_t)a / 10u);
+        *s++ = '.'; *s++ = (char)('0' + a % 10); *s = 0;
+        *bar = v;
+        return;
+    }
     if (q >= NCP) return;
     *bar = v * 127u / cp_max(q);
     switch (q) {
@@ -583,8 +636,8 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *bar)
 
 static int32_t mark(int32_t x, const char *t)  /* a mark at the bottom left, on black */
 {
-    cv_rect(x - 2, 104, text_w(&FONT_S, t) + 4, 18, C_GROUND);
-    return cv_text(x, 105, &FONT_S, t, C_GILT) + 8;
+    cv_rect(x - 2, STAGE_H - 20, text_w(&FONT_S, t) + 4, 18, C_GROUND);
+    return cv_text(x, STAGE_H - 19, &FONT_S, t, C_GILT) + 8;
 }
 /* HOME's overlay on the sun: the sound's name, the footages, HOLD / SYNC / THROW */
 static void stage_overlay(uint32_t foot_lit)
@@ -610,6 +663,11 @@ static void stage_overlay(uint32_t foot_lit)
     if (cv_live.v[CP_SYNC]) w = mark(w, "SYNC");
     if (cv_fx_throw) mark(w, "THROW");
     if (cv_trm_throw) mark(w, "TREM");
+    s[0] = 0; p = s;                            /* the MIDI source and an external clock, at the bottom right (on the
+                                                 * other pages they are on the strip's title line) */
+    if (midi_src) p = put(p, midi_src == 2u ? "TRS" : "USB");
+    if (clk_ext()) put(p, p != s ? "  CLOCK" : "CLOCK");
+    if (s[0]) cv_text(236 - text_w(&FONT_S, s), STAGE_H - 19, &FONT_S, s, C_SAND);
 }
 
 /* the graphs, on black from x 14 to 226: gold curves, a bronze axis; a gilt point shows what runs now */
@@ -618,6 +676,26 @@ static void stage_overlay(uint32_t foot_lit)
 #define G_B (STAGE_H - 18)                     /* the graphs' floor (ENV, TREMOLO) */
 #define G_H (STAGE_H - 40)                     /* their height above it */
 #define G_MID (STAGE_H / 2)                    /* the axis of the waves (LFO, CHORUS) */
+/* the graphs' one style, an engraved plate like HOME's (the author asked for one look across the pages): an axis is a
+ * dim bronze rule with a tick every eighth, a curve is a 2 px gold line (a second channel sand), hatching is dim, and
+ * what runs now is a gilt bead in a faint ring, as the sun's points are */
+#define C_HATCH mix565(C_GROUND, C_BRONZE, 11u)
+static void g_axis(int32_t y)
+{
+    int32_t k;
+    cv_rect(G_X0 - 2, y, G_W + 4, 1, mix565(C_GROUND, C_BRONZE, 10u));
+    for (k = 0; k <= 8; k++) cv_rect(G_X0 + k * G_W / 8, y - 2, 1, 5, mix565(C_GROUND, C_BRONZE, 12u));
+}
+static void g_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
+{
+    cv_line(x0, y0, x1, y1, c);
+    cv_line(x0, y0 + 1, x1, y1 + 1, c);
+}
+static void g_bead(int32_t x, int32_t y)
+{
+    ellipse(x, y, 5, 5, mix565(C_GROUND, C_GILT, 7u), 0, 0);
+    disc(x, y, 2, C_GILT, C_GILT);
+}
 /* SPACE, live (the author chose these from mock-ups, 2026-12-09: the old graphs played once a note and then stood
  * still while the synth sounded).
  * ECHO: a spiral galaxy (the author's idea, 2026-12-09, after an orbit of beads, meteors and ripples): ten arms, dim
@@ -844,25 +922,34 @@ static int32_t e_neg(int32_t u)                 /* e^-u, u Q12 (0 .. 3): Q15 */
     return (int32_t)exp2_neg((uint32_t)u * 5909u >> 8);   /* (x log2 e, Q16) */
 }
 /* ENV: an envelope, each stage as wide as its knob (the times are exponential: the width reads evenly), the sustain
- * a plateau, the curves the voice's RC shapes; a gilt point rides it while it runs. The axis is in CUTOFF's steps
+ * a plateau, the curves the voice's RC shapes; a gilt bead rides it while it runs. The axis is in CUTOFF's steps
  * (0..127): the curve is base + the envelope x span. AMP: from silence (0) to full (127). FILTER and DEPTH (the
- * author could not tell them from AMP): how the envelope moves the filter, from CUT (a dashed line) by DEPTH (up:
- * brighter, down: darker; flat on the line at DEPTH 0, and it says so), a scale from DARK to BRIGHT at the left */
+ * author could not tell them from AMP): how the envelope moves the filter, from CUT, a dashed line always across the
+ * middle (the author: drawn where CUT stands it floated), by DEPTH (up: brighter, down: darker; it grows with DEPTH,
+ * the full reach, +-63, half the stage, and lies flat on the line at 0), a scale from DARK to BRIGHT at the left.
+ * (A full-height shape with a gauge beside it was tried: turned over at a negative DEPTH and always as tall, it did
+ * not show what DEPTH does.) */
 static int32_t env_y(int32_t v) { return G_B - clampi(v, 0, 127) * G_H / 127; }
+#define ENV_REACH 96                            /* DEPTH's reach at +-63, CUTOFF's steps: (63 x 390) >> 8 */
+static int32_t env_yv(int32_t v, uint32_t flt)  /* a value on the curve: AMP from the floor, FILTER from the middle */
+{
+    return flt ? G_B - G_H / 2 - v * (G_H / 2) / ENV_REACH : env_y(v);   /* (|v| <= ENV_REACH: the envelope is at most 1,
+                                                 * DEPTH's span at most 96; no clamp, whose bound the build's address
+                                                 * check took for a ROM address) */
+}
 static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_t *e, int32_t base, int32_t span, uint32_t flt)
 {
     int32_t wa = 6 + (int32_t)a * 50 / 127, wd = 6 + (int32_t)d * 50 / 127, wr = 6 + (int32_t)r * 50 / 127, ws = 40;
-    int32_t xs[5], sq = (int32_t)s * 32767 / 127, x, px, py, lv, y, l, yb = env_y(base);
+    int32_t xs[5], sq = (int32_t)s * 32767 / 127, x, px, py, lv, y, l, yb = flt ? env_yv(0, 1u) : env_y(base);
     xs[0] = G_X0 + (G_W - wa - wd - ws - wr) / 2;
     xs[1] = xs[0] + wa; xs[2] = xs[1] + wd; xs[3] = xs[2] + ws; xs[4] = xs[3] + wr;
-    cv_rect(G_X0 - 2, G_B + 1, G_W + 4, 1, C_BRONZE);
+    g_axis(G_B + 1);
     if (flt) {                                  /* the scale, the words, CUT's line */
         for (y = G_B - G_H; y <= G_B; y++) cv_rect(4, y, 3, 1, mix565(C_GROUND, C_GILT, (uint32_t)((G_B - y) * 16 / G_H)));
         cv_text(12, 2, &FONT_S, "BRIGHT", C_SAND);
         cv_text(12, G_B + 3, &FONT_S, "DARK", C_BRONZE);
         for (x = G_X0; x < G_X0 + G_W; x += 5) cv_rect(x, yb, 3, 1, C_SAND);
         cv_text(G_X0 + G_W - text_w(&FONT_S, "CUT"), yb < 40 ? yb + 4 : yb - 17, &FONT_S, "CUT", C_SAND);
-        if (!span) cv_text(120 - text_w(&FONT_S, "DEPTH 0: IT STAYS") / 2, yb > 110 ? yb - 36 : yb + 20, &FONT_S, "DEPTH 0: IT STAYS", C_BRONZE);
     }
     px = xs[0]; py = yb;
     for (x = xs[0]; x <= xs[4]; x++) {
@@ -870,13 +957,12 @@ static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_
         else if (x < xs[2]) lv = sq + (((32767 - sq) * e_neg((x - xs[1]) * 12288 / wd)) >> 15);
         else if (x < xs[3]) lv = sq;
         else lv = (sq * e_neg((x - xs[3]) * 12288 / wr)) >> 15;
-        y = env_y(base + clampi(lv, 0, 32767) * span / 32767);
+        y = flt ? env_yv(clampi(lv, 0, 32767) * span / 32767, 1u) : env_y(base + clampi(lv, 0, 32767) * span / 32767);
         if ((x - xs[0]) % 3 == 0) {             /* the hatching between the curve and where it starts */
-            if (y < yb - 2) cv_rect(x, y + 2, 1, yb - y - 2, flt ? mix565(C_BRONZE, C_GOLD, 6u) : C_BRONZE);
-            else if (y > yb + 2) cv_rect(x, yb + 1, 1, y - yb - 2, mix565(C_GROUND, C_BRONZE, 10u));
+            if (y < yb - 2) cv_rect(x, y + 2, 1, yb - y - 2, C_HATCH);
+            else if (y > yb + 2) cv_rect(x, yb + 1, 1, y - yb - 2, mix565(C_GROUND, C_BRONZE, 7u));
         }
-        cv_line(px, py, x, y, C_GOLD);
-        cv_line(px, py + 1, x, y + 1, C_GOLD);
+        g_line(px, py, x, y, C_GOLD);
         px = x; py = y;
     }
     if (e->stage == E_IDLE) return;
@@ -888,8 +974,7 @@ static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_
     default: x = xs[3] + (sq ? wr * (sq - l) / sq : wr); x = clampi(x, xs[3], xs[4]);
     }
     x = clampi(x, xs[0], xs[4]);
-    y = env_y(base + clampi(l, 0, 32767) * span / 32767);
-    cv_rect(x - 2, y - 2, 5, 5, C_GILT);
+    g_bead(x, flt ? env_yv(clampi(l, 0, 32767) * span / 32767, 1u) : env_y(base + clampi(l, 0, 32767) * span / 32767));
 }
 /* LFO: two cycles of its wave (four for the random ones), as tall as the depth K4 picks; a gilt point where it is */
 static void stage_lfo(void)
@@ -897,7 +982,7 @@ static void stage_lfo(void)
     const uint8_t *pv = cv_live.v;
     uint32_t sh = pv[CP_LFO_SHAPE], cyc = sh >= CL_SH ? 4u : 2u;
     int32_t amp = 10 + (int32_t)pv[LFO_TO[lfo_to]] * 52 / 127, x, y, v, px = 0, py = G_MID;
-    cv_rect(G_X0 - 2, G_MID, G_W + 4, 1, C_BRONZE);
+    g_axis(G_MID);
     for (x = 0; x <= G_W; x += 2) {
         uint32_t ph = (uint32_t)x * cyc * (0xFFFFFFFFu / G_W), n = (uint32_t)x * cyc / G_W;
         if (sh >= CL_SH) {                      /* (a fixed draw of random values: one a cycle) */
@@ -905,12 +990,12 @@ static void stage_lfo(void)
             v = sh == CL_SH ? b0 : a0 + (((b0 - a0) * (int32_t)(ph >> 17)) >> 15);
         } else v = cv_lfo_shape(ph, sh);
         y = G_MID - v * amp / 32768;
-        if (x) { cv_line(G_X0 + px, py, G_X0 + x, y, C_GOLD); cv_line(G_X0 + px, py + 1, G_X0 + x, y + 1, C_GOLD); }
+        if (x) g_line(G_X0 + px, py, G_X0 + x, y, C_GOLD);
         px = x; py = y;
     }
     x = (int32_t)((cv.lfo_ph >> 16) * (G_W / cyc) >> 16);
     y = G_MID - cv_lfo_shape(cv.lfo_ph, sh) * amp / 32768;
-    cv_rect(G_X0 + x - 2, y - 2, 5, 5, C_GILT);
+    g_bead(G_X0 + x, y);
 }
 /* MOD's second: above, the chorus's two taps over two of its cycles (the delay up, L gold, R sand), as deep as
  * CHORUS; below, the phaser's response on 50 Hz .. 12.8 kHz, its two notches a side where the sweep has them now, as
@@ -926,16 +1011,17 @@ static void stage_cho(void)
     const uint8_t *pv = cv_live.v;
     uint32_t ca = pv[CP_CHO_MIX] ? pv[CP_CHO_AMT] : 0u, c;
     int32_t amp = 11 + (int32_t)pv[CP_CHO_AMT] * 45 / 127, x, y, px[2] = {0, 0}, py[2] = {G_MID, G_MID};
-    uint16_t lit = mix565(C_BRONZE, C_GILT, 4u + pv[CP_CHO_MIX] * 12u / 127u);
+    uint16_t lit = mix565(C_BRONZE, C_GOLD, 4u + pv[CP_CHO_MIX] * 12u / 127u);
+    g_axis(G_MID);
     for (x = 0; x <= G_W; x += 2)
         for (c = 0; c < 2u; c++) {
             y = G_MID - tri_q((uint32_t)x * 2u * (0xFFFFFFFFu / G_W) + (c ? 0x40000000u : 0u)) * amp / 2048;
-            if (x) cv_line(G_X0 + px[c], py[c], G_X0 + x, y, ca ? (c ? mix565(lit, C_SAND, 8u) : lit) : C_BRONZE);
+            if (x) g_line(G_X0 + px[c], py[c], G_X0 + x, y, ca ? (c ? mix565(lit, C_SAND, 8u) : lit) : C_BRONZE);
             px[c] = x; py[c] = y;
         }
     for (c = 0; c < 2u && ca; c++) {
         x = (int32_t)((cho_ph >> 16) * (G_W / 2) >> 16);   /* (both at the same time; R a quarter turn on) */
-        cv_rect(G_X0 + x - 2, G_MID - tri_q(cho_ph + (c ? 0x40000000u : 0u)) * amp / 2048 - 2, 5, 5, C_GILT);
+        g_bead(G_X0 + x, G_MID - tri_q(cho_ph + (c ? 0x40000000u : 0u)) * amp / 2048);
     }
 }
 /* PHASER: the notches on a 50 Hz .. 12.8 kHz axis where the sweep has them now (left gold, right sand), deeper with
@@ -950,7 +1036,8 @@ static void stage_phs(void)
      * 0.414 and 2.414 the break (-1.27, +1.27 octaves); the axis 8 octaves from 50 Hz, Q8 octaves */
     lo = 406 + (int32_t)(ph_place(0, pa) * 1280u / 65535u);
     hi = 406 + (int32_t)(ph_place(32768u << 16, pa) * 1280u / 65535u);
-    cv_rect(G_X0 + lo * G_W / 2048, G_B + 4, (hi - lo) * G_W / 2048 + 1, 2, on ? C_BRONZE : mix565(C_GROUND, C_BRONZE, 6u));
+    g_axis(G_B + 1);                            /* (the axis: 50 Hz .. 12.8 kHz, an octave a tick) */
+    cv_rect(G_X0 + lo * G_W / 2048, G_B + 6, (hi - lo) * G_W / 2048 + 1, 2, on ? C_BRONZE : mix565(C_GROUND, C_BRONZE, 6u));
     for (c = 0; c < 2u; c++) {
         sw = ph_place(ph_ph - (c ? 0x40000000u : 0u), pa);
         nc[c][0] = 406 + (int32_t)(sw * 1280u / 65535u) - 325;
@@ -961,9 +1048,13 @@ static void stage_phs(void)
         for (x = 0; x <= G_W; x += 2) {
             int32_t o = x * 2048 / G_W;
             y = 36 + ph_dip(o - nc[c][0], w, dep) + ph_dip(o - nc[c][1], w, dep);
-            if (x) cv_line(G_X0 + qx, qy, G_X0 + x, y, dep ? (c ? C_SAND : C_GOLD) : C_BRONZE);
+            if (x) g_line(G_X0 + qx, qy, G_X0 + x, y, dep ? (c ? C_SAND : C_GOLD) : C_BRONZE);
             qx = x; qy = y;
         }
+    }
+    for (c = 0; c < 2u && dep; c++) {           /* (where the left's notches are now) */
+        x = nc[0][c] * G_W / 2048;
+        if (x >= 0 && x <= G_W) g_bead(G_X0 + x, 36 + ph_dip(0, w, dep) + ph_dip(nc[0][c] - nc[0][1u - c], w, dep));
     }
 }
 /* TREMOLO: the level over two of its cycles, the left gold, the right sand (SPREAD moves it against the left), from
@@ -973,15 +1064,15 @@ static void stage_trem(void)
     const uint8_t *pv = cv_live.v;
     uint32_t sh = pv[CP_TRM_SHAPE], c, d = cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH];
     int32_t sp = pv[CP_TRM_SPREAD], x, y, px = 0, py = 0, w;
-    cv_rect(G_X0 - 2, G_B + 1, G_W + 4, 1, C_BRONZE);
-    cv_rect(G_X0 - 2, G_B - G_H - 1, G_W + 4, 1, mix565(C_GROUND, C_BRONZE, 8u));
+    g_axis(G_B + 1);                            /* (silence) */
+    g_axis(G_B - G_H - 1);                      /* (full) */
     for (c = 2u; c-- > 0u;)
         for (x = 0; x <= G_W; x += 2) {
             uint32_t ph = (uint32_t)x * 2u * (0xFFFFFFFFu / G_W);
             w = trm_dip(ph, sh);
             if (c) w += ((trm_dip(ph + 0x80000000u, sh) - w) * sp) >> 7;
             y = G_B - G_H + w * (int32_t)d / 127 * G_H / 32767;
-            if (x) cv_line(G_X0 + px, py, G_X0 + x, y, d ? (c ? C_SAND : C_GOLD) : C_BRONZE);
+            if (x) g_line(G_X0 + px, py, G_X0 + x, y, d ? (c ? C_SAND : C_GOLD) : C_BRONZE);
             px = x; py = y;
         }
     if (!d) return;
@@ -989,7 +1080,7 @@ static void stage_trem(void)
     for (c = 0; c < 2u; c++) {
         w = trm_dip(trm_ph, sh);
         if (c) w += ((trm_dip(trm_ph + 0x80000000u, sh) - w) * sp) >> 7;
-        cv_rect(G_X0 + x - 2, G_B - G_H + w * (int32_t)d / 127 * G_H / 32767 - 2, 5, 5, C_GILT);
+        g_bead(G_X0 + x, G_B - G_H + w * (int32_t)d / 127 * G_H / 32767);
     }
 }
 /* EDIT: OSC1 above, OSC2 below over two of OSC1's cycles, OSC2 at its footage against OSC1's (with SYNC restarted
@@ -1002,14 +1093,15 @@ static void stage_osc(void)
         uint32_t wv = pv[o ? CP_O2_WAVE : CP_O1_WAVE] & 3u, pw = ((uint32_t)pv[o ? CP_O2_PW : CP_O1_PW] << 25) + (1u << 24);
         int32_t mid = o ? 122 : 46, lvl = o ? cv_lvl2(pv[CP_MIX]) : cv_lvl1(pv[CP_MIX]), px = 0, py = mid, y;
         int32_t div = wv == CW_SAW ? 32768 : wv == CW_PLS ? 65536 : 98304;
-        uint16_t c = wv ? mix565(C_BRONZE, C_GILT, 4u + (uint32_t)lvl * 12u / CV_LVL) : C_BRONZE;
-        cv_text(0, mid - 8, &FONT_S, o ? "2" : "1", C_SAND);
+        uint16_t c = wv ? mix565(C_BRONZE, C_GOLD, 4u + (uint32_t)lvl * 12u / CV_LVL) : C_BRONZE;
+        g_axis(mid);
+        cv_text(0, mid - 22, &FONT_S, o ? "2" : "1", C_BRONZE);
         for (x = 0; x <= G_W; x++) {
             uint32_t ph1 = (uint32_t)x * 40518559u, ph = ph1;   /* (2^32 / 106: two cycles over the width) */
             if (o && oct >= 0) ph = ph1 << oct;
             else if (o) ph = pv[CP_SYNC] ? ph1 >> -oct : (uint32_t)(((uint64_t)(uint32_t)x * 40518559u) >> -oct);
             y = wv ? mid - osc_naive(ph, pw, wv) * 28 / div : mid;
-            if (x) cv_line(G_X0 + px, py, G_X0 + x, y, c);
+            if (x) g_line(G_X0 + px, py, G_X0 + x, y, c);
             px = x; py = y;
         }
     }
@@ -1129,6 +1221,21 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
     cv_blit(0, 0);
 }
 
+static void moon_phase(int32_t cx, int32_t cy, uint32_t ph, uint32_t on)   /* a moon of r 4 at phase ph (0 new, half
+                                                 * a turn full), lit gilt when on, dim gold else; its rim always */
+{
+    const int32_t r = 4;
+    int32_t dy, k = cs(ph, 256);                /* (the terminator: 256 at new, -256 at full) */
+    uint16_t lit = on ? C_GILT : mix565(C_GROUND, C_GOLD, 7u);
+    for (dy = -r; dy <= r; dy++) {
+        int32_t w = r, x0, x1;
+        while (w > 0 && w * w > r * r - dy * dy) w--;
+        if (ph < 0x80000000u) { x0 = w * k / 256; x1 = w; }   /* waxing: lit on the right */
+        else { x0 = -w; x1 = -w * k / 256; }    /* waning: on the left */
+        if (x1 > x0) cv_rect(cx + x0, cy + dy, x1 - x0 + 1, 1, lit);
+    }
+    ellipse(cx, cy, r, r, on ? C_GILT : mix565(C_GROUND, C_BRONZE, 10u), 0, 0);
+}
 /* the strip, 72 px: the page's name (a message in its place for 1.5 s) with the MIDI source left and an external
  * clock right, then K1..K4 (label, value, bar) */
 static char msg[24];                            /* (main loop) a message on the strip's last line, msg_t: since */
@@ -1145,12 +1252,12 @@ static void say(const char *a, uint32_t i)      /* "SAVED 07 HeliOS" and so on, 
 static void draw_strip(uint32_t page)
 {
     static const char *const LAB[NPG][4] = {
-        {"CUT", "RES", "MIX", "FINE"}, {"MIDI", "SYNC", "TEMPO", "CLICK"}, {"TIME", "FB", "TONE", "MIX"},
+        {"CUT", "RES", "PITCH", "FINE"}, {"MIDI", "SYNC", "TEMPO", "CLICK"}, {"TIME", "FB", "TONE", "MIX"},
         {"SIZE", "TONE", "MIX", "MOD"}, {"ATK", "DEC", "SUS", "REL"}, {"ATK", "DEC", "SUS", "REL"},
-        {"DEPTH", "KEY", "VEL F", "VEL A"}, {"RATE", "SHAPE", "DEPTH", "TO"}, {"RATE", "DEPTH", "MIX", ""},
+        {"DEPTH", "KEY", BOARD_SMK37 ? "VEL F" : "", BOARD_SMK37 ? "VEL A" : ""}, {"RATE", "SHAPE", "DEPTH", "TO"}, {"RATE", "DEPTH", "MIX", ""},
         {"RATE", "DEPTH", "FDBK", "MIX"},
-        {"RATE", "DEPTH", "SHAPE", "SPREAD"}, {"OSC1", "OSC2", "PW", "NOISE"},
-        {"GLD1", "GLD2", "SYNC", "DRIVE"}, {"BRIGHT", "AREA", "", ""}, {"GUIDE", "ROOT", "MODE", ""}, {"POS", "LETTER", "INTO", ""}};
+        {"RATE", "DEPTH", "SHAPE", "SPREAD"}, {"OSC1", "OSC2", "PW", "MIX"},
+        {"GLD1", "GLD2", "NOISE", "DRIVE"}, {"BRIGHT", "AREA", "", ""}, {"GUIDE", "ROOT", "MODE", ""}, {"POS", "LETTER", "INTO", ""}};
     static const char *const NAME[NPG] = {"HOME", "GLOBAL", "SPACE  ECHO", "SPACE  HALL", "ENV  AMP", "ENV  FILTER",
                                           "ENV  DEPTH", "MOD  LFO", "MOD  CHORUS", "MOD  PHASER", "MOD  TREMOLO", "EDIT  OSC",
                                           "EDIT  GLIDE", "GLOBAL  LIGHTS", "GLOBAL  SCALE", "SAVE  NAME"};
@@ -1183,14 +1290,33 @@ static void draw_strip(uint32_t page)
     cv_begin(240, 240 - STAGE_H, C_GROUND);     /* (72 px: the name line, then K1..K4) */
     if (msg_t) cv_text(120 - text_w(&FONT_S, msg) / 2, 3, &FONT_S, msg, C_GILT);   /* (a message stands for the name) */
     else {
-        cv_text(120 - text_w(&FONT_S, NAME[page]) / 2, 3, &FONT_S, NAME[page], C_GOLD);
-        if (midi_src) cv_text(4, 3, &FONT_S, midi_src == 2u ? "TRS" : "USB", C_SAND);   /* (the octave is not shown: the author) */
-        if (clk_ext()) cv_text(236 - text_w(&FONT_S, "SYNC"), 3, &FONT_S, "SYNC", C_SAND);
+        char t[24], *p = t;
+        const char *n = NAME[kpage(page)];
+        if (page == PG_HOME && home_q) {        /* (the quick panel: the knobs' page's own name, "ECHO"; the sun
+                                                 * and the moons say it is HOME) */
+            const char *q = n;
+            while (*q && !(q[0] == ' ' && q[1] == ' ')) q++;
+            put(p, *q ? q + 2 : n);
+            n = t;
+        }
+        if (page == PG_HOME) {                  /* HOME: the title at the left, and at the right SELECT's place as
+                                                 * the moon's phases, one small moon a quick panel (HOME's own the
+                                                 * full moon, then waning, new, waxing), the one SELECT is on gilt
+                                                 * (the author: moons, not a ruler); the MIDI source and the clock go
+                                                 * on the stage (stage_overlay) */
+            uint32_t i;
+            cv_text(4, 3, &FONT_S, n, home_q ? C_GILT : C_GOLD);
+            for (i = 0; i < NQUICK; i++) moon_phase(QR_X + 13 * (int32_t)i, 11, 0x80000000u + i * (0xFFFFFFFFu / NQUICK), i == home_q);
+        } else {
+            cv_text(120 - text_w(&FONT_S, n) / 2, 3, &FONT_S, n, C_GOLD);
+            if (midi_src) cv_text(4, 3, &FONT_S, midi_src == 2u ? "TRS" : "USB", C_SAND);   /* (the octave is not shown: the author) */
+            if (clk_ext()) cv_text(236 - text_w(&FONT_S, "SYNC"), 3, &FONT_S, "SYNC", C_SAND);
+        }
     }
     for (k = 0; k < 4u; k++) {
         int32_t x = 4 + (int32_t)k * 58, w;
         uint32_t thr = page == PG_HOME && k >= 2u && (cv_fx_throw || cv_trm_throw);   /* (REC held: its two, gilt) */
-        const char *lab = !thr ? LAB[page][k] : cv_fx_throw ? (k == 2u ? "THR FB" : "TIME") : (k == 2u ? "DEPTH" : "RATE");
+        const char *lab = !thr ? LAB[kpage(page)][k] : cv_fx_throw ? (k == 2u ? "THR FB" : "TIME") : (k == 2u ? "DEPTH" : "RATE");
         if (!lab[0]) continue;                  /* (a knob with nothing on this page) */
         cv_text(x + 28 - text_w(&FONT_S, lab) / 2, 24, &FONT_S, lab, thr ? C_GILT : C_SAND);
         cv_text(x + 28 - text_w(&FONT_S, v[k]) / 2, 41, &FONT_S, v[k], C_GILT);
@@ -1401,13 +1527,21 @@ static void app_loop(void)
     if (b & (1u << BTN_ENV)) page = mode_press(page, PG_AENV);
     if (b & (1u << BTN_LFO)) { page = mode_press(page, PG_LFO); if (page == PG_LFO) lfo_pick(); }
     if (b & (1u << BTN_EDIT)) page = mode_press(page, PG_OSC);
-    if (b & (1u << BTN_HOME)) page = PG_HOME;
+    if (b & (1u << BTN_HOME)) {             /* HOME; on HOME again: back to its own knobs (the quick panel's first),
+                                             * PITCH to none */
+        if (page == PG_HOME) { home_q = 0; knob_bend = 64; }   /* (and PITCH back to none) */
+        page = PG_HOME;
+    }
     if ((e = link_enc_take(ENC_SELECT)) != 0) {   /* SELECT: within the mode */
 #if !BOARD_SMK37
         if (GLO_PAGE(page))
             page = e > 0 ? (page == PG_GLO ? PG_LIGHTS : PG_SCALE) : (page == PG_SCALE ? PG_LIGHTS : PG_GLO);
         else
 #endif
+        if (page == PG_HOME) {              /* the quick panel: the next or the previous page's knobs, round */
+            home_q = (home_q + (e > 0 ? 1u : NQUICK - 1u)) % NQUICK;   /* (round: past the last, the first) */
+            if (QUICK[home_q] == PG_LFO) lfo_pick();
+        } else
         if (MODE_PAGE(page)) page = e > 0 ? (page < mode_last(page) ? page + 1u : page) : (page > mode_first(page) ? page - 1u : page);
     }
     if (page == PG_NAME) {                  /* SAVE's page: the name, where to */
@@ -1437,7 +1571,7 @@ static void app_loop(void)
         if (chg) { dirty = 1; t_change = fm1_ms; }
     } else if (page != PG_GLO) {            /* the sound's parameters (KP) */
         for (k = 0; k < 4u; k++)
-            if ((e = link_enc_take(ENC_KNOB1 + k)) != 0) knob(page, k, e);
+            if ((e = link_enc_take(ENC_KNOB1 + k)) != 0) knob(page, k, knob_accel(k, e));
     } else {                                /* GLOBAL */
         int32_t c;
         uint32_t chg = 0;
@@ -1495,7 +1629,7 @@ static void app_loop(void)
         }
     }
     {
-        uint8_t now[20] = {(uint8_t)page, 0, 0, 0, 0, 0, 0, set.ch, set.tempo,
+        uint8_t now[20] = {(uint8_t)page, 0, 0, 0, 0, (uint8_t)home_q, 0, set.ch, set.tempo,
                            (uint8_t)(set.sync_int | set.click << 1 | clk_ext() << 2), (uint8_t)midi_src, (uint8_t)(1u + lfo_to),
                            set.bright, set.area, set.scale, (uint8_t)(set.root | set.mode << 4), (uint8_t)((msg_t != 0u) | (cv_fx_throw | cv_trm_throw) << 1),
                            (uint8_t)name_pos, (uint8_t)name_to, (uint8_t)name_ch(name_pos)};
