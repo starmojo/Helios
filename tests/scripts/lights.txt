@@ -1,0 +1,21 @@
+# GLOBAL's LIGHTS and SCALE on the host (tests/lights_check.py). FM-1 ids: buttons GLO 7, HOME 8; encoders KNOB1..3
+# 2..4. GLO, again LIGHTS: BRIGHT 60 %, AREA to KEYS (ALL -> PAGES -> KEYS); again SCALE: the guide on, ROOT D, MODE
+# MIN PENT (MAJOR -> NAT MIN -> HRM MIN -> MEL MIN -> MAJ PNT -> MIN PNT)
+200 btn 7
+300 btn 7
+400 enc 2 60
+500 enc 3 1
+550 enc 3 1
+700 shot
+800 btn 7
+900 enc 2 1
+1000 enc 3 1
+1050 enc 3 1
+1100 enc 4 1
+1150 enc 4 1
+1200 enc 4 1
+1250 enc 4 1
+1300 enc 4 1
+1500 shot
+1600 btn 8
+1700 end

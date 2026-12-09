@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Chronos in an AudioWorklet: chronos.wasm is the whole firmware against a fake FM-1 (web/emu/fm1_web.c). Each render
+// Helios in an AudioWorklet: helios.wasm is the whole firmware against a fake FM-1 (web/emu/fm1_web.c). Each render
 // quantum asks it for 128 frames, which runs the device's clock forward; between quanta the page's input goes in
 // and, ~30 times a second, the screen, the LEDs and changed settings go out. (From Meldream's web/emu/worklet.js,
 // after X0X's / Felucca's.)
 
 const HOLD_MS = 20;               // each key / button change stays this long (device time): the app reads them once a ms
 
-class Chronos extends AudioWorkletProcessor {
+class Helios extends AudioWorkletProcessor {
   constructor() {
     super();
     this.ex = null;
@@ -60,7 +60,8 @@ class Chronos extends AudioWorkletProcessor {
 
   publish() {
     const ex = this.ex, mem = ex.memory.buffer, msg = { type: "frame" }, transfer = [];
-    const levels = [ex.web_leds(0) >>> 0, ex.web_leds(1) >>> 0];
+    const levels = [ex.web_leds(0) >>> 0, ex.web_leds(1) >>> 0,
+      ex.web_backlight(0) >>> 0, ex.web_backlight(1) >>> 0, ex.web_backlight_ns() / 4000];
     const leds = levels.join(",");
     if (leds !== this.sentLeds) { this.sentLeds = leds; msg.leds = levels; }
     const draws = ex.web_screen_draws();
@@ -98,4 +99,4 @@ class Chronos extends AudioWorkletProcessor {
     return true;
   }
 }
-registerProcessor("chronos", Chronos);
+registerProcessor("helios", Helios);

@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Chronos: the held notes and the paraphonic assignment (specs/voice.md#note-assignment).
+/* Helios: the held notes and the paraphonic assignment (specs/voice.md#note-assignment).
  *
  * One stack for every source: the panel's keys and MIDI (USB, TRS) arrive through kit_midi.h, which has already
  * applied the sustain pedal, so a note in the stack is one that should sound. The main loop posts note events into a
  * ring (cn_post, cn_post_panic); the audio ISR drains it into the stack (cn_drain) and reads the assignment (cn_assign) once per
  * control block. The ISR owns the stack: the main loop never touches it, so nothing needs a lock.
  *
- *   one key held        both oscillators play it (each at its own footage and detune, chronos_voice.h)
+ *   one key held        both oscillators play it (each at its own footage and detune, helios_voice.h)
  *   two or more         OSC1 the lowest, OSC2 the highest; a middle key changes nothing until an outer one is let go
  *   nothing held        the pitches stay where they were: the shared release keeps sounding them
  *
@@ -82,7 +82,7 @@ static void cn_post(uint32_t on, uint32_t note, uint32_t vel)   /* (main loop) *
 
 /* all notes off, in its place among the events: what came before it is gone, what comes after it plays */
 static void cn_post_panic(void) { cn_post(CN_PANIC, 0, 0); }
-/* KILL: all off as above, and the voice silenced at once (chronos_voice.h) */
+/* KILL: all off as above, and the voice silenced at once (helios_voice.h) */
 static void cn_post_kill(void) { cn_post(CN_KILL, 0, 0); }
 
 /* (ISR) the ring into the stack; returns the notes struck, *kill set if a KILL came */

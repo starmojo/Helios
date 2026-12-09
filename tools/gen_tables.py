@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 zvenson (OberVave's tools/gen_tables.py); trimmed to the voice's tables for Chronos
-"""Chronos's fixed-point tables (the chip has no FPU): tools/gen_tables.py -> firmware/gen/chronos_tables.h
+# Copyright (C) 2026 zvenson (OberVave's tools/gen_tables.py); trimmed to the voice's tables for Helios
+"""Helios's fixed-point tables (the chip has no FPU): tools/gen_tables.py -> firmware/gen/helios_tables.h
 (committed, so a build needs no regeneration). FS = 44100, control rate every CTL = 16 frames. The formulas are
 OberVave's, so its engine's numbers carry over unchanged."""
 import math
@@ -54,4 +54,4 @@ def main(path):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "firmware/gen/chronos_tables.h")
+    main(sys.argv[1] if len(sys.argv) > 1 else "firmware/gen/helios_tables.h")

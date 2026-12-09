@@ -1,0 +1,77 @@
+# The stage's states as PNGs (specs/screen.md#validation): sh tests/run_host.sh tests/scripts/stage.txt
+# -> build/host/dinghy-<ms>.png. FM-1 ids: buttons FX 2, SEL 3, ENV 4, LFO 5, EDIT 6, GLO 7, HOME 8, ARP 10, SEQ 11,
+# PLAY 12, REC 13; encoders SELECT 0, ALGORITHM 1, KNOB1..4 2..5, PRESETS 6 (the SMK-37 numbers them otherwise).
+# Keys: bit k = key k, 0 = F3: C4 = bit 7, C5 = bit 19.
+# idle: the sun at rest, the moon over part of it
+400 shot
+# one note: C4, its flare going out
+500 keys 0x80
+700 shot
+# two notes gliding apart (CC 5: glide), C4 + C5: the planets apart
+1000 midi 0xB0 5 60
+1100 keys 0x80080
+1300 shot
+# HOLD on, keys let go: the notes sound on, the rim and long rays gilt
+1500 btn 12
+1600 keys 0
+1900 shot
+# SYNC on: the long rays flicker
+2000 btn 11
+2300 shot
+# DELAY THROW held: the burst
+2400 btndown 13
+2600 shot
+# KILL: HOLD off, flares and dust gone, the echo rings on
+2700 btnup 13
+2800 btn 10
+2900 shot
+# footages: OSC1 4', OSC2 32' (the overlay glows, the planets change orbits)
+3000 enc 6 1
+3010 enc 1 -1
+3100 shot
+# OCT- held + ALGORITHM: transpose +2, the octave unchanged; then OCT+ tapped: octave +1 (the strip: OCT +1 TR +2)
+3200 btndown 0
+3250 enc 1 2
+3300 btnup 0
+3400 btn 1
+3500 shot
+# GLOBAL
+3600 btn 7
+4200 shot
+# HOME, MIX up to OSC2 alone: a full eclipse; resonance up: longer rays (a saw: OSC2 to SAW on EDIT below)
+4300 btn 8
+4400 enc 4 60
+4450 enc 3 60
+4500 keys 0x80
+4800 shot
+4900 keys 0
+# ENV: the filter's envelope, a note riding it
+5000 btn 4
+5100 keys 0x80
+5300 shot
+5400 keys 0
+# ENV again: depth, key, the amp's envelope
+5500 btn 4
+5600 shot
+# LFO: rate up, the shape to SAW, the depth to the cutoff up
+5700 btn 5
+5750 enc 2 20
+5800 enc 3 1
+5850 enc 5 1
+5900 enc 4 70
+6000 shot
+# EDIT: OSC2 to SAW, the pulse width down
+6100 btn 6
+6150 enc 3 -1
+6200 enc 4 -40
+6300 shot
+# EDIT again: glides, SYNC, drive
+6400 btn 6
+6450 enc 4 1
+6500 shot
+# HOME again: two saws (flames), SYNC on, eclipse
+6600 btn 8
+6700 keys 0x80
+6900 shot
+7000 keys 0
+7100 end

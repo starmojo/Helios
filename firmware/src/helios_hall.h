@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * The hall is Felucca's HALL (firmware/src/fx.c, Copyright (C) 2026 Leo Kuroshita, Hügelton Instruments: its lines,
  * diffusers, Paley matrix, drift and gains) as Meldream carries it in integers at half the rate
- * (starmojo/meldream, firmware/src/mel_fx.c: rv_hall, rv_hall_gains, exp2_neg), reduced to the hall for Chronos. */
-/* Chronos: the reverb (specs/voice.md: size, tone, mix), the last effect before the output stage.
+ * (starmojo/meldream, firmware/src/mel_fx.c: rv_hall, rv_hall_gains, exp2_neg), reduced to the hall for Helios. */
+/* Helios: the reverb (specs/voice.md: size, tone, mix), the last effect before the output stage.
  *
  *   in       the voice and its echo, mono; the bass below ~450 Hz halved on the way in (a long tail keeps the low end
  *            clear: the dry stays fat, the hall does not turn to mud)
@@ -10,7 +10,7 @@
  *            then 8 lines (mutually prime, 21 .. 34 ms) that all feed each other through a Paley conference matrix
  *            (every line the 7 others, +-1, none itself); lines 1 2 4 7 read through slow sines (the resonances drift
  *            instead of ringing), 0 3 5 6 through TONE's low-pass; every line's gain from its length, so all decay alike
- *   SIZE     the decay: RT60 = 0.5 s x 2^(SIZE / 30), 0.5 .. 9.4 s (ChronOS: 75, ~2.8 s)
+ *   SIZE     the decay: RT60 = 0.5 s x 2^(SIZE / 30), 0.5 .. 9.4 s (HeliOS: 75, ~2.8 s)
  *   TONE     the low-pass in the lines: 0 dark, 127 bright
  *   MIX      squared (fine where it is little): the wet up, the dry down; 127 all wet
  * Stereo out: the lines' sums, two ways. A product that feeds back is rounded towards zero, so the tail ends in

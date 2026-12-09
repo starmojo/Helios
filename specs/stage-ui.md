@@ -4,7 +4,7 @@
 
 ## Live performance
 
-Chronos starts on HOME, ready to play. K1 controls cutoff, K2 resonance, K3 oscillator mix, K4 OSC2 detune. PRESETS and ALGORITHM set the two oscillator footages independently while playing the [voice](voice.md).
+Helios starts on HOME, ready to play. K1 controls cutoff, K2 resonance, K3 oscillator mix, K4 OSC2 detune. PRESETS and ALGORITHM set the two oscillator footages independently while playing the [voice](voice.md).
 
 HOLD, DELAY THROW, SYNC and KILL work from any page without changing pages. ENV, LFO, FX and EDIT each open their primary page with one press; SELECT moves to the secondary page of the current mode where there is one. HOME returns to the performance view. Page changes never interrupt sounding notes or change the sound.
 
@@ -23,7 +23,7 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 
 ## Control map
 
-| Panel control | Chronos behaviour |
+| Panel control | Helios behaviour |
 | --- | --- |
 | MASTER | Output level (the platform reads it). |
 | PRESETS | OSC1 footage: each step selects the adjacent register of 32′, 16′, 8′, 4′. |
@@ -36,7 +36,7 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | LFO | MOD: LFO rate, shape, depth, destination. Secondary: chorus and phaser. |
 | FX | SPACE: echo time, feedback, tone, mix. Secondary: hall size, tone, mix. |
 | EDIT | Oscillators: OSC1 wave, OSC2 wave, pulse width, noise. Secondary: OSC1 glide, OSC2 glide, sync, drive. |
-| GLO | Global: MIDI channel, clock sync, brightness, and the kit's GLOBAL page from Dinghy. |
+| GLO | Global: MIDI channel, clock sync, tempo, click. Again: LIGHTS (backlight brightness and area). Again: SCALE (the scale guide). FM-1 only for LIGHTS and SCALE. |
 | PLAY/STOP | HOLD. Toggles note hold; the PLAY LED shows it. |
 | REC | DELAY THROW, momentary. While held, the echo send and feedback are boosted; on release they return and the echo tail decays. The REC LED follows the button. |
 | SEQ | SYNC. Toggles OSC2 hard sync (the same setting as on EDIT); the SEQ LED shows it. |
@@ -51,10 +51,15 @@ Phase 2 (2026-12-08), on the host and in the emulator only:
 
 - HOME: K1 cutoff, K2 resonance, K3 mix, K4 OSC2 detune in cents. PRESETS, ALGORITHM, OCT−/OCT+ and transpose as in the control map; octave and transpose are kept in flash.
 - PLAY = HOLD, REC = DELAY THROW, SEQ = SYNC, ARP = KILL, with their LEDs (PLAY, REC, SEQ; HOME and GLO light for the page).
-- GLO: K1 MIDI channel, K2 clock sync, K3 tempo, K4 the click; SELECT pressed there steps VIBE LINK. Brightness is not in. The transport now runs only from an incoming MIDI clock, since PLAY is HOLD; tap tempo moved off REC with it.
+- GLO: K1 MIDI channel, K2 clock sync, K3 tempo, K4 the click; SELECT pressed there steps VIBE LINK. The transport now runs only from an incoming MIDI clock, since PLAY is HOLD; tap tempo moved off REC with it.
 - MIDI CC 74 cutoff, 71 resonance, 5 both glides.
 - Phase 3 so far: FX opens SPACE · ECHO (K1 time, K2 feedback, K3 tone, K4 mix); FX again, or SELECT turned right, SPACE · HALL (K1 size shown as its RT60, K2 tone, K3 mix; K4 unused); SELECT turned left goes back to the echo. The FX LED lights on both.
-- Not yet: ENV, LFO and EDIT pages (phase 3), SAVE and the preset browser on SEL (phase 4). Footages and the K1–K4 values are not stored until presets exist.
+- Phase 3, 2026-12-09: ENV opens ENV · FILTER (K1–K4 the filter's attack, decay, sustain, release, shown in ms or s); ENV again or SELECT, ENV · DEPTH AMP (K1 envelope depth ±63, K2 key tracking, K3 amp attack, K4 amp release). LFO opens MOD · LFO: K1 rate in Hz, K2 shape (TRI, SAW, RAMP, SQR, S+H, RND), K3 the depth to the destination K4 picks (PITCH, CUT, PWM, AMP; each destination keeps its own depth, and opening the page picks the first one in use). EDIT opens EDIT · OSC (K1 OSC1 wave, K2 OSC2 wave: OFF, SAW, PULSE, BOTH; K3 both pulse widths as a duty %; K4 noise); EDIT again or SELECT, EDIT · GLIDE (K1 OSC1 glide, K2 OSC2 glide, OFF or 5 ms – 5 s; K3 SYNC, the same as SEQ; K4 drive). A choice steps one per detent. The ENV, LFO and EDIT LEDs light on their pages.
+- 2026-12-09, from Meldream's LIGHTS and SCALE (FM-1 only; GLO cycles GLOBAL → LIGHTS → SCALE, SELECT turns between them, the GLO LED lights on all three):
+  - **LIGHTS**: K1 BRIGHT, the panel's backlight 0–100 % (a pulse of up to 4 µs a scan on Dinghy's backlight layer, `fm1_led_bg`); K2 AREA: ALL, PAGES (HOME, SEL, ENV, LFO, FX, EDIT, GLO, SAVE), KEYS, or STAGE (OCT−, OCT+, PLAY, REC, SEQ, ARP). Lit LEDs keep their full brightness. Default: off (BRIGHT 0), as before.
+  - **SCALE**: K1 the guide on or off, K2 ROOT (C to B), K3 MODE (major, natural, harmonic and melodic minor, major and minor pentatonic, dorian, phrygian, lydian, mixolydian, locrian; the masks are Meldream's). With the guide on, the keys of the scale take the backlight in place of AREA's keys, at BRIGHT; at BRIGHT 0 nothing shows on the panel. Membership is by the sounding pitch: octave and transpose included (Meldream counts the octave only; Helios transposes too). Lighting only: every key still plays. The stage shows the scale's name and an octave with its keys in gold, the root gilt.
+  - Both are settings in flash (settings version 3; version 2's are kept, the new ones start off). Not taken: Meldream's idle wave across the keys, which needs a change in `hal/`; and its OCT− + OCT+ chord, which in Helios resets octave and transpose.
+- Not yet: the LFO's second page (chorus and phaser), SAVE and the preset browser on SEL (phase 4). Footages and the K1–K4 values are not stored until presets exist.
 
 ## Gestures
 
@@ -65,7 +70,7 @@ Phase 2 (2026-12-08), on the host and in the emulator only:
 
 ## Screen layout
 
-The top 124 rows are the stage: the [tunnel](screen.md) on HOME, a parameter graph on the other pages (envelope shape on ENV, LFO wave on LFO, echo repeats on FX, both waveforms on EDIT). Below it: the page name, K1–K4 labels and values, and value bars. The footage of the changed oscillator shows briefly when PRESETS or ALGORITHM turns, on any page.
+The top 124 rows are the stage: the [sun](screen.md) on HOME, a parameter graph on the other pages (envelope shape on ENV, LFO wave on LFO, echo repeats on FX, both waveforms on EDIT). Below it: the page name, K1–K4 labels and values, and value bars. The footage of the changed oscillator shows briefly when PRESETS or ALGORITHM turns, on any page.
 
 ## MIDI
 
@@ -78,3 +83,4 @@ Kit defaults from Dinghy (`kit_midi.h`): channel, pitch bend, mod wheel, sustain
 - Open ENV, LFO, FX, EDIT and GLO with their buttons. Check each K1–K4 label against what it edits and that SELECT changes pages within the mode.
 - Play with one hand on the keybed. Check reach to PLAY/STOP, REC, SEQ and ARP and that their LEDs are visible in low light. KILL a note held by HOLD.
 - Check whether the unit has encoder push switches; nothing requires them.
+- GLO → LIGHTS: BRIGHT 30 % with each AREA; labels readable in the dark, lit LEDs still clearly brighter. GLO → SCALE: a guide on, its keys lit across octave and transpose changes; every key still sounds.

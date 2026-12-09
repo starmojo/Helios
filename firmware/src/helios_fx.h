@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * The delay lines and the ping-pong echo are OberVave's (Copyright (C) 2026 zvenson, firmware/src/obv_fx.h v3.8:
- * line_t, line_read_q16, the delay in fx_process), reduced to the echo for Chronos. */
-/* Chronos: the echo (specs/voice.md: echo time, feedback, tone, mix), and DELAY THROW (specs/stage-ui.md).
+ * line_t, line_read_q16, the delay in fx_process), reduced to the echo for Helios. */
+/* Helios: the echo (specs/voice.md: echo time, feedback, tone, mix), and DELAY THROW (specs/stage-ui.md).
  *
  * A ping-pong delay: the voice enters the left line, the feedback crosses to the other side through a one-pole
  * low-pass (TONE), so each repeat is darker than the one before. The time moves like a tape: the read point slews

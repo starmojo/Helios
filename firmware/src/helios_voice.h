@@ -1,21 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * The voice's arithmetic is OberVave's (Copyright (C) 2026 zvenson, firmware/src/obv_engine.h v3.8: voice_block,
- * voice_render, env_tick, lfo_shape, block_globals), reduced to one paraphonic voice for Chronos. */
-/* Chronos: one voice, two oscillators, one filter and amplifier (specs/voice.md).
+ * voice_render, env_tick, lfo_shape, block_globals), reduced to one paraphonic voice for Helios. */
+/* Helios: one voice, two oscillators, one filter and amplifier (specs/voice.md).
  *
  *   OSC1 + OSC2 (+ noise) -> mix -> drive (tanh) -> filter (LP24 ladder / LP12 SVF) -> soft knee -> amp
  *
- * Each oscillator has its own note (chronos_notes.h: lowest / highest held key), its own glide and its own slow drift,
+ * Each oscillator has its own note (helios_notes.h: lowest / highest held key), its own glide and its own slow drift,
  * so a paraphonic interval glides as two lines and the two oscillators beat against each other as two analog ones
  * would. Footage, OSC2's fine detune, transpose, bend and the LFO are added AFTER the glide: a new note glides from
  * where the oscillator is, with no dip (Terracotta added them before and dipped).
  *
  * Runs in the audio ISR: cv_render(out, n) adds the voice, mono in both channels, Q15-ish (the app's output stage
  * soft-clips it). Integers only, no 64-bit division. Parameters are bytes 0..127 on OberVave's scales, so its tables
- * (firmware/gen/chronos_tables.h) carry over unchanged. */
+ * (firmware/gen/helios_tables.h) carry over unchanged. */
 #pragma once
-#include "chronos_dsp.h"
-#include "chronos_notes.h"
+#include "helios_dsp.h"
+#include "helios_notes.h"
 
 /* ---- the sound's parameters, one byte each */
 enum {
@@ -28,11 +28,11 @@ enum {
     CP_GLIDE1, CP_GLIDE2,
     CP_LFO_SHAPE, CP_LFO_RATE, CP_LFO_PITCH, CP_LFO_PITCH_TO, CP_LFO_FLT, CP_LFO_PWM, CP_LFO_AMP,
     CP_VEL_AMP, CP_VEL_FLT, CP_VINTAGE, CP_VOLUME,
-    CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX,   /* the echo (chronos_fx.h) */
-    CP_REV_SIZE, CP_REV_TONE, CP_REV_MIX,       /* the hall (chronos_hall.h) */
+    CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX,   /* the echo (helios_fx.h) */
+    CP_REV_SIZE, CP_REV_TONE, CP_REV_MIX,       /* the hall (helios_hall.h) */
     NCP
 };
-enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH };      /* waves: the bits are OSC_SAW / OSC_PLS (chronos_dsp.h) */
+enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH };      /* waves: the bits are OSC_SAW / OSC_PLS (helios_dsp.h) */
 enum { CF_LP24, CF_LP12 };
 enum { CFT_32, CFT_16, CFT_8, CFT_4 };          /* footage: 32' 16' 8' 4' = -24 -12 0 +12 semitones */
 enum { CL_TRI, CL_SAW, CL_RAMP, CL_SQR, CL_SH, CL_RND };
@@ -40,10 +40,10 @@ enum { CT_O1, CT_O2, CT_BOTH };                 /* the LFO's pitch: to OSC1, OSC
 
 typedef struct { uint8_t v[NCP]; char name[11]; } cv_patch_t;
 
-/* ChronOS, the factory sound (specs/voice.md#factory-sound; Terracotta's TERRACOTTA, renamed): saw at 8', square at
+/* HeliOS, the factory sound (specs/voice.md#factory-sound; Terracotta's TERRACOTTA, renamed): saw at 8', square at
  * 16', OSC2 8 cents up and a little louder, light drive, the cutoff about two thirds open with a moderate resonance, a
  * short filter envelope, a quarter of echo at ~375 ms, and a little of a ~2.8 s hall behind it. */
-static const cv_patch_t CV_CHRONOS = {{
+static const cv_patch_t CV_HELIOS = {{
     [CP_O1_WAVE] = CW_SAW, [CP_O1_FOOT] = CFT_8, [CP_O1_PW] = 64,
     [CP_O2_WAVE] = CW_PLS, [CP_O2_FOOT] = CFT_16, [CP_O2_PW] = 64, [CP_O2_FINE] = 74,
     [CP_SYNC] = 0, [CP_XMOD] = 0, [CP_MIX] = 72, [CP_NOISE] = 0, [CP_DRIVE] = 28,
@@ -56,7 +56,7 @@ static const cv_patch_t CV_CHRONOS = {{
     [CP_VEL_AMP] = 40, [CP_VEL_FLT] = 20, [CP_VINTAGE] = 30, [CP_VOLUME] = 112,
     [CP_DLY_TIME] = 91, [CP_DLY_FB] = 50, [CP_DLY_TONE] = 70, [CP_DLY_MIX] = 32,
     [CP_REV_SIZE] = 75, [CP_REV_TONE] = 64, [CP_REV_MIX] = 36,
-}, "ChronOS"};
+}, "HeliOS"};
 
 /* the oscillators' levels from MIX (OberVave's LEVEL 108 each at the centre: two saws peak just under the input
  * stage's knee); a level is applied as l * sample >> 7 */
@@ -131,12 +131,12 @@ static volatile uint32_t cv_ui_note[2], cv_ui_n;   /* the oscillators' notes as 
 static volatile int32_t cv_ui_pitch8;           /* the oscillators' mean pitch, Q8 semitones, glide and footage in,
                                                  * weighted by their levels */
 static volatile int32_t cv_ui_level;            /* the amp, Q15 (envelope x velocity x volume) */
-static volatile uint32_t cv_ui_attacks;         /* counts the notes struck (each sends a wave through the tunnel) */
+static volatile uint32_t cv_ui_attacks;         /* counts the notes struck (each sends a flare from the sun) */
 static volatile uint32_t cv_ui_kills;           /* counts KILLs */
 
 static void cv_init(void)
 {
-    cv_live = CV_CHRONOS;
+    cv_live = CV_HELIOS;
     cv.rnd1 = 0x12345678u + 0x9E3779B9u;
     cv.rnd2 = 0x2468ACF0u + 0x9E3779B9u;
     cv.o1.ph = xorshift(&cv.rnd1);              /* free-running oscillators start anywhere */

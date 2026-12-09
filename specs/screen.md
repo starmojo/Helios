@@ -1,79 +1,58 @@
-# Screen: the Art Deco tunnel
+# Screen: the sun
 
-**Status** · Phase 2 (2026-12-08): the tunnel on HOME, its overlay, the K1–K4 strip and GLOBAL's frame are built (`firmware/src/chronos_tunnel.h`, `chronos.c`) and rendered on the host (`tests/stage_check.py` → `build/host/tunnel-sheet.png`). Phase 3 so far: SPACE's two graphs in the frame (the echo's repeats left up, right down, each the feedback's fraction of the one before, over 2 s; the hall's reflections dying away over 0.7 RT60, on a 7 s axis), coloured by TONE and filling in as a struck note is heard. Not yet: the sync flicker, the ENV, LFO and EDIT graphs, the corner fans. Colours not checked on a panel.
+**Status** · 2026-12-09: the sun on HOME replaced the Art Deco tunnel (chosen over three other looks: an eclipse print, the moon's phases, an orrery), and the stage frame and ornaments are gone (the author: no extra ornament; a sun, gold and black). Built in `firmware/src/helios_sun.h` and `helios.c`; the graphs of SPACE (echo, hall), ENV, LFO and EDIT are built. `tests/stage_check.py` renders the states to `build/host/stage-sheet.png`. Colours not checked on a panel.
 
-Chronos's look is **Art Deco in gold and sand on black**: time as a machine-age ornament, the gilded sunburst and stepped frames of 1920s clocks, cinema facades and book covers. HOME is a tunnel the player travels through while playing; its portals are Deco frames and its centre is a sunburst dial. The other pages sit inside a stepped gold frame.
-
-The tunnel's mechanics come from Meldream ([starmojo/meldream](https://github.com/starmojo/meldream), `firmware/src/mel_tunnel.h`), the author's own Dinghy app, where they already run on the same platform and graphics. Meldream's neon blue-violet look is replaced by the Deco palette below. Terracotta's red-figure style is dropped.
+Helios's look is **an engraving in gold on black**: a sun with a corona of fine rays, an eclipsing moon, orbits with planets, as on celestial charts and eclipse prints. No frames, rules, chevrons or beads: the drawing is the sun and the graphs, and the text.
 
 ## Visual language
 
-The references are an Art Deco poster frame (a tall panel with stepped double rules, chevrons pointing in from top and bottom, corner fans, and dotted beads along the sides) and an Art Deco sunburst (concentric gold rings, a ring of fine rays, a diamond of chevrons around it, and gold sparks on black).
-
-| Element | Deco source | On the FM-1 |
-| --- | --- | --- |
-| Ground | Black lacquer, warm | `C_GROUND` RGB 10, 9, 7; never pure black, so the gold reads as metal |
-| Lines | Gold leaf | `C_GOLD` RGB 212, 175, 55 for rules and portals; `C_GILT` RGB 250, 222, 140 for the brightest highlights |
-| Fills and dim lines | Sand, bronze | `C_SAND` RGB 214, 196, 150 for text and quiet labels; `C_BRONZE` RGB 92, 70, 32 for far portals and inactive marks |
-| Rules | Parallel thin lines | Always in pairs or triples, 1 px, 2 px apart; never a single heavy line |
-| Chevrons | Stepped Vs | Nested V shapes, three or four deep, pointing at the centre |
-| Sunburst | Rays from a disc | 48–72 rays of 1 px between two radii, alternating long and short |
-| Fans | Corner quarter-circles of rays | Small fans in the frame's corners |
-| Beads | Dotted vertical lines | Columns of 1×2 dots beside the side rules |
-| Sparks | Gold dust | A few 1–2 px points of `C_GILT` that drift and fade |
-
-Everything is drawn with lines, rectangles and points in fixed point; no bitmaps. Glow is not neon bloom: gold is drawn as a bright 1 px core with a dim bronze line on each side (two passes, 3 px and 1 px), which reads as polished metal rather than light. Text is the sand colour; values that change are gilt.
-
-## The tunnel (HOME)
-
-Mechanics from Meldream:
-
-- **Geometry.** Twelve portals of 36 points each. Each portal is 1.5 times the size of the one before; all rotate by a *twist* that grows with depth and sway by a slow *tilt*. Perspective without 3D, in fixed point (`cs`/`sn` tables, Q10 contours).
-- **Travel.** Speed follows the sounding pitch: C4 passes two portals per second, each octave doubles it, capped at C6. Glide moves the speed with the pitch. Silence slows to a drift.
-- **Wave.** A note attack sends a wave from the centre outward over 650 ms. Notes that start together share one wave (four waves at most).
-- **Cost.** Drawn in the main loop only, about 20 fps; never in the audio interrupt. Frame time on hardware has not been measured.
-
-Deco styling:
-
-- **Portals** are Deco frames, not plain rings: a stepped octagon, a circle with a chevron above and below, or a rectangle with clipped corners, chosen by the waveforms (see the mapping). Near portals are gold, far portals fade to bronze.
-- **Centre** is the sunburst dial: two concentric gold rings and a ring of rays. The rays turn slowly with the travel, like a clock's seconds; at rest they stop.
-- **Chevron diamond.** Four stepped chevrons point at the centre from left, right, top and bottom, fixed to the screen. They frame the tunnel as in the sunburst reference and do not move with it.
-- **Attack wave** is a gilt band running out through the portals, with a few sparks thrown off at its front.
-
-## Mapping to the Chronos voice
-
-| Tunnel | Driven by |
+| Element | On the FM-1 |
 | --- | --- |
-| Travel speed | Mean pitch of the two oscillators, glide included, weighted by level |
-| Portal shape | Morph between the OSC1 and OSC2 waveform shapes, weighted by the mixer blend (as Meldream's layer MIX). Saw: an octagon with one stepped edge; pulse: a rectangle with clipped corners; saw + pulse (the voice has no triangle): a circle with chevrons. Final shapes are a design task. |
-| Twist | OSC2 detune: unison is straight, detune twists the tunnel |
-| Portal spacing | Footage difference between the oscillators |
-| Depth of gold | Filter cutoff: a closed filter fades more portals to bronze |
-| Sunburst rays | Resonance: more resonance, longer rays |
-| Attack wave | Note attack. Paraphonic second notes send their own wave. |
-| HOLD | The waves stop fading; the sunburst rings turn gilt |
-| Flicker | Hard sync on: the near portals jitter at a rate tied to OSC2's pitch (after phase 3) |
-| Sparks | Echo: each repeat throws fewer, dimmer sparks; DELAY THROW throws a burst |
-| KILL | All waves and sparks cut at once; travel drops to the drift |
+| Ground | `C_GROUND` RGB 10, 9, 7, warm black, never pure black |
+| Gold | `C_GOLD` RGB 212, 175, 55 for lines and the sun; `C_GILT` RGB 250, 222, 140 for highlights and what is live now |
+| Sand, bronze | `C_SAND` RGB 214, 196, 150 for text; `C_BRONZE` RGB 92, 70, 32 for orbits, axes and what is dim |
+| Lines | 1 px, like an engraving; a ray or a curve may get a dim line beside it, never a glow |
+
+Everything is lines, rectangles, filled discs and points in fixed point; no bitmaps. Drawn in the main loop only, about 20 frames a second; the audio interrupt only writes the `cv_ui_*` values the screen reads.
+
+## The sun (HOME)
+
+| Element | Driven by |
+| --- | --- |
+| Sun disc | Breathes with the amp level (radius 22 to 25 px) |
+| Fine rays (120) | Length from the amp level; colour from cutoff (bronze closed, gold open); OSC2's detune makes them shimmer at a beat |
+| Long rays (24) | Length from resonance and the amp. Straight for a pulse wave, swaying flames for a saw, alternating for saw + pulse (OSC1's wave, OSC2's when OSC1 is off) |
+| Turn | The corona turns with the mean pitch: one turn in ~22 s at C4, twice as fast an octave up, C6 at most; nearly still in silence |
+| Moon | A dark disc over the sun; MIX slides it from beside the sun (OSC1 alone) to a full eclipse (OSC2 alone) |
+| Orbits | One per footage, 4′ innermost, 32′ outermost; dashed, the far half behind the sun |
+| Planets | OSC1 and OSC2 on their footages' orbits, circling faster the higher they play (a turn in ~6 s at C4); gilt while sounding; hidden when the oscillator is off |
+| Flare | Each note struck sends a gilt ring out from the sun over 650 ms; notes struck together share one |
+| Dust | The echo's repeats throw gold dust, fewer as it decays; DELAY THROW throws a burst |
+| HOLD | The sun's rim and the long rays turn gilt |
+| SYNC | The long rays flicker |
+| KILL | Flares and dust cut at once |
+| Stars | 28 still points in sand, dim |
 
 ## Other pages
 
-The page graphs (envelope, LFO, echo repeats, waveforms) sit inside the frame from the poster reference, scaled to the 240×124 stage: a double gold rule around the stage, a nested chevron pointing in from the top centre, small corner fans, and bead columns on the left and right edges. Curves are gold, 2 px; grid and axes are bronze.
+The stage shows a graph on black, x 14 to 226: gold curves, a bronze axis, and a gilt point for what runs now.
+
+| Page | Graph |
+| --- | --- |
+| SPACE echo | The dry hit, then the repeats left (up) and right (down) over 2 s, each the feedback's fraction of the one before; coloured by TONE, filling in as a struck note is heard |
+| SPACE hall | The reflections dying away over 0.7 RT60 on a 7 s axis |
+| ENV (both pages) | The envelope (filter, then amp): each stage as wide as its knob, the sustain a plateau, the voice's RC curves; a point rides it while it runs |
+| LFO | Two cycles of the wave (four for S+H and random), as tall as the depth K4 picks; a point at the LFO's phase |
+| EDIT (both pages) | OSC1 above, OSC2 below, over two of OSC1's cycles; OSC2 at its footage against OSC1's and restarted by OSC1 when SYNC is on; each brighter the louder MIX makes it |
+| GLOBAL | The name, the version, the audio block's time, VIBE LINK |
 
 ## Overlay
 
-On the tunnel: the preset name at the upper left in sand on a black plate with a gold rule under it, the footages `16′ · 8′` at the upper right, small HOLD and SYNC marks when on, and a DELAY THROW mark while REC is held. The lower strip shows K1–K4 as on every page ([stage UI](stage-ui.md#screen-layout)): sand labels, gilt values, gold value bars between double rules.
-
-## Porting
-
-- Copy `mel_tunnel.h` as `chronos_tunnel.h`, with Meldream's helpers it uses: `mix565`, `rrect`, `tx`/`tw`, the 20 px font, `disc`, and `CV_MAX (240u * 124u)`. Replace `voice[]`, `PV(P_*)`, `MEL_POW2`, the instrument tables and the colours with the Chronos voice state and the Deco palette.
-- New drawing: `deco_frame`, `deco_chevrons`, `deco_sunburst`, `deco_fan`, `deco_beads`, and the sparks (a small particle list updated in the main loop).
-- The audio interrupt only writes the values the screen reads (pitch, level, attack time, echo repeats) into `volatile` variables, one writer each.
-- Remove the Meldream effect icons column (x 210–237).
+On HOME: the sound's name at the upper left, the footages `8′ 16′` at the upper right (gilt for 1.2 s after a change), and HOLD, SYNC and THROW marks at the lower left. The strip below the stage on every page: the page name in gold, K1–K4 labels in sand, values in gilt, a bar on a bronze line, then the octave, transpose and MIDI source ([stage UI](stage-ui.md#screen-layout)).
 
 ## Validation
 
-- Host PNG renders: idle, one held note, a two-note glide, HOLD on, sync on, a DELAY THROW burst, each waveform pair, and each page inside the frame.
+- Host PNG renders (`tests/scripts/stage.txt`): idle, one note, a two-note glide, HOLD, SYNC, a DELAY THROW burst, KILL, footages, octave and transpose, GLOBAL, a full eclipse with long rays, each page's graph.
 - Check gold, sand and bronze on the physical panel: the newer FM-1 panels shift colour (see [newer FM-1 screen](../docs/NEWER-FM1-SCREEN.md)); gold must not turn green or brown.
-- Browser emulator: the tunnel moves with glide, waves follow the attacks, sparks follow the echo.
+- Browser emulator: the corona turns with the pitch and glide, flares follow the attacks, dust follows the echo.
 - On hardware: frame time with `fm1_ticks()`, and that a chord or a fast CC stream is not delayed by drawing (Dinghy's `LCD_IDLE`).

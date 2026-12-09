@@ -4,28 +4,28 @@ Every Dinghy release. The packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
-## Chronos – Unreleased
+## Helios – Unreleased
 
-**Chronos starts from Dinghy 0.6.1.** Specifications for the instrument, before any code changes:
+**Helios starts from Dinghy 0.6.1.** Specifications for the instrument, before any code changes:
 [SPEC.md](SPEC.md), with the voice, the stage UI, the Art Deco tunnel screen, the sources (OberVave's engine, Meldream's tunnel,
 Terracotta's design) and the roadmap in `specs/`.
 
-**Phase 1: sound on Dinghy.** The sine example is gone; the keys and MIDI play the Chronos voice.
+**Phase 1: sound on Dinghy.** The sine example is gone; the keys and MIDI play the Helios voice.
 
-- **One paraphonic voice from OberVave's engine** (`firmware/src/chronos_voice.h`, `chronos_dsp.h`): two PolyBLEP
+- **One paraphonic voice from OberVave's engine** (`firmware/src/helios_voice.h`, `helios_dsp.h`): two PolyBLEP
   oscillators (saw, pulse, saw + pulse) with hard sync, X-MOD and noise, DRIVE into a tanh, the four-pole ladder
   (LP24) or the SVF (LP12), filter and amp ADSRs with RC curves, an LFO. One filter and amplifier for both oscillators;
   each oscillator has its own glide and its own drift.
-- **Paraphony** (`chronos_notes.h`): keys, USB and TRS MIDI share one held-note stack after the sustain pedal. One key:
+- **Paraphony** (`helios_notes.h`): keys, USB and TRS MIDI share one held-note stack after the sustain pedal. One key:
   both oscillators; two or more: OSC1 the lowest, OSC2 the highest; a new key does not retrigger the envelopes; after
   the last key the pitches stay for the release. Footage, OSC2's detune, transpose, bend and the LFO are added after the
   glide, so a glide never dips.
-- **ChronOS** (Terracotta's TERRACOTTA, renamed) is the sound at power-on (saw 8', square 16' +8 cents, LP24, light drive), peaking near -3 dBFS
+- **HeliOS** (Terracotta's TERRACOTTA, renamed) is the sound at power-on (saw 8', square 16' +8 cents, LP24, light drive), peaking near -3 dBFS
   through a soft output stage. The echo came in phase 2.
 - **The audio block's time** (`fm1_ticks()`) in GLOBAL's title, the worst of 2 s; the host prints its own. Measured on
   the host with callgrind: the whole `app_audio` ~290 instructions a sample with two keys held, the voice alone
   ~260-320 (Dinghy's sine: ~80; sloopDX's engines, which fit, ~1000-1500). Not yet measured on a device.
-- Names: `firmware/src/chronos.c`, `APP_NAME` and the loader's `SCREEN_NAME` = CHRONOS. The packages, the identity
+- Names: `firmware/src/helios.c`, `APP_NAME` and the loader's `SCREEN_NAME` = HELIOS. The packages, the identity
   (FM-1_990) and `STORE_MAGIC` stay Dinghy's until phase 4.
 - Tests: `tests/notes_test.c` (one, two, three keys, any let go, panic, legato, release, glide) and
   `tests/phrase_check.py` (C4, C4 + G4, C4 let go: the oscillators in the trace and in the WAV, the level), both in
@@ -43,10 +43,10 @@ Terracotta's design) and the roadmap in `specs/`.
   the tail rings), **SEQ = SYNC** (OSC2 hard-synced), **ARP = KILL** (HOLD off, every held note gone within a control
   block, the pedal's notes too; the echo's tail is left). PLAY no longer starts the transport and REC no longer taps the
   tempo: the transport runs from an incoming MIDI clock.
-- **The echo** (`firmware/src/chronos_fx.h`): OberVave's delay line with its tape slew and a low-pass in the feedback,
-  as a ping-pong after the voice; ChronOS has it at about a quarter (time ~370 ms, feedback 50). It sleeps 30 s after
+- **The echo** (`firmware/src/helios_fx.h`): OberVave's delay line with its tape slew and a low-pass in the feedback,
+  as a ping-pong after the voice; HeliOS has it at about a quarter (time ~370 ms, feedback 50). It sleeps 30 s after
   its send closes. On the host, the whole audio block is now ~410 instructions a sample (callgrind, the phrase).
-- **The tunnel** (`firmware/src/chronos_tunnel.h`, the mechanics from Meldream's `mel_tunnel.h`): twelve portals in gold
+- **The tunnel** (`firmware/src/chronos_tunnel.h`, since replaced by the sun, the mechanics from Meldream's `mel_tunnel.h`): twelve portals in gold
   fading to bronze, their shape from the two waveforms morphed by MIX, the twist from the detune, the spacing from the
   footages, the depth of gold from the cutoff; a sunburst whose rays grow with resonance and turn with the travel; a
   wave per note struck; sparks from the echo and a burst on DELAY THROW; HOLD keeps the waves lit, KILL cuts them.
@@ -58,18 +58,42 @@ Terracotta's design) and the roadmap in `specs/`.
   `tests/host.c`. The main loop is now `app_init()` + `app_loop()`.
 - Tests: `tests/stage_check.py` (HOLD keeps two notes after the keys are let go, KILL ends them; the tunnel's states to
   `build/host/tunnel-sheet.png`), `tests/emu_check.mjs` (the wasm in Node: plays, HOLD, KILL, the screen; skipped
-  without node or a built emulator). `tests/phrase_check.py` checks the voice dry (`HOST_CFLAGS=-DCHRONOS_DRY`) and the
+  without node or a built emulator). `tests/phrase_check.py` checks the voice dry (`HOST_CFLAGS=-DHELIOS_DRY`) and the
   echo's tail separately.
 
-**Phase 3, under way: the hall and SPACE.**
+**Renamed: Chronos is now Helios** (2026-12-09; the repository is [starmojo/Helios](https://github.com/starmojo/Helios)).
+The sources (`helios.c`, `helios_*.h`, `helios_tables.h`), the name on the screen and the update loader's screen, the
+factory sound (HeliOS), the emulator (`build/emu/helios.wasm`) and the documents follow. The package identity,
+STORE_MAGIC and the output file names stay Dinghy's until phase 4.
 
-- **A hall reverb** (`firmware/src/chronos_hall.h`): Felucca's HALL as Meldream carries it, at 22.05 kHz: two
+**Phase 3, under way: the hall, SPACE, ENV, LFO, EDIT and the sun.**
+
+- **The sun on HOME** (`firmware/src/helios_sun.h`) replaces the Art Deco tunnel, and the stage frame, rules,
+  chevrons and beads are gone: a gold sun drawn like an engraving on black. It breathes with the amp; 120 fine rays
+  (cutoff: bronze to gold; OSC2's detune makes them shimmer) and 24 long rays (resonance: longer; straight for a pulse,
+  flames for a saw) turn with the pitch; MIX slides a dark moon over it up to a full eclipse; OSC1 and OSC2 are planets
+  on their footages' orbits; a struck note sends a flare; HOLD gilds the rim and the rays, SYNC makes them flicker; the
+  echo throws dust. `tests/scripts/tunnel.txt` is now `stage.txt`, rendered to `build/host/stage-sheet.png`.
+- **LIGHTS and the scale guide, from Meldream** (FM-1): GLO again opens LIGHTS (BRIGHT 0-100 %, AREA: all, the page
+  buttons, the keys, or the stage buttons), again SCALE (the guide on, ROOT, one of 11 scales and modes: the scale's
+  keys keep the backlight, by the sounding pitch; every key still plays). Saved in flash (settings version 3, version
+  2's carried over). The emulator shows the backlight. Meldream's idle wave is not taken (it needs a hal/ change).
+  `tests/lights_check.py` checks the pulse, the guide's keys and AREA.
+- Three other looks were built and compared (an eclipse print, the moon's phases, an orrery); the author kept the
+  sun above. The overlay's text sits on small black plates, so the rays may pass under it.
+- **ENV, LFO and EDIT pages** with their graphs: ENV · FILTER (attack, decay, sustain, release) and ENV · DEPTH AMP
+  (depth, key tracking, amp attack, amp release), the envelope drawn with a point riding it; MOD · LFO (rate in Hz,
+  shape, the depth to the destination K4 picks: pitch, cutoff, pulse width, amp), its wave and phase; EDIT · OSC (both
+  waves, pulse width, noise) and EDIT · GLIDE (both glides, SYNC, drive), the two waveforms with sync and footage. The
+  ENV, LFO and EDIT LEDs light on their pages. Times show in ms or s, the LFO in Hz.
+
+- **A hall reverb** (`firmware/src/helios_hall.h`): Felucca's HALL as Meldream carries it, at 22.05 kHz: two
   diffusers, eight lines feeding each other through a Paley matrix, four of them drifting, four through TONE's low-pass.
   SIZE sets RT60 = 0.5 s x 2^(SIZE / 30) (0.5 .. 9.4 s), TONE dark to bright, MIX squared up to all wet. It comes after
   the echo; the bass below ~450 Hz is halved on its way in, so the dry voice keeps the low end. It sleeps 25 s after its
-  input fell silent. ChronOS has a little of it (~2.8 s, about 8 % wet).
+  input fell silent. HeliOS has a little of it (~2.8 s, about 8 % wet).
 - **FX = SPACE**: the echo's page (K1 time, K2 feedback, K3 tone, K4 mix) and, FX again or SELECT turned, the hall's
-  (K1 size as its RT60, K2 tone, K3 mix), with their graphs in the Deco frame (the repeats, the reflections), which
+  (K1 size as its RT60, K2 tone, K3 mix), with their graphs (the repeats, the reflections), which
   fill in as a struck note is heard. The FX LED lights on them.
 - On the host the whole audio block is ~790 instructions a sample (-O2; ~870 -Os), the hall ~375 of it; sloopDX's
   engines, which fit, ~1000-1500. Not measured on a device.

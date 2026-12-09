@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* A fake FM-1 in the browser: Chronos (firmware/src/chronos.c) compiled to WebAssembly, unchanged, against this file
+/* A fake FM-1 in the browser: Helios (firmware/src/helios.c) compiled to WebAssembly, unchanged, against this file
  * instead of the hardware. Built with DINGHY_HOST and DINGHY_WEB: platform.c includes tests/host.c, which includes
  * this file in its place (platform.c stays Dinghy's). The page's AudioWorklet asks for audio; producing it runs the
  * device's clock forward a millisecond at a time: the app's main loop once per millisecond (app_loop), its audio ISR
@@ -8,7 +8,7 @@
  * From Meldream's web/emu/fm1_web.c (starmojo/meldream, GPL-3.0), whose idea (the device clock driven by the audio
  * the worklet asks for) is X0X's / Felucca's / FoMni's web/emu. Not here: USB, the updater, the flash (but for the
  * settings, kept by the page), the SMK-37.
- *   web/emu/build.sh  ->  build/emu/{chronos.wasm, index.html, worklet.js} */
+ *   web/emu/build.sh  ->  build/emu/{helios.wasm, index.html, worklet.js} */
 #include <stdint.h>
 
 #ifndef APP_NAME
@@ -51,6 +51,13 @@ static void fm1_led_key(uint32_t id, int on)
     }
 }
 static void fm1_led_key_glow(uint32_t id, int on) { (void)id; (void)on; }
+static uint32_t web_bg[2], web_bg_ns;           /* the backlight, as web_led, and its pulse (ns, 4000 = BRIGHT 100 %) */
+static void fm1_led_backlight(uint32_t buttons, uint32_t keys, uint32_t ns)   /* (Meldream's web/emu) */
+{
+    web_bg[0] = buttons | keys << 14;
+    web_bg[1] = keys >> 18;
+    web_bg_ns = ns;
+}
 
 /* the screen: 240 x 240 RGB565 */
 static uint16_t web_fb[240 * 240];
@@ -187,6 +194,8 @@ EXPORT void web_midi(uint32_t st, uint32_t d1, uint32_t d2)
 EXPORT uint16_t *web_screen(void) { return web_fb; }
 EXPORT uint32_t web_screen_draws(void) { return web_draws; }
 EXPORT uint32_t web_leds(uint32_t half) { return web_led[half & 1u]; }
+EXPORT uint32_t web_backlight(uint32_t half) { return web_bg[half & 1u]; }
+EXPORT uint32_t web_backlight_ns(void) { return web_bg_ns; }
 EXPORT uint8_t *web_settings(void) { return web_set; }
 EXPORT int32_t web_settings_len(void) { return web_set_len; }
 EXPORT uint32_t web_settings_capacity(void) { return sizeof web_set; }

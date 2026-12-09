@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The browser emulator without a browser (specs/roadmap.md, phase 2 exit): build/emu/chronos.wasm (web/emu/build.sh)
+// The browser emulator without a browser (specs/roadmap.md, phase 2 exit): build/emu/helios.wasm (web/emu/build.sh)
 // driven as web/emu/worklet.js drives it, in Node. Boots, plays C4, HOLD keeps it after the key is let go, KILL ends
 // it; the screen shows HOME (gold on the stage, the strip drawn), the PLAY LED follows HOLD.
-//   node tests/emu_check.mjs [build/emu/chronos.wasm]
+//   node tests/emu_check.mjs [build/emu/helios.wasm]
 import { readFileSync } from "node:fs";
 
-const path = process.argv[2] || "build/emu/chronos.wasm";
+const path = process.argv[2] || "build/emu/helios.wasm";
 const { instance } = await WebAssembly.instantiate(readFileSync(path), {});
 const ex = instance.exports;
 let fail = 0;
@@ -37,7 +37,7 @@ for (let i = 0; i < 240 * 124; i++) {            // gold: red and green well abo
   if (r > 18 && g > 30 && b < r - 6) gold++;
 }
 for (let i = 240 * 124; i < 240 * 240; i++) if (fb[i] !== fb[240 * 239]) strip++;
-check(gold > 500, `screen: the tunnel in gold (${gold} px)`);
+check(gold > 500, `screen: the sun in gold (${gold} px)`);
 check(strip > 500, `screen: the strip drawn (${strip} px)`);
 tap(PLAY);
 check((ex.web_leds(0) >>> PLAY & 1) === 1, "HOLD on: the PLAY LED lit");

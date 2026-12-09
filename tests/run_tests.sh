@@ -25,14 +25,15 @@ run "SMK-37: velocity, a pad, an outer key, the pitch wheel" env BOARD=smk37 sh 
 run "FM-1 basics: GLOBAL page, click, HOLD, a MIDI clock, bend, sustain, CC 7, all notes off" sh tests/run_host.sh tests/scripts/basics.txt
 run "MIDI clock sync: locked to a master for 5 minutes, no drift (kit_clock.h)" python3 tests/clock_sync_test.py
 $CC -Ifirmware/src -Ifirmware/gen -o "$OUT/notes_test" tests/notes_test.c
-run "Chronos notes: one, two, three keys, any let go; legato, the shared release, glide (chronos_notes.h, chronos_voice.h)" "$OUT/notes_test"
-run "Chronos phrase: C4, C4 + G4, C4 let go: OSC1 / OSC2 in the trace and in the WAV, the level" python3 tests/phrase_check.py
-run "Chronos hall: RT60 at two sizes, stereo, no clip, the tail ends in silence (chronos_hall.h)" python3 tests/hall_check.py
-run "Chronos stage: HOLD keeps, KILL ends; the tunnel's states as PNGs (build/host/tunnel-sheet.png)" python3 tests/stage_check.py
-if command -v node >/dev/null && [ -f build/emu/chronos.wasm ]; then
-    run "Chronos in the browser emulator (build/emu/chronos.wasm in Node): plays, HOLD, KILL, the screen" node tests/emu_check.mjs
+run "Helios notes: one, two, three keys, any let go; legato, the shared release, glide (helios_notes.h, helios_voice.h)" "$OUT/notes_test"
+run "Helios phrase: C4, C4 + G4, C4 let go: OSC1 / OSC2 in the trace and in the WAV, the level" python3 tests/phrase_check.py
+run "Helios hall: RT60 at two sizes, stereo, no clip, the tail ends in silence (helios_hall.h)" python3 tests/hall_check.py
+run "Helios lights: BRIGHT, AREA, the scale guide lights its keys (GLOBAL > LIGHTS, SCALE)" python3 tests/lights_check.py
+run "Helios stage: HOLD keeps, KILL ends; the screen's states as PNGs (build/host/stage-sheet.png)" python3 tests/stage_check.py
+if command -v node >/dev/null && [ -f build/emu/helios.wasm ]; then
+    run "Helios in the browser emulator (build/emu/helios.wasm in Node): plays, HOLD, KILL, the screen" node tests/emu_check.mjs
 else
-    echo "== browser emulator: skipped (needs node and build/emu/chronos.wasm: web/emu/build.sh)"
+    echo "== browser emulator: skipped (needs node and build/emu/helios.wasm: web/emu/build.sh)"
 fi
 $CC -Ifirmware/hal -Ifirmware/src -o "$OUT/backup_test" tests/backup_test.c
 run "backup over SysEx: HELLO, READ, ERASE, WRITE, DONE, the region guard (kit_backup.h)" "$OUT/backup_test"

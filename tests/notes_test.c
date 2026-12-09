@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Chronos: the held notes and the paraphonic assignment (chronos_notes.h), and how the voice takes them
- * (chronos_voice.h): legato envelopes, the shared release, each oscillator's glide with the offsets after it.
+/* Helios: the held notes and the paraphonic assignment (helios_notes.h), and how the voice takes them
+ * (helios_voice.h): legato envelopes, the shared release, each oscillator's glide with the offsets after it.
  *   cc -O1 -Wall -Ifirmware/src -Ifirmware/gen -o build/host/notes_test tests/notes_test.c && build/host/notes_test */
 #include <stdio.h>
 #include <string.h>
-#include "chronos_voice.h"
+#include "helios_voice.h"
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -90,7 +90,7 @@ static void test_voice(void)
 {
     static cv_patch_t p;
     uint32_t i, inc0, prev, dips = 0;
-    p = CV_CHRONOS;
+    p = CV_HELIOS;
     p.v[CP_VINTAGE] = 0;                        /* no drift: exact pitches */
     cv_p = &p;
     memset(&cv, 0, sizeof cv);

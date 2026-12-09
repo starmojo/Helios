@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Chronos's stage controls on the host (specs/stage-ui.md): runs tests/run_host.sh tests/scripts/tunnel.txt and
-checks the voice's trace (chronos.c, host builds: "osc LO HI held N"):
+"""Helios's stage controls on the host (specs/stage-ui.md): runs tests/run_host.sh tests/scripts/stage.txt and
+checks the voice's trace (helios.c, host builds: "osc LO HI held N"):
   - HOLD (PLAY) keeps both notes sounding after the keys are let go;
   - KILL (ARP) ends them at once (within a control block or two);
-then tiles every shot the script asks for into build/host/tunnel-sheet.png (specs/screen.md#validation: idle, one
+then tiles every shot the script asks for into build/host/stage-sheet.png (specs/screen.md#validation: idle, one
 note, two notes, HOLD, SYNC, DELAY THROW, KILL, footages, octave and transpose, GLOBAL) to look at."""
 import re
 import subprocess
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PIL import Image
 
-SCRIPT = "tests/scripts/tunnel.txt"
+SCRIPT = "tests/scripts/stage.txt"
 KEYS_UP, KILL = 1600, 2800                      # (the script: the keys let go under HOLD; ARP tapped)
 
 
@@ -38,8 +38,8 @@ def main():
     sheet = Image.new("RGB", (240 * 5, 240 * ((len(shots) + 4) // 5)))
     for i, t in enumerate(shots):
         sheet.paste(Image.open(f"build/host/dinghy-{t}.png").resize((240, 240)), ((i % 5) * 240, (i // 5) * 240))
-    sheet.save("build/host/tunnel-sheet.png")
-    print(f"{len(shots)} shots -> build/host/tunnel-sheet.png")
+    sheet.save("build/host/stage-sheet.png")
+    print(f"{len(shots)} shots -> build/host/stage-sheet.png")
     print("stage: " + ("FAIL" if fail else "ok"))
     return 1 if fail else 0
 

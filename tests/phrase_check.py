@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Chronos's phase 1 exit (specs/roadmap.md): the phrase C4, then C4 + G4, then let go of C4, on the host.
+"""Helios's phase 1 exit (specs/roadmap.md): the phrase C4, then C4 + G4, then let go of C4, on the host.
 
 Runs tests/run_host.sh tests/scripts/phrase.txt and checks two things:
-  - the voice's own trace (chronos.c, host builds: "osc LO HI held N"): OSC1 / OSC2 on C4 / C4, C4 / G4, G4 / G4;
+  - the voice's own trace (helios.c, host builds: "osc LO HI held N"): OSC1 / OSC2 on C4 / C4, C4 / G4, G4 / G4;
   - the sound itself (build/host/dinghy.wav): in each part, the oscillators' fundamentals are there and the ones
-    that left are gone. ChronOS (the factory sound): OSC1 a saw at 8', OSC2 a square at 16' (an octave down).
+    that left are gone. HeliOS (the factory sound): OSC1 a saw at 8', OSC2 a square at 16' (an octave down).
 Also the level: peaks under full scale, nothing clipped, no level drop when the second note joins.
-The voice is checked dry (HOST_CFLAGS=-DCHRONOS_DRY: the echo off, its repeats would carry the notes that left);
-then the phrase again with ChronOS's echo: its tail rings after the last note, and nothing clips."""
+The voice is checked dry (HOST_CFLAGS=-DHELIOS_DRY: the echo off, its repeats would carry the notes that left);
+then the phrase again with HeliOS's echo: its tail rings after the last note, and nothing clips."""
 import os
 import math
 import struct
@@ -59,7 +59,7 @@ def rms_db(x):
 
 
 def main():
-    r = render("-DCHRONOS_DRY")
+    r = render("-DHELIOS_DRY")
     if not r:
         return 1
     out, left = r

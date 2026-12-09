@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status** · 2026-12-08: preparation done, phase 1 passed its exit on the host. Phase 2 is built: its host PNGs are in (`tests/stage_check.py`) and the emulator passes a headless check in Node (`tests/emu_check.mjs`); the HOME steps by hand in a browser are still open. Phase 3 started on request before that: the hall and the FX pages are in. Each phase ends with its exit check; do not start the next one before it passes.
+**Status** · 2026-12-08: preparation done, phase 1 passed its exit on the host. Phase 2 is built: its host PNGs are in (`tests/stage_check.py`) and the emulator passes a headless check in Node (`tests/emu_check.mjs`); the HOME steps by hand in a browser are still open. Phase 3 started on request before that: the hall, the FX, ENV, LFO and EDIT pages with their graphs, and the sun on HOME (it replaced the tunnel at the author's request, 2026-12-09) are in. The project was renamed from Chronos to Helios on 2026-12-09. Each phase ends with its exit check; do not start the next one before it passes.
 
 ## Preparation
 
@@ -12,11 +12,11 @@
 ## Phase 1 — Sound on Dinghy
 
 - **Build:**
-  - rename the app: `firmware/src/chronos.c` replaces `dinghy.c`;
-  - `APP_NAME` and `SCREEN_NAME` = `CHRONOS`;
-  - `chronos_voice.h`, OberVave's engine reduced to one voice;
-  - `chronos_notes.h`, the held-note stack and the paraphonic assignment ([voice](voice.md#note-assignment));
-  - the keybed, MIDI through `kit_midi.h`, and the factory sound `ChronOS` as the default.
+  - rename the app: `firmware/src/helios.c` replaces `dinghy.c`;
+  - `APP_NAME` and `SCREEN_NAME` = `HELIOS`;
+  - `helios_voice.h`, OberVave's engine reduced to one voice;
+  - `helios_notes.h`, the held-note stack and the paraphonic assignment ([voice](voice.md#note-assignment));
+  - the keybed, MIDI through `kit_midi.h`, and the factory sound `HeliOS` as the default.
 - **Exit:**
   - a host WAV of C4, then C4 + G4, then release C4 has OSC1 and OSC2 on the expected notes;
   - the audio block is measured with `fm1_ticks()` on the host model;
@@ -28,12 +28,12 @@
   - HOME with K1–K4;
   - both footage encoders, octave and transpose;
   - HOLD, KILL, DELAY THROW (with a first echo);
-  - `chronos_tunnel.h` from Meldream, driven by the voice ([screen](screen.md));
+  - `chronos_tunnel.h` from Meldream (replaced by the sun in phase 3), driven by the voice ([screen](screen.md));
   - the browser emulator from Meldream's `web/emu`.
-- **Built** (2026-12-08): HOME's K1–K4, the footages, octave and transpose, HOLD, KILL, DELAY THROW, SYNC on SEQ, a ping-pong echo from OberVave's delay (`chronos_fx.h`), the tunnel, GLOBAL inside the Deco frame, and `web/emu/` (`web/emu/build.sh`, Zig's clang). `tests/stage_check.py` renders the tunnel states to `build/host/tunnel-sheet.png` and checks HOLD and KILL in the voice's trace; `tests/emu_check.mjs` runs the wasm in Node.
+- **Built** (2026-12-08): HOME's K1–K4, the footages, octave and transpose, HOLD, KILL, DELAY THROW, SYNC on SEQ, a ping-pong echo from OberVave's delay (`helios_fx.h`), the tunnel, GLOBAL inside the Deco frame, and `web/emu/` (`web/emu/build.sh`, Zig's clang). `tests/stage_check.py` renders the tunnel states to `build/host/tunnel-sheet.png` and checks HOLD and KILL in the voice's trace; `tests/emu_check.mjs` runs the wasm in Node.
 - **Exit:**
   - the HOME steps of the [hardware validation](stage-ui.md#hardware-validation) pass in the emulator;
-  - host PNGs of the tunnel states listed in the screen spec.
+  - host PNGs of the stage states listed in the screen spec.
 
 ## Phase 3 — The Erebus voice
 
@@ -43,7 +43,7 @@
   - filter ADSR, key tracking, LFO;
   - the lo-fi echo character, chorus, phaser, reverb;
   - the ENV, LFO, FX, EDIT and GLO pages with their graphs;
-  - the tunnel's sync flicker.
+  - the sun's sync flicker (built: the long rays flicker).
 - **Exit:**
   - the [voice validation](voice.md#validation) phrases sound right against the Erebus reference;
   - the audio block stays under half of 5.8 ms;
@@ -52,12 +52,12 @@
 ## Phase 4 — Storage and release
 
 - **Build:**
-  - presets in blobs, with a Chronos format and SAVE;
+  - presets in blobs, with a Helios format and SAVE;
   - settings;
-  - `kit_backup.h` with a Chronos tag;
+  - `kit_backup.h` with a Helios tag;
   - package identity;
   - the loader screen;
-  - the README rewritten for Chronos;
+  - the README rewritten for Helios;
   - a CI release.
 - **Exit:** on a physical FM-1, in order:
   1. install;
@@ -84,16 +84,16 @@
   - `STORE_MAGIC` in `firmware/src/store.h`, derived from the name (for example `CHRN`);
   - an SMK-37 `DATA_FAMILY` of its own.
 - **Names:**
-  - `chronos-X.Y.fwsc`;
+  - `helios-X.Y.fwsc`;
   - `SCREEN_COLOUR` = `C_GOLD` (RGB 212, 175, 55; RGB565 `0xD566`);
   - a logo of its own, replacing `assets/logo.svg`;
-  - the Firmware Hub list is unchecked for the name (a GitHub search on 2026-12-08 found no FM-1 firmware named Chronos).
+  - the Firmware Hub list is unchecked for the name (a GitHub search on 2026-12-08 found no FM-1 firmware named Helios).
 - **Credits:** add each source to `LICENSING.md`. Felucca, SLOOP and Dinghy are already there; add OberVave, Meldream, FMEL-1 and Terracotta when code is taken.
 
 ## Risks
 
-- **No hardware run yet.** Neither Terracotta nor Chronos has run on a physical FM-1. Dinghy 0.3 was tested on one; later Dinghy versions on the host and inside OberVave.
-- **CPU.** One voice, echo, chorus and reverb should fit in half the block. On the host (callgrind, the phrase with ChronOS): ~290 instructions a sample for the whole audio block with the voice in phase 1, ~410 with the echo in phase 2, ~790 (-O2) to ~870 (-Os) with the hall in phase 3, of which the hall is ~375 (sloopDX's engines, which fit the chip, ~1000-1500); chorus and phaser are not in yet and nothing is measured on a device. If the device's block time runs over half, the hall is the part to move to the second core. OberVave's second core is the fallback.
-- **Tunnel frame time.** Meldream has not measured it on hardware; drawing must not delay MIDI (`LCD_IDLE`). Chronos draws the stage every 50 ms and the strip only when a value changes; neither is measured on a device.
-- **OberVave coupling.** Resolved for the voice: its DSP blocks came over unchanged, the voice arithmetic was rewritten around one voice. The effects (`obv_fx.h`) read OberVave's patch and tempo and share the second core's job; the echo got the same treatment in phase 2 (its delay line, slew and tone kept, the rest rewritten on the Chronos patch), chorus and reverb still need it in phase 3.
-- **Factory sound.** `ChronOS` (Terracotta's `TERRACOTTA`) will change character with the new oscillators and filter; tune by ear.
+- **No hardware run yet.** Neither Terracotta nor Helios has run on a physical FM-1. Dinghy 0.3 was tested on one; later Dinghy versions on the host and inside OberVave.
+- **CPU.** One voice, echo, chorus and reverb should fit in half the block. On the host (callgrind, the phrase with HeliOS): ~290 instructions a sample for the whole audio block with the voice in phase 1, ~410 with the echo in phase 2, ~790 (-O2) to ~870 (-Os) with the hall in phase 3, of which the hall is ~375 (sloopDX's engines, which fit the chip, ~1000-1500); chorus and phaser are not in yet and nothing is measured on a device. If the device's block time runs over half, the hall is the part to move to the second core. OberVave's second core is the fallback.
+- **Stage frame time.** Not measured on hardware; drawing must not delay MIDI (`LCD_IDLE`). Helios draws the stage every 50 ms and the strip only when a value changes; neither is measured on a device.
+- **OberVave coupling.** Resolved for the voice: its DSP blocks came over unchanged, the voice arithmetic was rewritten around one voice. The effects (`obv_fx.h`) read OberVave's patch and tempo and share the second core's job; the echo got the same treatment in phase 2 (its delay line, slew and tone kept, the rest rewritten on the Helios patch), chorus and reverb still need it in phase 3.
+- **Factory sound.** `HeliOS` (Terracotta's `TERRACOTTA`) will change character with the new oscillators and filter; tune by ear.

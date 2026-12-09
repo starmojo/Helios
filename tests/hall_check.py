@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Chronos's hall (firmware/src/chronos_hall.h) on the host: runs tests/scripts/hall.txt (the voice alone, the hall's
+"""Helios's hall (firmware/src/helios_hall.h) on the host: runs tests/scripts/hall.txt (the voice alone, the hall's
 MIX turned up on the SPACE page) and checks, after a short C4:
   - the decay: RT60 measured from the tail (T30, x 2) within 25 % of SIZE's 0.5 s x 2^(SIZE / 30), at SIZE 75 and 30;
   - it is a stereo hall: left and right tails not alike (correlation under 0.5);
@@ -41,7 +41,7 @@ def measure(left, start_ms, span_ms):
 
 
 def main():
-    env = dict(os.environ, HOST_CFLAGS="-DCHRONOS_DRY")
+    env = dict(os.environ, HOST_CFLAGS="-DHELIOS_DRY")
     out = subprocess.run(["sh", "tests/run_host.sh", "tests/scripts/hall.txt"], capture_output=True, text=True, env=env)
     if out.returncode:
         print(out.stdout, out.stderr)

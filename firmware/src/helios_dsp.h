@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 zvenson (OberVave, firmware/src/obv_dsp.h v3.8); taken unchanged for Chronos but for the
+ * Copyright (C) 2026 zvenson (OberVave, firmware/src/obv_dsp.h v3.8); taken unchanged for Helios but for the
  * unused svf_lp() */
 /* OberVave DSP building blocks, all fixed point (no FPU, no 64-bit division on the chip).
  * Oscillators: naive saw / pulse with polyBLEP corrections applied as discontinuity events, one sample late:
@@ -7,7 +7,7 @@
  * H/2 * t^2 to the previous sample and takes H/2 * (1-t)^2 from the current one. A natural wrap and a
  * hard-sync reset are the same event, so one piece of code serves both. */
 #pragma once
-#include "chronos_tables.h"
+#include "helios_tables.h"
 
 static inline int32_t clampi(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
 
