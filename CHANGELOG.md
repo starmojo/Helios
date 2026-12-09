@@ -111,10 +111,10 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
   with its graph; until now they shared a page and one amount each. Older presets get the new knobs at their factory
   values.
 - **SPACE shows the echo and the hall live** (the author: the old graphs played once a note and then stood still),
-  each chosen from mock-ups: the echo is a spiral galaxy: each note struck takes one of ten arms (the
-  oldest is retriggered past ten) and a pulse runs out along it, lighting each repeat's bead as it sounds, every TIME,
-  another every TIME while the note is held; a held note keeps its arm lit, a let-go one's darkness runs out along it (a meteor shower, then an orbit of beads,
-  read badly); the hall a planet's magnetic field whose lines are moments of
+  each chosen from mock-ups: the echo is a spiral galaxy of dim threads: each note struck takes one
+  of ten arms (the oldest is retriggered past ten) and pulses of light run out along it, a glowing stretch as long as
+  TIME, one at the strike and another every TIME while the note is held, fading repeat by repeat (a meteor shower,
+  then an orbit of beads, read badly; beads turned to mush under a throw); the hall a planet's magnetic field whose lines are moments of
   the tail, inner early, outer late, each lit by how loud the hall was that long ago; it lives while it sounds: crests roll
   outward through the lit lines and gilt grains flow along them, pole to pole (rings before it stood still).
 - **The echo is mono** (the author plays Helios into one input, where the ping-pong lost every other repeat): one
