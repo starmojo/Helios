@@ -8,7 +8,8 @@
  *              filter closed, gold open), shimmering at a beat with OSC2's detune; 24 long rays, longer with the amp:
  *              straight for a pulse, flames for a saw, both alternating. They turn with the pitch, nearly still in
  *              silence; SYNC makes the long rays flicker
- *   moon       the filter: a dark disc that slides over the sun as CUTOFF closes, a full eclipse at 0, beside it open
+ *   moon       the filter: a dark disc over the sun at CUTOFF 0 (a full eclipse); as the filter opens it swings off
+ *              counter-clockwise on an arc (down, then out to the right), clear of the sun from about half way, gone
  *   orbits     one per footage (4' innermost, 32' outermost); OSC1 and OSC2 are planets on their footages' orbits,
  *              circling faster the higher they play. A planet shows its wave: a saw is a full disc with a ring, a pulse
  *              a disc lit from the left as far as its pulse width, both a lit part and a ring; brighter the more of it
@@ -16,7 +17,7 @@
  *   stars      one per effect, there while its mix is up, brighter the more: ECHO (top left) with a trail of its
  *              repeats (FEEDBACK), HALL (top right) in a halo (SIZE), CHORUS (bottom left) twins swaying apart at its
  *              rate, PHASER (bottom right) turning with its sweep, TREMOLO (top middle) pulsing with its level
- *   modulation the LFO moves what its destinations are: PITCH bobs the sun up and down, CUT slides the moon, PWM
+ *   modulation the LFO moves what its destinations are: PITCH bobs the sun up and down, CUT swings the moon, PWM
  *              swings the pulse planets' lit part, AMP breathes the disc. CHORUS sways the fine rays, PHASER sweeps two
  *              dark notches round the corona, TREMOLO dims the disc as it dips the level (SPREAD leans the sun to the
  *              louder side); each by its depth
@@ -98,7 +99,8 @@ static const int16_t ORBIT_RX[4] = {112, 92, 72, 54};   /* by footage: 32' 16' 8
 static struct {
     uint32_t started, last_frame, turn, shimmer, attacks_seen, kills_seen, orbit[2];
     int32_t speed, glow, moon;
-    int32_t m_dx, m_dy, m_moon, m_pw, m_r, m_dim;   /* the modulation this frame: px, px, px, PW steps, px, 0..32767 */
+    int32_t m_dx, m_dy, m_moon, m_pw, m_r, m_dim;   /* the modulation this frame: px, px, CUTOFF steps, PW steps, px,
+                                                 * 0..32767 */
     uint32_t flare[NFLARE];                     /* when each flare started (fm1_ms | 1), 0 free */
 } sun;
 
@@ -259,10 +261,18 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
     disc(cx, cy, r, mix565(mix565(C_GILT, C_GOLD, 6u), C_BRONZE, dim), mix565(C_GOLD, C_BRONZE, dim));   /* the sun
                                                  * (TREMOLO dims it), its rim, the moon (CUTOFF, the LFO's CUT on it) */
     ellipse(cx, cy, r + 1, r + 1, hold ? C_GILT : mix565(C_GOLD, C_BRONZE, 8u), 0, 0);
-    if (sun.moon + sun.m_moon > -(2 * r + 6)) {
-        int32_t mx = cx + clampi(sun.moon + sun.m_moon, -(2 * r + 6), 0);
-        disc(mx, cy - 1, r + 1, C_MOON, C_GROUND);
-        ellipse(mx, cy - 1, r + 1, r + 1, mix565(C_GROUND, C_BRONZE, 6u), 0, 0);
+    {                                           /* the moon on a circle through the sun's centre, 3r / 2 across: at
+                                                 * the centre when closed, round it counter-clockwise on the screen
+                                                 * (down, then right) as it opens; clear of the sun from ~CUTOFF 62,
+                                                 * gone once a few px clear */
+        int32_t c = clampi(sun.moon / 256 + sun.m_moon, 0, 127), rho = r * 3 / 2, dx, dy;
+        uint32_t ph = 0x80000000u + (uint32_t)c * (0x80000000u / 127u);
+        int32_t mx = cx + rho + cs(ph, rho), my = cy - 1 - sn(ph, rho);
+        dx = mx - cx; dy = my - cy;
+        if (dx * dx + dy * dy < (2 * r + 6) * (2 * r + 6)) {
+            disc(mx, my, r + 1, C_MOON, C_GROUND);
+            ellipse(mx, my, r + 1, r + 1, mix565(C_GROUND, C_BRONZE, 6u), 0, 0);
+        }
     }
     ell_hole = r + 3;
     for (i = 0; i < 4u; i++)                    /* the orbits' near halves, the planets in front */
@@ -279,7 +289,7 @@ static void sun_frame(uint32_t hold)
     int32_t level = cv_ui_level, target = 6553, cx, cy, g, mt;
     int32_t fine = (int32_t)pv[CP_O2_FINE] - 64, beat = fine < 0 ? -fine : fine;
 
-    mt = -(2 * 24 + 10) * (int32_t)pv[CP_CUTOFF] / 127;   /* the moon's offset: CUTOFF 0 over the sun, 127 off it */
+    mt = (int32_t)pv[CP_CUTOFF] * 256;          /* the moon's place: CUTOFF, Q8 (it glides there) */
     if (!sun.started) { sun.started = 1; elapsed = 0; sun.speed = target; sun.moon = mt; sun.orbit[1] = 0x90000000u; }
     if (elapsed > 100u) elapsed = 100u;
     sun.last_frame = fm1_ms;
@@ -322,7 +332,7 @@ static void sun_frame(uint32_t hold)
         int32_t wl = trm_dip(trm_ph, pv[CP_TRM_SHAPE]), wr = trm_dip(trm_ph + 0x80000000u, pv[CP_TRM_SHAPE]);
         wr = wl + (((wr - wl) * (int32_t)pv[CP_TRM_SPREAD]) >> 7);
         sun.m_dy = lfo * pv[CP_LFO_PITCH] / 127 * 5 / 128;   /* (up to +-5 px) */
-        sun.m_moon = lfo * pv[CP_LFO_FLT] / 127 * 29 / 128;
+        sun.m_moon = lfo * pv[CP_LFO_FLT] / 127 * 63 / 128;   /* (up to half the way) */
         sun.m_pw = lfo * pv[CP_LFO_PWM] / 127 * 60 / 128;
         sun.m_r = lfo * pv[CP_LFO_AMP] / 127 * 3 / 128;
         sun.m_dim = (wl + wr) / 2 * td / 127;

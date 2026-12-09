@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Helios's echo (firmware/src/helios_fx.h) on the host: runs tests/scripts/echo.txt (the voice alone, one short C4
 into the echo at FEEDBACK 100, MIX 100) and checks its repeats, one echo time apart:
-  - they ping-pong: the first on the left, the second on the right, and so on;
+  - they are mono: the left and the right sample for sample the same (the author plays Helios into one input);
   - each is quieter, darker (less of its energy in the treble) and thinner (less of it in the bass, the loop's
-    high-pass) than the one two before it on the same side;
+    high-pass) than the one before;
   - nothing clipped, and the tail ends in silence (exact zeros, not a hum of the last bits) well before the throw;
   - DELAY THROW (REC held 4 s, its feedback past 1): the echo keeps itself going (the last second as loud as the one
     before, or louder), never clips, and after REC is let go it dies away to silence before the end."""
@@ -55,16 +55,14 @@ def main():
     for k in range(1, 7):
         a, b = HIT + k * T - T // 8, HIT + (k + 1) * T - T // 8
         l, r = left[a:b], right[a:b]
-        side, x = ("L", l) if energy(l) > energy(r) else ("R", r)
-        reps.append((side, 10 * math.log10(energy(x) / len(x) / 32767 ** 2), share_hi(x), share_lo(x)))
-    for k, (side, db, hi, lo) in enumerate(reps, 1):
-        want = "L" if k % 2 else "R"
-        ok = side == want
-        if k > 2:
-            p = reps[k - 3]
+        reps.append((l == r, 10 * math.log10(energy(l) / len(l) / 32767 ** 2), share_hi(l), share_lo(l)))
+    for k, (mono, db, hi, lo) in enumerate(reps, 1):
+        ok = mono
+        if k > 1:
+            p = reps[k - 2]
             ok = ok and db < p[1] and hi < p[2] and lo < p[3]
         fail |= not ok
-        print(f"repeat {k} {side}: {db:6.1f} dBFS, treble {hi:.4f}, bass {lo:.4f} {'ok' if ok else 'FAIL'}")
+        print(f"repeat {k} {'mono' if mono else 'L != R'}: {db:6.1f} dBFS, treble {hi:.4f}, bass {lo:.4f} {'ok' if ok else 'FAIL'}")
     clipped = sum(1 for v in lr if abs(v) >= 32767)
     first = lr[:2 * 8000 * FS // 1000]
     last = max(i for i, v in enumerate(first) if v) // 2 if any(first) else 0

@@ -601,9 +601,8 @@ static void stage_overlay(uint32_t foot_lit)
 /* the graphs, on black from x 14 to 226: gold curves, a bronze axis; a gilt point shows what runs now */
 #define G_X0 14
 #define G_W 212
-/* SPACE (both pages): ripples, live. Each note struck sends a gilt ring from the middle; the echo's repeats are rings
- * from the left and the right in turn (its ping-pong: the first repeat on the left), one every TIME, as bright as the
- * echo sounds then, so a held note, a long FEEDBACK or a throw keep them coming and they fade as the echo does. The
+/* SPACE (both pages): ripples, live. Each note struck sends a gilt ring from the middle; the echo's repeats are gold
+ * rings from the middle too (the echo is mono), one every TIME, as bright as the echo sounds then, so a held note, a long FEEDBACK or a throw keep them coming and they fade as the echo does. The
  * hall is a cloud of dust in a halo as wide as SIZE, as dense as the hall sounds now, drifting with MOD, coloured by
  * TONE. ECHO's page shows the rings bright and the cloud dim; HALL's the other way round */
 #define NRING 10u
@@ -633,8 +632,8 @@ static void stage_space(uint32_t hall_page)
         sp_next = fm1_ms + t_ms; sp_k = 1;
     }
     if ((int32_t)(fm1_ms - sp_next) > 1000) sp_next = fm1_ms;   /* (back on the page after a while) */
-    while ((int32_t)(fm1_ms - sp_next) >= 0) {  /* the repeats due: left, right, left ... while the echo sounds */
-        if (e16 && (pv[CP_DLY_MIX] || cv_fx_throw)) ring_add(sp_k & 1u ? 66 : 174, e16, 0u);
+    while ((int32_t)(fm1_ms - sp_next) >= 0) {  /* the repeats due, while the echo sounds */
+        if (e16 && (pv[CP_DLY_MIX] || cv_fx_throw)) ring_add(120, e16, 0u);
         sp_k++;
         sp_next += t_ms;
     }
@@ -659,17 +658,7 @@ static void stage_space(uint32_t hall_page)
         if (g) ellipse(sp_ring[i].x, 62, r, r * 3 / 5, mix565(C_GROUND, sp_ring[i].hit ? C_GILT : C_GOLD, g), 0, 0);
         if (g > 8u) ellipse(sp_ring[i].x, 62, r + 1, r * 3 / 5 + 1, mix565(C_GROUND, sp_ring[i].hit ? C_GILT : C_GOLD, g - 6u), 0, 0);   /* (loud: bolder) */
     }
-    /* the sides (the echo's) and the middle (the voice, as loud as it sounds) */
-    for (i = 0; i < 2u; i++) {
-        int32_t x = i ? 174 : 66;
-        uint32_t g = 3u;
-        for (n = 0; n < NRING; n++)             /* (lit by its latest ring) */
-            if (sp_ring[n].t0 && !sp_ring[n].hit && sp_ring[n].x == x) {
-                uint32_t age = (fm1_ms | 1u) - sp_ring[n].t0, v = sp_ring[n].amp * (RING_MS - age) / RING_MS;
-                if (age < RING_MS && v > g) g = v;
-            }
-        disc(x, 62, 2, mix565(C_GROUND, C_GOLD, g), mix565(C_GROUND, C_GOLD, g));
-    }
+    /* the middle: the voice, as loud as it sounds */
     disc(120, 62, 5, mix565(C_BRONZE, C_GILT, (uint32_t)clampi(lvl / 1500, 0, 16)), mix565(C_BRONZE, C_GOLD, (uint32_t)clampi(lvl / 1500, 0, 16)));
 }
 static int32_t e_neg(int32_t u)                 /* e^-u, u Q12 (0 .. 3): Q15 */
