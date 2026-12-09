@@ -603,79 +603,125 @@ static void stage_overlay(uint32_t foot_lit)
 #define G_W 212
 /* SPACE, live (the author chose these from mock-ups, 2026-12-09: the old graphs played once a note and then stood
  * still while the synth sounded).
- * ECHO: an orbit of beads (chosen 2026-12-09 over a timeline and a spiral, after meteors that read badly). Beads on
- * a half orbit from the horizon on the left over to the right: the first is the note, the others its repeats, sized by
- * how loud FEEDBACK leaves each (as many as stay above -26 dB, 3 to 12). On each note a comet sets out from the first
- * and reaches the k-th bead when the k-th repeat sounds, every TIME; each bead flashes as its repeat is heard, as
- * bright as the echo is then. TONE colours the beads; with MIX at 0 (no throw) they are dim and no comet runs.
+ * ECHO: a spiral galaxy (the author's idea, 2026-12-09, after an orbit of beads, meteors and ripples): ten arms curl
+ * out of one centre, the voice. Each note struck takes an arm (its own again if it is still lit there, else a free
+ * one, else the oldest: a retrigger, so at most ten tails at once and the cost stays bounded). The echo works all the
+ * time, so an arm shows what its note fed in: its k-th bead is the k-th repeat, lit while that note was sounding k
+ * TIMEs ago, sized by how loud FEEDBACK leaves that repeat (as many as stay above -26 dB, 3 to 12). The strike sends
+ * a pulse out along the arm that reaches the k-th bead as the k-th repeat sounds; a held note keeps its arm lit; let
+ * go, its darkness runs out along the arm, a bead every TIME. Notes played one after another light their own arms,
+ * each at its own phase. TONE colours the beads; with MIX at 0 (no throw) nothing goes in.
  * HALL: a ringed planet whose rings are moments of the tail: the inner ones the early reflections, the outer ones the
  * late (spread over 0.6 RT60), each lit by how loud the hall was that long ago, so after a note a bright band runs
  * outward and the rings stay lit as long as the tail lasts. SIZE: how many rings; TONE their colour; MOD a slow sway
  * of their tilt. The planet glows with the voice. */
 #define NBEAD 13u
-static uint32_t sp_seen, sp_next, sp_k, sp_t0, sp_nb = 3u;   /* (main loop) sp_t0: the last note's time | 1, 0 none */
-static uint32_t bead_t[NBEAD];                  /* when each bead flashed (| 1), 0 never */
-static uint8_t bead_a[NBEAD];                   /* how bright, 0..16 */
-static void bead_flash(uint32_t k, uint32_t a) { bead_t[k] = fm1_ms | 1u; bead_a[k] = (uint8_t)a; }
-static void space_clock(void)                   /* the notes struck and the echo's repeats due (both pages) */
+#define NARM 10u
+#define ESLOTS 256u                             /* the past, a slot each 50 ms: 12.8 s */
+static uint32_t arm_bits[NARM][ESLOTS / 32u];   /* (main loop) whether each arm's note sounded into the echo, per slot */
+static uint32_t arm_hit[NARM];                  /* when each was last struck (| 1), 0 free */
+static uint8_t arm_note[NARM];
+static uint32_t echo_pos, echo_t, echo_seen, echo_lo, echo_hi, echo_n, echo_life = 1000u;
+static uint32_t arm_take(uint32_t note)         /* the arm for a note struck: its own if still lit, a free one, the oldest */
+{
+    uint32_t a, best = 0;
+    for (a = 0; a < NARM; a++)
+        if (arm_hit[a] && arm_note[a] == note && fm1_ms - arm_hit[a] < echo_life) return a;
+    for (a = 0; a < NARM; a++) {
+        if (!arm_hit[a] || fm1_ms - arm_hit[a] >= echo_life) return a;
+        if (fm1_ms - arm_hit[a] > fm1_ms - arm_hit[best]) best = a;
+    }
+    return best;
+}
+static void echo_sample(void)                   /* (both SPACE pages, so the echo keeps its past on either) */
 {
     const uint8_t *pv = cv_live.v;
-    uint32_t t_ms = fx_dly_samples(pv[CP_DLY_TIME]) * 10u / 441u, e16 = (uint32_t)clampi(cv_ui_echo * 16 / 9000, 0, 16);
-    if (cv_ui_attacks != sp_seen) {             /* a note struck: the first bead, the comet and the echo's clock */
-        sp_seen = cv_ui_attacks;
-        bead_flash(0, 16u);
-        sp_t0 = fm1_ms | 1u; sp_next = fm1_ms + t_ms; sp_k = 1;
+    uint32_t a, k, on = pv[CP_DLY_MIX] || cv_fx_throw, lo = cv_ui_note[0], hi = cv_ui_note[1], n = cv_ui_n, m = 0;
+    if (cv_ui_attacks != echo_seen) {           /* struck: the new note(s) take an arm, a pulse sets out */
+        uint32_t nw = 0;
+        echo_seen = cv_ui_attacks;
+        if (on && n) {
+            if (!echo_n || (lo != echo_lo && lo != echo_hi)) { a = arm_take(lo); arm_note[a] = (uint8_t)lo; arm_hit[a] = fm1_ms | 1u; nw++; }
+            if (hi != lo && (!echo_n || (hi != echo_lo && hi != echo_hi))) { a = arm_take(hi); arm_note[a] = (uint8_t)hi; arm_hit[a] = fm1_ms | 1u; nw++; }
+            if (!nw) { a = arm_take(lo); arm_note[a] = (uint8_t)lo; arm_hit[a] = fm1_ms | 1u; }   /* (the same key again) */
+        }
     }
-    if ((int32_t)(fm1_ms - sp_next) > 1000) sp_next = fm1_ms;   /* (back on the page after a while) */
-    while ((int32_t)(fm1_ms - sp_next) >= 0) {  /* the repeats: the k-th bead as the k-th sounds */
-        if (sp_k < sp_nb && e16 && (pv[CP_DLY_MIX] || cv_fx_throw)) bead_flash(sp_k, e16);
-        sp_k++;
-        sp_next += t_ms;
+    echo_lo = lo; echo_hi = hi; echo_n = n;
+    if (on && n) for (a = 0; a < NARM; a++)     /* the arms whose notes sound now */
+        if (arm_hit[a] && (arm_note[a] == lo || arm_note[a] == hi)) m |= 1u << a;
+    if (fm1_ms - echo_t > 500u) {               /* (back on the page: no past) */
+        for (a = 0; a < NARM; a++) for (k = 0; k < ESLOTS / 32u; k++) arm_bits[a][k] = 0;
+        echo_t = fm1_ms - 50u;
+    }
+    for (; fm1_ms - echo_t >= 50u; echo_t += 50u) {   /* a slot each 50 ms, however late the frame */
+        echo_pos = (echo_pos + 1u) % ESLOTS;
+        for (a = 0; a < NARM; a++) {
+            uint32_t *w = &arm_bits[a][echo_pos >> 5], bit = 1u << (echo_pos & 31u);
+            *w = m >> a & 1u ? *w | bit : *w & ~bit;
+        }
     }
 }
-static uint32_t bead_ph(uint32_t k8)            /* bead k (Q8) on the half orbit: left (k 0) over the top to the right */
+static uint32_t arm_ago(uint32_t a, uint32_t ms)   /* whether arm a's note was going in that long ago */
 {
-    return 0x80000000u - k8 * (0x80000000u / (sp_nb - 1u) / 256u);   /* (sp_nb >= 4) */
+    uint32_t f = (ms + 25u) / 50u, s;
+    if (f >= ESLOTS) return 0u;
+    s = (echo_pos + ESLOTS - f) % ESLOTS;
+    return arm_bits[a][s >> 5] >> (s & 31u) & 1u;
+}
+#define GAL_X 120
+#define GAL_Y 58
+static void arm_xy(uint32_t a, int32_t r, int32_t *x, int32_t *y)   /* r px out along arm a: it curls 0.6 turn */
+{
+    uint32_t ph = a * 429496730u + (uint32_t)r * 47721859u;   /* (2^32 / 10, 2^32 / 90 a px) */
+    *x = GAL_X + cs(ph, r) * 3 / 2; *y = GAL_Y + sn(ph, r);
 }
 static void stage_echo(void)
 {
     const uint8_t *pv = cv_live.v;
-    uint32_t i, on = pv[CP_DLY_MIX] || cv_fx_throw, t_ms = fx_dly_samples(pv[CP_DLY_TIME]) * 10u / 441u;
-    int32_t lvl = clampi(cv_ui_level / 1500, 0, 16), fb = cv_fx_throw ? throw_fb_q15(cv_throw_fb) : pv[CP_DLY_FB] * 250;
-    int32_t amp = 32767;
+    uint32_t a, i, nb, t_ms = fx_dly_samples(pv[CP_DLY_TIME]) * 10u / 441u, on = pv[CP_DLY_MIX] || cv_fx_throw;
+    int32_t fb = cv_fx_throw ? throw_fb_q15(cv_throw_fb) : pv[CP_DLY_FB] * 250, amp = 32767, amps[NBEAD], x, y;
+    int32_t lvl = clampi(cv_ui_level / 1000, 0, 16);
     uint16_t tc = mix565(C_BRONZE, C_GOLD, 6u + pv[CP_DLY_TONE] * 10u / 127u);
-    for (i = 1u; i < NBEAD; i++) {              /* how many repeats stay above -26 dB */
+    echo_sample();
+    amps[0] = 32767;
+    for (nb = 1u; nb < NBEAD; nb++) {           /* how many repeats stay above -26 dB */
         amp = clampi((amp * (fb >> 3)) >> 12, 0, 32767);
         if (amp < 1638) break;
+        amps[nb] = amp;
     }
-    sp_nb = i < 4u ? 4u : i;                    /* (the note and at least three repeats) */
-    space_clock();
-    for (i = 0; i < 64u; i++) {                 /* the orbit, dotted */
-        uint32_t ph = 0x80000000u - (i << 25);   /* (1/128 turn) */
-        cv_rect(120 + cs(ph, 100), 104 - sn(ph, 88), 1, 1, mix565(C_GROUND, C_BRONZE, 9u));
-    }
-    for (i = 0, amp = 32767; i < sp_nb; i++) {  /* the beads, each as loud as FEEDBACK leaves its repeat */
-        uint32_t ph = bead_ph(i * 256u), age = (fm1_ms | 1u) - bead_t[i], f = 0;
-        int32_t x = 120 + cs(ph, 100), y = 104 - sn(ph, 88), r = 2 + amp * 4 / 32767;
-        uint16_t c = on ? mix565(mix565(C_GROUND, C_BRONZE, 12u), tc, (uint32_t)amp * 16u / 32767u) : mix565(C_GROUND, C_BRONZE, 7u);
-        if (bead_t[i] && age < 600u) f = bead_a[i] * (600u - age) / 600u;   /* (the flash: 0.6 s) */
-        if (!i) { r = 4; f = f > (uint32_t)lvl ? f : (uint32_t)lvl; c = C_BRONZE; }   /* the first: the note, the voice */
-        disc(x, y, r, mix565(c, C_GILT, f), mix565(c, C_GOLD, f));
-        if (f > 5u) ellipse(x, y, r + 3, r + 3, mix565(C_GROUND, C_GOLD, f), 0, 0);
-        amp = clampi((amp * (fb >> 3)) >> 12, 0, 32767);
-    }
-    if (on && sp_t0 && t_ms) {                  /* the comet: at the k-th bead as the k-th repeat sounds */
-        uint32_t age = (fm1_ms | 1u) - sp_t0, p = age >= t_ms * (sp_nb + 1u) ? 0u : age * 256u / t_ms + 1u;
-        if (p && p <= (sp_nb - 1u) * 256u + 128u) {
-            uint32_t ph = bead_ph(p > (sp_nb - 1u) * 256u ? (sp_nb - 1u) * 256u : p), e = (uint32_t)clampi(cv_ui_echo * 16 / 9000, 6, 16);
-            for (i = 10u; i > 0u; i--) {        /* its tail, behind it on the orbit */
-                uint32_t q = ph + (i << 24);
-                if (q > 0x80000000u) continue;
-                cv_rect(120 + cs(q, 100), 104 - sn(q, 88), i < 5u ? 2 : 1, 1, mix565(C_GROUND, C_GOLD, e * (11u - i) / 11u));
+    if (nb < 4u) for (i = nb; i < 4u; i++) amps[i] = amps[i - 1u] / 3;   /* (at least three repeats) */
+    nb = nb < 4u ? 4u : nb;
+    echo_life = t_ms * nb + 50u;                /* (an arm is free once its last repeat has passed) */
+    for (a = 0; a < NARM; a++) {
+        uint32_t age = (fm1_ms | 1u) - arm_hit[a], p = 0, any = 0;   /* p: the pulse, in beads (Q8), 0 none */
+        int32_t r;
+        if (on && arm_hit[a] && t_ms && age < t_ms * nb) p = age * 256u / t_ms + 1u;
+        for (i = 0; i < nb; i++) any |= arm_ago(a, i * t_ms);
+        for (r = 6; r <= 54; r += 2) {          /* the arm, dotted, brighter while it carries a note */
+            arm_xy(a, r, &x, &y);
+            cv_rect(x, y, 1, 1, mix565(C_GROUND, C_BRONZE, any || p ? 10u : 3u));
+        }
+        for (i = 1u; i < nb; i++) {             /* the beads: the repeats, lit while this note plays in them */
+            uint32_t f = arm_ago(a, i * t_ms) ? 9u : 0u, d = p > i * 256u ? p - i * 256u : i * 256u - p;
+            int32_t rr = 1 + amps[i] * 2 / 32767;
+            uint16_t c = mix565(mix565(C_GROUND, C_BRONZE, 10u), tc, (uint32_t)amps[i] * 16u / 32767u);
+            if (!f && !p) continue;
+            if (p && d < 96u) f = 16u;          /* (the pulse passing: this repeat sounds now) */
+            arm_xy(a, 10 + 44 * (int32_t)i / (int32_t)(nb - 1u), &x, &y);
+            disc(x, y, rr, mix565(c, C_GILT, f), mix565(c, C_GOLD, f));
+            if (f == 16u) ellipse(x, y, rr + 3, rr + 3, C_GOLD, 0, 0);
+        }
+        if (p) {                                /* the pulse and a short tail behind it */
+            uint32_t j, e = (uint32_t)clampi(cv_ui_echo * 16 / 9000, 6, 16);
+            int32_t rp = 10 + (int32_t)((p - 1u) * 44u / (256u * (nb - 1u)));
+            for (j = 0; j < 5u; j++) {
+                if (rp - (int32_t)j * 2 < 6) break;
+                arm_xy(a, rp - (int32_t)j * 2, &x, &y);
+                cv_rect(x, y, j ? 1 : 2, j ? 1 : 2, mix565(C_GROUND, j ? C_GOLD : C_GILT, e * (5u - j) / 5u));
             }
-            disc(120 + cs(ph, 100), 104 - sn(ph, 88), 2, mix565(C_GROUND, C_GILT, e), mix565(C_GROUND, C_GOLD, e));
         }
     }
+    disc(GAL_X, GAL_Y, 4, mix565(C_BRONZE, C_GILT, (uint32_t)lvl), mix565(C_BRONZE, C_GOLD, (uint32_t)lvl));   /* the voice */
 }
 #define HIST_N 128u                             /* the hall's level, a frame each (50 ms): 6.4 s back */
 static uint8_t hall_hist[HIST_N];
@@ -687,7 +733,7 @@ static void stage_hall(void)
     uint32_t h = pv[CP_REV_MIX] ? (uint32_t)clampi((int32_t)cv_ui_hall * 16 / 2500, 0, 16) : 0u, k;
     int32_t lvl = clampi(cv_ui_level / 1500, 0, 16), sway = sn(fm1_ms * 900000u, (int32_t)pv[CP_REV_MOD] * 3 / 127);
     uint16_t far = mix565(C_BRONZE, C_SAND, 4u + pv[CP_REV_TONE] * 12u / 127u);
-    space_clock();                              /* (the echo's clock keeps time on this page too) */
+    echo_sample();                              /* (the echo keeps its past on this page too) */
     if (fm1_ms - hall_t > 200u) for (k = 0; k < HIST_N; k++) hall_hist[k] = (uint8_t)h;   /* (back on the page) */
     hall_t = fm1_ms;
     hall_hist[hall_pos = (hall_pos + 1u) % HIST_N] = (uint8_t)h;
