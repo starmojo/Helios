@@ -110,15 +110,15 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
 - **Chorus and phaser apart**: `MOD  CHORUS` (rate, depth, mix) and `MOD  PHASER` (rate, depth, feedback, mix), each
   with its graph; until now they shared a page and one amount each. Older presets get the new knobs at their factory
   values.
-- **SPACE shows the echo and the hall live** (the author: the old graphs played once a note and then stood still):
-  ripples, chosen from three mock-ups. A note struck sends a ring from the middle; the echo's repeats ring from the
-  left and the right in turn, one every TIME, as bright as the echo sounds; the hall is dust in a halo as wide as SIZE,
-  as dense as it sounds now.
+- **SPACE shows the echo and the hall live** (the author: the old graphs played once a note and then stood still),
+  each chosen from mock-ups: the echo is a meteor shower (a comet up from the horizon for each note, another in a fan
+  for each repeat, as bright and long-tailed as the echo sounds); the hall a ringed planet whose rings are moments of
+  the tail, inner early, outer late, each lit by how loud the hall was that long ago.
 - **The echo is mono** (the author plays Helios into one input, where the ping-pong lost every other repeat): one
   line, the same repeats in both channels, half the memory (64 kB of the pool back). The SPACE ripples come from the
   middle.
-- **The moon swings off counter-clockwise** as the filter opens (down, then out to the right), instead of sliding
-  sideways.
+- **The moon follows the filter**: CUTOFF, the filter envelope and the LFO's CUT, as the voice adds them, so each
+  note's envelope swings it off the sun and lets it back; on the sun's level, as before (an arc was tried).
 - The modes now have up to four pages; a mode's button steps through them and round, SELECT within them.
 - Fixed: a footage's glow, and now the strip's messages, could end at once when started on an even millisecond.
 - Tests: `tests/presets_check.py` (the host script's new `boot`: a power cycle with the flash kept; a rename), and a save in

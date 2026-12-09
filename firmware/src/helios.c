@@ -601,65 +601,105 @@ static void stage_overlay(uint32_t foot_lit)
 /* the graphs, on black from x 14 to 226: gold curves, a bronze axis; a gilt point shows what runs now */
 #define G_X0 14
 #define G_W 212
-/* SPACE (both pages): ripples, live. Each note struck sends a gilt ring from the middle; the echo's repeats are gold
- * rings from the middle too (the echo is mono), one every TIME, as bright as the echo sounds then, so a held note, a long FEEDBACK or a throw keep them coming and they fade as the echo does. The
- * hall is a cloud of dust in a halo as wide as SIZE, as dense as the hall sounds now, drifting with MOD, coloured by
- * TONE. ECHO's page shows the rings bright and the cloud dim; HALL's the other way round */
-#define NRING 10u
-#define RING_MS 900u
-static struct { uint32_t t0; int16_t x; uint8_t amp, hit; } sp_ring[NRING];   /* (main loop) t0 0: free */
-static uint32_t sp_seen, sp_next, sp_k, sp_drift;
-static void ring_add(int32_t x, uint32_t amp, uint32_t hit)
+/* SPACE, live (the author chose these from mock-ups, 2026-12-09: the old graphs played once a note and then stood
+ * still while the synth sounded).
+ * ECHO: a meteor shower. Each note struck launches a gilt comet up from the horizon; each of the echo's repeats, one
+ * every TIME after it, launches another in a fan to either side, as bright and as long-tailed as the echo sounds then,
+ * so a held note, a long FEEDBACK or a throw keep them coming and they thin out as the echo fades. TONE colours them.
+ * HALL: a ringed planet whose rings are moments of the tail: the inner ones the early reflections, the outer ones the
+ * late (spread over 0.6 RT60), each lit by how loud the hall was that long ago, so after a note a bright band runs
+ * outward and the rings stay lit as long as the tail lasts. SIZE: how many rings; TONE their colour; MOD a slow sway
+ * of their tilt. The planet glows with the voice. */
+#define NMET 12u
+#define MET_MS 1100u
+static struct { uint32_t t0; int16_t ang; uint8_t amp, hit; } sp_met[NMET];   /* (main loop) t0 0: free; ang: Q8 rad */
+static uint32_t sp_seen, sp_next, sp_k;
+static void met_add(int32_t ang, uint32_t amp, uint32_t hit)
 {
     uint32_t i, best = 0;
-    for (i = 0; i < NRING; i++) {               /* a free one, or the oldest */
-        if (!sp_ring[i].t0) { best = i; break; }
-        if (sp_ring[i].t0 < sp_ring[best].t0) best = i;
+    for (i = 0; i < NMET; i++) {                /* a free one, or the oldest */
+        if (!sp_met[i].t0) { best = i; break; }
+        if (sp_met[i].t0 < sp_met[best].t0) best = i;
     }
-    sp_ring[best].t0 = fm1_ms | 1u; sp_ring[best].x = (int16_t)x; sp_ring[best].amp = (uint8_t)amp; sp_ring[best].hit = (uint8_t)hit;
+    sp_met[best].t0 = fm1_ms | 1u; sp_met[best].ang = (int16_t)ang; sp_met[best].amp = (uint8_t)amp;
+    sp_met[best].hit = (uint8_t)hit;
 }
-static void stage_space(uint32_t hall_page)
+static void space_clock(void)                   /* the notes struck and the echo's repeats due (both pages) */
 {
     const uint8_t *pv = cv_live.v;
-    uint32_t t_ms = fx_dly_samples(pv[CP_DLY_TIME]) * 10u / 441u, i, n, e16, h16, ek = hall_page ? 8u : 16u, hk = hall_page ? 16u : 8u;
-    int32_t rx = 34 + pv[CP_REV_SIZE] * 66 / 127, ry = rx * 9 / 20, lvl = cv_ui_level;
-    uint16_t dust = mix565(C_BRONZE, C_SAND, 4u + pv[CP_REV_TONE] * 12u / 127u);
-    e16 = (uint32_t)clampi(cv_ui_echo * 16 / 9000, 0, 16);
-    h16 = pv[CP_REV_MIX] ? (uint32_t)clampi((int32_t)cv_ui_hall * 16 / 2500, 0, 16) : 0u;
-    if (cv_ui_attacks != sp_seen) {             /* a note struck: its ring, and the echo's clock starts from it */
+    uint32_t t_ms = fx_dly_samples(pv[CP_DLY_TIME]) * 10u / 441u, e16 = (uint32_t)clampi(cv_ui_echo * 16 / 9000, 0, 16);
+    if (cv_ui_attacks != sp_seen) {             /* a note struck: its comet straight up, the echo's clock from it */
         sp_seen = cv_ui_attacks;
-        ring_add(120, 16u, 1u);
+        met_add(0, 16u, 1u);
         sp_next = fm1_ms + t_ms; sp_k = 1;
     }
     if ((int32_t)(fm1_ms - sp_next) > 1000) sp_next = fm1_ms;   /* (back on the page after a while) */
-    while ((int32_t)(fm1_ms - sp_next) >= 0) {  /* the repeats due, while the echo sounds */
-        if (e16 && (pv[CP_DLY_MIX] || cv_fx_throw)) ring_add(120, e16, 0u);
+    while ((int32_t)(fm1_ms - sp_next) >= 0) {  /* the repeats: a fan, right, left, further right ... */
+        if (e16 && (pv[CP_DLY_MIX] || cv_fx_throw))
+            met_add((sp_k & 1u ? 1 : -1) * (int32_t)(1u + ((sp_k - 1u) >> 1) % 4u) * 90, e16, 0u);   /* (0.35 rad steps) */
         sp_k++;
         sp_next += t_ms;
     }
-    /* the hall: its halo, then its dust */
-    ellipse(120, 62, rx, ry, mix565(C_GROUND, C_BRONZE, pv[CP_REV_MIX] ? 4u + hk / 2u : 3u), 0, 1);
-    sp_drift += 600u + pv[CP_REV_MOD] * 40u;
-    n = h16 * hk * 160u / 256u;
-    for (i = 0; i < n; i++) {
-        uint32_t h = hash32(i * 7919u + 17u), a = h + sp_drift * (1u + (h >> 30)), rr = hash32(h) >> 16;
-        int32_t r = (int32_t)((uint32_t)rx * (rr < 16384u ? rr * 2u : 16384u + rr / 2u) >> 16);   /* (more inside) */
-        cv_pset(120 + cs(a, r), 62 + sn(a, r * 9 / 20), (h >> 8 & 3u) ? mix565(C_GROUND, dust, 6u + (h >> 12 & 7u)) : dust);
+}
+static void stage_echo(void)
+{
+    const uint8_t *pv = cv_live.v;
+    uint32_t i;
+    int32_t lvl = clampi(cv_ui_level / 1500, 0, 16);
+    uint16_t tc = mix565(C_BRONZE, C_GOLD, 6u + pv[CP_DLY_TONE] * 10u / 127u);
+    space_clock();
+    cv_rect(G_X0, 106, G_W, 1, mix565(C_GROUND, C_BRONZE, 7u));   /* the horizon */
+    for (i = 0; i < NMET; i++) {
+        uint32_t age, g, k;
+        int32_t dist, len, hx, hy, sx, sy;
+        uint32_t a;
+        if (!sp_met[i].t0) continue;
+        age = (fm1_ms | 1u) - sp_met[i].t0;
+        if (age >= MET_MS) { sp_met[i].t0 = 0; continue; }
+        a = 0xC0000000u + (uint32_t)((int32_t)sp_met[i].ang * 2734261);   /* up, turned by ang (Q8 rad: 2^32/2pi/256) */
+        dist = (int32_t)age * 110 / 1000;
+        len = 10 + sp_met[i].amp * 5 / 2;
+        if (len > dist) len = dist;
+        hx = 120 + cs(a, dist); hy = 104 + sn(a, dist);
+        g = sp_met[i].amp * (MET_MS - age) / MET_MS;
+        for (k = 0; k < 4u; k++) {              /* the tail: four segments, each dimmer, the root a hair wider */
+            int32_t d0 = dist - len * (int32_t)k / 4, d1 = dist - len * (int32_t)(k + 1u) / 4;
+            uint16_t c = mix565(C_GROUND, sp_met[i].hit ? C_GILT : tc, g * (4u - k) / 4u);
+            sx = 120 + cs(a, d0); sy = 104 + sn(a, d0);
+            cv_line(sx, sy, 120 + cs(a, d1), 104 + sn(a, d1), c);
+            if (k < 2u) cv_line(sx + 1, sy, 120 + cs(a, d1) + 1, 104 + sn(a, d1), mix565(C_GROUND, c, 8u));
+        }
+        disc(hx, hy, sp_met[i].hit || g > 10u ? 2 : 1, mix565(C_GROUND, C_GILT, g), mix565(C_GROUND, C_GOLD, g));
     }
-    /* the rings */
-    for (i = 0; i < NRING; i++) {
-        uint32_t age, g;
-        int32_t r;
-        if (!sp_ring[i].t0) continue;
-        age = (fm1_ms | 1u) - sp_ring[i].t0;
-        if (age >= RING_MS) { sp_ring[i].t0 = 0; continue; }
-        r = 4 + (int32_t)age * 58 / (int32_t)RING_MS;
-        g = sp_ring[i].amp * (RING_MS - age) / RING_MS * (sp_ring[i].hit ? 16u : ek) / 16u;
-        if (g) ellipse(sp_ring[i].x, 62, r, r * 3 / 5, mix565(C_GROUND, sp_ring[i].hit ? C_GILT : C_GOLD, g), 0, 0);
-        if (g > 8u) ellipse(sp_ring[i].x, 62, r + 1, r * 3 / 5 + 1, mix565(C_GROUND, sp_ring[i].hit ? C_GILT : C_GOLD, g - 6u), 0, 0);   /* (loud: bolder) */
+    disc(120, 104, 4, mix565(C_BRONZE, C_GILT, (uint32_t)lvl), mix565(C_BRONZE, C_GOLD, (uint32_t)lvl));   /* the voice */
+}
+#define HIST_N 128u                             /* the hall's level, a frame each (50 ms): 6.4 s back */
+static uint8_t hall_hist[HIST_N];
+static uint32_t hall_pos, hall_t;
+static void stage_hall(void)
+{
+    const uint8_t *pv = cv_live.v;
+    uint32_t i, nr = 5u + pv[CP_REV_SIZE] * 12u / 127u, span = hl_rt60_ms(pv[CP_REV_SIZE]) * 6u / 10u / 50u;   /* frames */
+    uint32_t h = pv[CP_REV_MIX] ? (uint32_t)clampi((int32_t)cv_ui_hall * 16 / 2500, 0, 16) : 0u, k;
+    int32_t lvl = clampi(cv_ui_level / 1500, 0, 16), sway = sn(fm1_ms * 900000u, (int32_t)pv[CP_REV_MOD] * 3 / 127);
+    uint16_t far = mix565(C_BRONZE, C_SAND, 4u + pv[CP_REV_TONE] * 12u / 127u);
+    space_clock();                              /* (the echo's clock keeps time on this page too) */
+    if (fm1_ms - hall_t > 200u) for (k = 0; k < HIST_N; k++) hall_hist[k] = (uint8_t)h;   /* (back on the page) */
+    hall_t = fm1_ms;
+    hall_hist[hall_pos = (hall_pos + 1u) % HIST_N] = (uint8_t)h;
+    if (span >= HIST_N) span = HIST_N - 1u;
+    for (k = 0; k < 2u; k++) {                  /* the rings' far halves, the planet, then the near halves */
+        if (k) {
+            disc(120, 62, 16, mix565(C_GOLD, C_GILT, (uint32_t)lvl), mix565(C_BRONZE, C_GOLD, 8u + (uint32_t)lvl / 2u));
+            ellipse(120, 62, 17, 17, mix565(C_GOLD, C_BRONZE, 8u), 0, 0);
+        }
+        for (i = 0; i < nr; i++) {
+            int32_t rx = 24 + (int32_t)i * 86 / (int32_t)nr, ry = rx * (9 + sway) / 30;
+            uint32_t v = hall_hist[(hall_pos + HIST_N - (i * span / nr)) % HIST_N];
+            uint16_t c = mix565(C_GROUND, i < 3u ? C_GOLD : far, 3u + v * 13u / 16u);
+            ellipse(120, 62, rx, ry, c, k ? 2u : 1u, 0);
+        }
     }
-    /* the middle: the voice, as loud as it sounds */
-    disc(120, 62, 5, mix565(C_BRONZE, C_GILT, (uint32_t)clampi(lvl / 1500, 0, 16)), mix565(C_BRONZE, C_GOLD, (uint32_t)clampi(lvl / 1500, 0, 16)));
 }
 static int32_t e_neg(int32_t u)                 /* e^-u, u Q12 (0 .. 3): Q15 */
 {
@@ -904,7 +944,8 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
     if (browse) { stage_presets(); cv_blit(0, 0); return; }
     switch (page) {
     case PG_HOME: sun_frame(hold); stage_overlay(foot_lit); break;
-    case PG_ECHO: case PG_HALL: stage_space(page == PG_HALL); break;
+    case PG_ECHO: stage_echo(); break;
+    case PG_HALL: stage_hall(); break;
     case PG_FENV: case PG_DEPTH: stage_env(pv[CP_FA], pv[CP_FD], pv[CP_FS], pv[CP_FR], &cv.fe); break;
     case PG_AENV: stage_env(pv[CP_AA], pv[CP_AD], pv[CP_AS], pv[CP_AR], &cv.ae); break;
     case PG_LFO: stage_lfo(); break;
