@@ -78,6 +78,7 @@ footer { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--rule
       <li><b>HOME</b>: KNOB 1–4 = cutoff, resonance, the oscillators' mix, OSC2's detune (cents).</li>
       <li><b>PRESETS</b> = OSC1's footage, <b>ALGORITHM</b> = OSC2's (32′ 16′ 8′ 4′). With <b>OCT−</b> or <b>OCT+</b> held, ALGORITHM transposes (±12).</li>
       <li><b>OCT− / OCT+</b>: the octave on release (±3); both together: octave and transpose back to 0.</li>
+      <li><b>Presets</b> (32, kept in this browser): <b>SEL</b> held + <b>PRESETS</b> picks one, let go of SEL loads it; <b>SAVE</b> while SEL is held stores the sound there; <b>SAVE</b> held alone stores into the sound's own preset. A * after the name: edited.</li>
       <li><b>FX</b> the echo, again the hall; <b>ENV</b> the filter envelope, again depth, key tracking and the amp; <b>LFO</b> rate, shape, depth and where it goes, again the chorus and the phaser (rate and amount each); <b>EDIT</b> the waves, pulse width, noise, again the glides, sync, drive. <b>SELECT</b> turns between a mode's two pages.</li>
     </ul>
   </div>
@@ -96,6 +97,7 @@ footer { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--rule
       <li><kbd>Z</kbd>…<kbd>/</kbd> white keys F3 to A4, black on <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>L</kbd> <kbd>;</kbd>; <kbd>Q</kbd>…<kbd>Y</kbd> B4 to G5, black on <kbd>1</kbd> <kbd>3</kbd> <kbd>4</kbd> <kbd>6</kbd>.</li>
       <li><kbd>Space</kbd> HOLD, <kbd>Enter</kbd> THROW (held), <kbd>0</kbd> SYNC, <kbd>9</kbd> KILL, <kbd>Esc</kbd> HOME, <kbd>2</kbd> GLO.</li>
       <li><kbd>↑</kbd> <kbd>↓</kbd> OSC1 footage, <kbd>←</kbd> <kbd>→</kbd> OCT− / OCT+.</li>
+      <li><kbd>Shift</kbd> SEL (held), <kbd>P</kbd> SAVE: <kbd>Shift</kbd> + <kbd>↑</kbd> <kbd>↓</kbd> picks a preset, let go of Shift to load it, or press <kbd>P</kbd> meanwhile to store the sound there; <kbd>P</kbd> held alone stores into the sound's own preset.</li>
     </ul>
   </div>
   <div>
@@ -312,7 +314,7 @@ const KEYMAP = {
   Digit4: 22, KeyR: 23, KeyT: 24, Digit6: 25, KeyY: 26,
 };
 const KEYBTN = { Space: "PLAY", Enter: "REC", Escape: "HOME", Digit9: "ARP", Digit0: "SEQ", Digit2: "GLO",
-                 ArrowLeft: "OCT-", ArrowRight: "OCT+" };
+                 ArrowLeft: "OCT-", ArrowRight: "OCT+", ShiftLeft: "SEL", ShiftRight: "SEL", KeyP: "SAVE" };
 window.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || !node) return;
   if (e.code in KEYMAP) { if (!e.repeat) keyHold(KEYMAP[e.code], e.code, true); e.preventDefault(); }
@@ -358,6 +360,9 @@ function drawLeds([lo, hi, bgLo, bgHi, level]) {   // level: the backlight, 0..1
 }
 
 // ---------------------------------------------------------------- switching on
+function savedBlobs() {
+  try { const s = JSON.parse(localStorage.getItem(STORE + "-blobs") || "null"); return Array.isArray(s) ? s : null; } catch (e) { return null; }
+}
 function savedSettings() {
   try { const s = JSON.parse(localStorage.getItem(STORE) || "null"); return Array.isArray(s) ? s : null; } catch (e) { return null; }
 }
@@ -384,10 +389,11 @@ async function start() {
         if (m.fb) drawScreen(m.fb);
         if (m.leds) drawLeds(m.leds);
         if (m.settings) { try { localStorage.setItem(STORE, JSON.stringify(m.settings)); } catch (err) {} }
+        if (m.blobs) { try { localStorage.setItem(STORE + "-blobs", JSON.stringify(m.blobs)); } catch (err) {} }
         if (m.load !== undefined) { loadEl.hidden = false; loadEl.textContent = `CPU ${(m.load * 100).toFixed(0)} %`; }
       }
     };
-    node.port.postMessage({ type: "load", wasm, settings: savedSettings(), master }, [wasm]);
+    node.port.postMessage({ type: "load", wasm, settings: savedSettings(), blobs: savedBlobs(), master }, [wasm]);
     await ctx.resume();
   } catch (err) {
     status("fail", err.message);

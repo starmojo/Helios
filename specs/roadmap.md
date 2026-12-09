@@ -52,7 +52,7 @@
 ## Phase 4 — Storage and release
 
 - **Build:**
-  - presets in blobs, with a Helios format and SAVE;
+  - presets in blobs, with a Helios format and SAVE (built: [Presets](presets.md));
   - settings;
   - `kit_backup.h` with a Helios tag;
   - package identity;

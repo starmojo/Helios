@@ -30,10 +30,17 @@ class Helios extends AudioWorkletProcessor {
           new Uint8Array(ex.memory.buffer, ex.web_settings(), m.settings.length).set(m.settings);
           ex.web_settings_set_len(m.settings.length);
         }
+        (m.blobs || []).forEach((b, i) => {
+          if (i < ex.web_blob_count() && Array.isArray(b) && b.length && b.length <= ex.web_blob_capacity()) {
+            new Uint8Array(ex.memory.buffer, ex.web_blob(i), b.length).set(b);
+            ex.web_blob_set_len(i, b.length);
+          }
+        });
         ex.web_master(m.master ?? 800);
         ex.web_boot();
         this.ex = ex;
         this.sentWrites = ex.web_settings_writes();
+        this.sentBlobWrites = ex.web_blob_writes();
         this.port.postMessage({ type: "ready" });
       } catch (err) {
         this.port.postMessage({ type: "error", message: String((err && err.message) || err) });
@@ -79,7 +86,14 @@ class Helios extends AudioWorkletProcessor {
       msg.load = this.busy / (this.frames / sampleRate * 1000);
       this.busy = this.frames = 0;
     }
-    if (msg.leds || msg.fb || msg.settings || msg.load !== undefined) this.port.postMessage(msg, transfer);
+    const bw = ex.web_blob_writes();
+    if (bw !== this.sentBlobWrites) {
+      this.sentBlobWrites = bw;
+      msg.blobs = [];
+      for (let i = 0; i < ex.web_blob_count(); i++)
+        msg.blobs.push(Array.from(new Uint8Array(mem, ex.web_blob(i), Math.max(0, ex.web_blob_len(i)))));
+    }
+    if (msg.leds || msg.fb || msg.settings || msg.blobs || msg.load !== undefined) this.port.postMessage(msg, transfer);
   }
 
   process(inputs, outputs) {

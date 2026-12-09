@@ -11,6 +11,7 @@ The name is the Greek personification of time: the voice's character lives in it
 - [Voice](specs/voice.md) — sound reference, signal path, note assignment, parameters, factory sound.
 - [Stage UI](specs/stage-ui.md) — FM-1 panel, control map, pages, performance gestures.
 - [Screen: the sun](specs/screen.md) — visual language (gold on black), the sun on HOME and how it follows the voice, the page graphs.
+- [Presets](specs/presets.md) — the bank of 32 sounds, SAVE and the browser on SEL, the stored format.
 - [Sources](specs/sources.md) — where each part comes from (OberVave, Meldream, Terracotta, others), licences, rejected bases.
 - [Roadmap](specs/roadmap.md) — phases with exit criteria, identity, risks, preparation.
 

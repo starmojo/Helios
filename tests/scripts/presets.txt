@@ -1,0 +1,34 @@
+# Presets on the host (tests/presets_check.py). FM-1 ids: buttons SEL 3, HOME 8, SAVE 9; encoders PRESETS 6, K1 2
+# (HOME: CUTOFF, HeliOS's 80). A "boot" is a power cycle: the flash stays.
+200 shot
+# CUTOFF down to 50: edited (*); SAVE held 1 s: into its own preset, 01; then a short tap only says how
+300 enc 2 -30
+400 shot
+600 btndown 9
+1000 shot
+1600 btnup 9
+1800 btn 9
+# CUTOFF 60; SEL held, PRESETS to 03, SAVE: stored there (letting go of SEL then loads nothing)
+2000 enc 2 10
+2200 btndown 3
+2300 enc 6 2
+2400 shot
+2500 btn 9
+2700 btnup 3
+# CUTOFF 90, then program change 0: preset 01 again (CUTOFF 50); kept as the last preset 2 s later
+3000 enc 2 30
+3200 midi 0xC0 0 0
+3300 shot
+# SEL + PRESETS to 05 (empty): nothing loads
+6000 btndown 3
+6100 enc 6 4
+6300 btnup 3
+# power cycle: preset 01 at CUTOFF 50
+7000 boot
+7200 shot
+# SEL + PRESETS to 03: CUTOFF 60
+7500 btndown 3
+7600 enc 6 2
+7800 btnup 3
+8000 shot
+8200 end

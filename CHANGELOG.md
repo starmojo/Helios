@@ -66,6 +66,19 @@ The sources (`helios.c`, `helios_*.h`, `helios_tables.h`), the name on the scree
 factory sound (HeliOS), the emulator (`build/emu/helios.wasm`) and the documents follow. The package identity,
 STORE_MAGIC and the output file names stay Dinghy's until phase 4.
 
+**Phase 4, under way: presets.**
+
+- **32 presets** in blob 0 ([specs/presets.md](specs/presets.md)): SEL held shows the bank on the stage and PRESETS
+  picks one, letting go of SEL loads it; SAVE with SEL held stores the sound there; SAVE held 0.8 s stores it into its
+  own preset; a MIDI program change loads. HOME's overlay shows the preset's number and name, `*` once edited, and the
+  strip confirms (`SAVED 03 HeliOS`). The last preset comes back at power-on (settings version 4; version 3's kept). A
+  preset keeps 64 parameter bytes, room for parameters to come (they load at HeliOS's values from older presets).
+  On GLOBAL, SEL now steps VIBE LINK on release.
+- The emulator keeps the bank in the browser (Shift = SEL, P = SAVE on the computer keyboard).
+- Fixed: a footage's glow, and now the strip's messages, could end at once when started on an even millisecond.
+- Tests: `tests/presets_check.py` (the host script's new `boot`: a power cycle with the flash kept), and a save in
+  `tests/emu_check.mjs`.
+
 **Phase 3, under way: the hall, the lo-fi echo, SPACE, ENV, LFO, EDIT, chorus and phaser, and the sun.**
 
 - **The sun on HOME** (`firmware/src/helios_sun.h`) replaces the Art Deco tunnel, and the stage frame, rules,

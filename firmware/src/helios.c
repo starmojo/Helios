@@ -41,6 +41,8 @@ static void clock_rt(uint32_t st);
 #if defined(DINGHY_HOST) && !defined(DINGHY_WEB)   /* (tests/host.c: printf) */
 static void host_report(void);
 #define HOST_REPORT host_report                 /* (tests/host.c, at the end of a run: the audio block's time) */
+static void host_boot(void);
+#define HOST_BOOT host_boot                     /* (tests/host.c "boot": a power cycle, the flash kept) */
 #endif
 #include "platform.c"
 #if BOARD_SMK37
@@ -89,6 +91,8 @@ static void app_cc(uint32_t n, uint32_t v);
 #define MIDI_NOTE(on, note, vel) ((on) ? play(note, vel) : stop(note))
 #define MIDI_PANIC() all_off()
 #define MIDI_CC(n, v) app_cc(n, v)
+static void pre_program(uint32_t n);
+#define MIDI_PROGRAM(n) pre_program(n)         /* a program change loads preset n + 1 */
 #include "kit_midi.h"
 
 static void app_audio(int32_t *out, uint32_t n)
@@ -208,11 +212,14 @@ static void host_trace_osc(void)                /* each change of the oscillator
 #include "kit_backup.h"                         /* the backup page: settings, blobs, slots to a file and back */
 
 /* ---- what survives a power-off (add yours, up to SECTOR_MAX bytes) */
-#define SET_VER 3u
-/* 3 added the lights (bright 0..100 %, area: LIGHT_*) and the scale guide (on, root 0..11, mode: SCALE_MASK) */
+#define NPRE 32u                                /* presets in the bank (blob 0) */
+#define SET_VER 4u
+/* 3 added the lights (bright 0..100 %, area: LIGHT_*) and the scale guide (on, root 0..11, mode: SCALE_MASK);
+ * 4 the preset last loaded or saved (0..NPRE-1) */
 typedef struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr; } set2_t;
-static struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode; } set =
-    {0, 0, SET_VER, 0, 120, 0, 0, 0, 0, 0, 0, 0, 0};
+typedef struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode; } set3_t;
+static struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset; } set =
+    {0, 0, SET_VER, 0, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 static void set_check(void)
 {
@@ -227,14 +234,17 @@ static void set_check(void)
     set.scale &= 1u;
     if (set.root > 11u) set.root = 0;
     if (set.mode > 10u) set.mode = 0;
+    if (set.preset >= NPRE) set.preset = 0;
 }
 static void set_load(void)
 {
     if (settings_load(&set, sizeof set) || set.ver != SET_VER) {
+        set3_t v3;
         set2_t v2;
         struct { uint8_t oct, ch; } old;        /* 0.5 kept the octave and the channel only */
         memset(&set, 0, sizeof set);
-        if (!settings_load(&v2, sizeof v2) && v2.ver == 2u) memcpy(&set, &v2, sizeof v2);   /* (the lights: off) */
+        if (!settings_load(&v3, sizeof v3) && v3.ver == 3u) memcpy(&set, &v3, sizeof v3);   /* (the preset: 1) */
+        else if (!settings_load(&v2, sizeof v2) && v2.ver == 2u) memcpy(&set, &v2, sizeof v2);   /* (the lights: off) */
         else {
             if (!settings_load(&old, sizeof old)) set.oct = old.oct, set.ch = old.ch;
             set.tempo = 120;
@@ -394,6 +404,76 @@ static void put_hz(char *s, uint32_t c)        /* Hz x 100 -> "0.23HZ", "5.9HZ",
     }
     put(s, "HZ");
 }
+/* ---- presets: a bank of NPRE sounds in blob 0, the Helios format (specs/presets.md). A preset keeps PRE_NV
+ * parameter bytes, more than NCP: a parameter added later is 0xFF in an older preset and loads as HeliOS has it, so
+ * the bank's size (area_load wants it exact) does not change until PRE_NV runs out. An empty preset: no name. */
+#define PRE_MAGIC 0x31455250u                   /* "PRE1" */
+#define PRE_NV 64u
+typedef struct { uint8_t v[PRE_NV]; char name[12]; } pre_t;
+static struct { uint32_t magic; uint8_t nv, n, rsv[2]; pre_t p[NPRE]; } bank;
+_Static_assert(NCP <= PRE_NV, "PRE_NV: room for every parameter");
+_Static_assert(sizeof bank <= SECTOR_MAX, "the bank: one blob");
+static uint32_t pre_max(uint32_t q)             /* a stored byte's top (above it: not a value, HeliOS's instead) */
+{
+    switch (q) {
+    case CP_O1_FOOT: case CP_O2_FOOT: return CFT_4;
+    case CP_FTYPE: return CF_LP12;
+    case CP_LFO_PITCH_TO: return CT_BOTH;
+    default: return cp_max(q);
+    }
+}
+static uint32_t pre_val(const pre_t *r, uint32_t q)
+{
+    return r->v[q] <= pre_max(q) ? r->v[q] : CV_HELIOS.v[q];
+}
+static void pre_store(pre_t *r, const cv_patch_t *c)
+{
+    memset(r, 0, sizeof *r);
+    memset(r->v, 0xFF, sizeof r->v);
+    memcpy(r->v, c->v, NCP);
+    memcpy(r->name, c->name, sizeof c->name);
+    if (!r->name[0]) memcpy(r->name, "HeliOS", 7);   /* (a name: an empty one means an empty preset) */
+}
+static void bank_load(void)                     /* the bank from flash, or a new one: HeliOS first, the rest empty */
+{
+    if (!blob_load(0, &bank, sizeof bank) && bank.magic == PRE_MAGIC && bank.nv == PRE_NV && bank.n == NPRE) return;
+    memset(&bank, 0, sizeof bank);
+    bank.magic = PRE_MAGIC;
+    bank.nv = PRE_NV;
+    bank.n = NPRE;
+    pre_store(&bank.p[0], &CV_HELIOS);
+}
+static int pre_load(uint32_t i)                 /* preset i onto the live sound; -1: empty */
+{
+    uint32_t q;
+    if (i >= NPRE || !bank.p[i].name[0]) return -1;
+    for (q = 0; q < NCP; q++) cv_live.v[q] = (uint8_t)pre_val(&bank.p[i], q);
+    memset(cv_live.name, 0, sizeof cv_live.name);
+    memcpy(cv_live.name, bank.p[i].name, sizeof cv_live.name - 1u);
+    return 0;
+}
+static int pre_save(uint32_t i)                 /* the live sound into preset i, the bank to flash (an erase: ~50 ms) */
+{
+    if (i >= NPRE) return -1;
+    pre_store(&bank.p[i], &cv_live);
+    return blob_save(0, &bank, sizeof bank);
+}
+static int pre_edited(void)                     /* the live sound differs from its preset */
+{
+    uint32_t q;
+    if (!bank.p[set.preset].name[0]) return 1;
+    for (q = 0; q < NCP; q++)
+        if (cv_live.v[q] != pre_val(&bank.p[set.preset], q)) return 1;
+    return 0;
+}
+static char *put_pre(char *p, uint32_t i)       /* "07 HeliOS", "08 ---" */
+{
+    *p++ = (char)('0' + (i + 1u) / 10u);
+    *p++ = (char)('0' + (i + 1u) % 10u);
+    *p++ = ' ';
+    return put(p, bank.p[i].name[0] ? bank.p[i].name : "---");
+}
+
 static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *bar)
 {
     static const char *const WAVE[4] = {"OFF", "SAW", "PULSE", "BOTH"};
@@ -437,10 +517,16 @@ static int32_t mark(int32_t x, const char *t)  /* a mark at the bottom left, on 
 /* HOME's overlay on the sun: the sound's name, the footages, HOLD / SYNC / THROW */
 static void stage_overlay(uint32_t foot_lit)
 {
-    char s[16], *p;
+    char s[20], *p;
     int32_t w;
-    cv_rect(0, 0, text_w(&FONT_S, "HeliOS") + 8, 19, C_GROUND);   /* (the text on black: a look may draw under it) */
-    cv_text(4, 2, &FONT_S, "HeliOS", C_SAND);
+    p = put_pre(s, set.preset);
+    memcpy(s + 3, cv_live.name, sizeof cv_live.name - 1u);   /* (the live name: a preset saved elsewhere keeps it) */
+    s[3 + sizeof cv_live.name - 1u] = 0;
+    for (p = s; *p; p++) {}
+    if (pre_edited()) put(p, "*");
+    w = text_w(&FONT_S, s);
+    cv_rect(0, 0, w + 8, 19, C_GROUND);         /* (the text on black: a look may draw under it) */
+    cv_text(4, 2, &FONT_S, s, C_SAND);
     p = put(s, FOOT_NAME[cv_live.v[CP_O1_FOOT] & 3u]);
     p = put(p, " ");
     put(p, FOOT_NAME[cv_live.v[CP_O2_FOOT] & 3u]);
@@ -652,10 +738,29 @@ static void stage_scale(void)
     cv_text(120 - text_w(&FONT_S, t) / 2, 110 - 2, &FONT_S, t, C_SAND);
 }
 
-static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show)
+/* SEL held: the presets, the one PRESETS points at in the middle (gilt), the loaded one marked */
+static uint32_t pick;                           /* (main loop) the preset SEL + PRESETS points at */
+static void stage_presets(void)
+{
+    char s[20];
+    int32_t k;
+    cv_text(120 - text_w(&FONT_S, "PRESETS") / 2, 2, &FONT_S, "PRESETS", C_GOLD);
+    for (k = -2; k <= 2; k++) {
+        int32_t i = (int32_t)pick + k, y = 52 + k * 18;
+        if (i < 0 || i >= (int32_t)NPRE) continue;
+        put_pre(s, (uint32_t)i);
+        if (!k) cv_rect(30, y - 2, 180, 17, mix565(C_GROUND, C_BRONZE, 6u));
+        cv_text(120 - text_w(&FONT_S, s) / 2, y, &FONT_S, s, !k ? C_GILT : (uint32_t)i == set.preset ? C_GOLD : C_BRONZE);
+        if ((uint32_t)i == set.preset) cv_rect(34, y + 5, 5, 5, C_GOLD);
+    }
+    cv_text(120 - text_w(&FONT_S, "LET GO: LOAD   SAVE: STORE") / 2, 108, &FONT_S, "LET GO: LOAD   SAVE: STORE", C_SAND);
+}
+
+static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint32_t browse)
 {
     const uint8_t *pv = cv_live.v;
     cv_begin(240, STAGE_H, C_GROUND);
+    if (browse) { stage_presets(); cv_blit(0, 0); return; }
     switch (page) {
     case PG_HOME: sun_frame(hold); stage_overlay(foot_lit); break;
     case PG_ECHO: stage_echo(); break;
@@ -686,6 +791,17 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show)
 }
 
 /* the strip: the page's name, K1..K4 (label, value, bar), then the octave, the transpose, the channel, the source */
+static char msg[24];                            /* (main loop) a message on the strip's last line, msg_t: since */
+static uint32_t msg_t;
+static void say(const char *a, uint32_t i)      /* "SAVED 07 HeliOS" and so on, 1.5 s */
+{
+    char *p = put(msg, a);
+    if (i < NPRE) { *p++ = ' '; put_pre(p, i); }
+    msg_t = fm1_ms | 1u;
+#if defined(DINGHY_HOST) && !defined(DINGHY_WEB)
+    printf("%6u ms  %s: preset %u cutoff %u\n", fm1_ms, msg, set.preset + 1u, cv_live.v[CP_CUTOFF]);   /* (presets_check.py) */
+#endif
+}
 static void draw_strip(uint32_t page)
 {
     static const char *const LAB[NPG][4] = {
@@ -726,6 +842,11 @@ static void draw_strip(uint32_t page)
         w = (int32_t)(bar[k] * 53u / 127u);
         if (w) cv_rect(x + 2, 67, w, 3, C_GOLD);
     }
+    if (msg_t) {
+        cv_text(120 - text_w(&FONT_S, msg) / 2, 84, &FONT_S, msg, C_GILT);
+        cv_blit(0, STAGE_H);
+        return;
+    }
     p = put(s, "OCT ");
     p = put_i(p, (int8_t)set.oct);
     p = put(p, "  TR ");
@@ -751,7 +872,8 @@ static void foot_step(uint32_t p, int32_t e)    /* a footage register up or down
 
 /* the main loop's state between passes */
 static uint32_t prev, t_change, dirty, page, frame_t, full = 1, cpu_t, cpu_show, foot_t, oct_dn, oct_used, hit_seen;
-static uint8_t strip_drawn[16];                 /* what the strip shows now */
+static uint32_t sel_turned, sel_saved, save_t, browse;   /* SEL + PRESETS: turned, SAVE pressed; SAVE held since */
+static uint8_t strip_drawn[17];                 /* what the strip shows now */
 static uint8_t held[27];                        /* the note each key plays */
 #if BOARD_SMK37
 static const uint8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};   /* white key -> key */
@@ -759,23 +881,44 @@ static uint8_t pad_note[16], ext_note[FM1_NKEY];
 static smk_pw_t wheel;
 #endif
 
+static void pre_program(uint32_t n)
+{
+    if (pre_load(n)) return;                    /* (empty, or past the bank: nothing) */
+    set.preset = (uint8_t)n;
+    dirty = 1;
+    t_change = fm1_ms;
+    say("LOADED", n);
+}
+
 static void app_init(void)
 {
 #if BOARD_SMK37
     smk_pad_events = 1;                         /* the pads as events (smk_pad_take): they play here, lit while they sound */
 #endif
     cv_init();
+    set_load();
+    bank_load();
+    pre_load(set.preset);                       /* (empty: HeliOS stays) */
 #ifdef HELIOS_DRY
     cv_live.v[CP_DLY_MIX] = 0;                  /* (host tests: the voice without its echo and hall) */
     cv_live.v[CP_REV_MIX] = 0;
 #endif
-    set_load();
     midi_ch = set.ch;
     clk_tempo = set.tempo;
     clock_set_sync(set.sync_int);
     click_on = set.click;
     link_set(set.link);
 }
+
+#if defined(DINGHY_HOST) && !defined(DINGHY_WEB)
+static void host_boot(void)                     /* the RAM's state gone, the flash's read again */
+{
+    kill();
+    prev = 0; page = PG_HOME; dirty = 0; full = 1; browse = 0; msg_t = 0; save_t = 0;
+    app_init();
+    printf("%6u ms  boot: preset %u cutoff %u\n", fm1_ms, set.preset + 1u, cv_live.v[CP_CUTOFF]);
+}
+#endif
 
 /* one pass of the main loop (the browser's emulator calls it once a millisecond: web/emu/fm1_web.c) */
 static void app_loop(void)
@@ -852,7 +995,37 @@ static void app_loop(void)
             oct_used = 1; dirty = 1; t_change = fm1_ms;
         } else { foot_step(CP_O2_FOOT, e); foot_t = fm1_ms | 1u; }
     }
-    if ((e = link_enc_take(ENC_PRESETS)) != 0) { foot_step(CP_O1_FOOT, e); foot_t = fm1_ms | 1u; }
+    /* SEL held: PRESETS picks a preset (the stage shows the bank), SAVE stores the sound there, letting go of SEL
+     * loads it (unless SAVE stored); SAVE held 0.8 s alone: the sound into its own preset */
+    if (b & (1u << BTN_SEL)) { sel_turned = sel_saved = 0; pick = set.preset; }
+    if ((e = link_enc_take(ENC_PRESETS)) != 0) {
+        if (fm1_in.buttons >> BTN_SEL & 1u) { pick = (uint32_t)clampi((int32_t)pick + e, 0, (int32_t)NPRE - 1); sel_turned = 1; }
+        else { foot_step(CP_O1_FOOT, e); foot_t = fm1_ms | 1u; }
+    }
+    if (b & (1u << BTN_SAVE)) {
+        if (fm1_in.buttons >> BTN_SEL & 1u) {
+            if (pre_save(pick)) say("SAVE FAILED", NPRE);
+            else { set.preset = (uint8_t)pick; dirty = 1; t_change = fm1_ms; say("SAVED", pick); }
+            sel_saved = 1;
+        } else save_t = fm1_ms | 1u;
+    }
+    if (save_t && !(fm1_in.buttons >> BTN_SAVE & 1u)) { save_t = 0; say("HOLD SAVE TO STORE", NPRE); }
+    if (save_t && (int32_t)(fm1_ms - save_t) >= 800) {   /* (signed: save_t is fm1_ms | 1, a ms ahead at most) */
+        save_t = 0;
+        if (pre_save(set.preset)) say("SAVE FAILED", NPRE);
+        else say("SAVED", set.preset);
+    }
+    if (rel & (1u << BTN_SEL)) {
+        if (sel_turned && !sel_saved) {
+            if (pre_load(pick)) say("EMPTY", pick);
+            else { set.preset = (uint8_t)pick; dirty = 1; t_change = fm1_ms; say("LOADED", pick); }
+        }
+#if !BOARD_SMK37
+        else if (!sel_saved && page == PG_GLO) { link_set(link_mode + 1u); set.link = link_mode; dirty = 1; t_change = fm1_ms; }
+#endif
+    }
+    if ((fm1_in.buttons >> BTN_SEL & 1u) != browse) { browse ^= 1u; full = 1; }
+    if (msg_t && (int32_t)(fm1_ms - msg_t) > 1500) { msg_t = 0; full = 1; }
 
     if (b & (1u << BTN_PLAY)) hold_set(!hold);
     if (b & (1u << BTN_ARP)) kill();
@@ -910,7 +1083,6 @@ static void app_loop(void)
         if ((e = link_enc_take(ENC_KNOB2)) != 0) { set.sync_int = e > 0; clock_set_sync(set.sync_int); chg = 1; }
         if ((e = link_enc_take(ENC_KNOB3)) != 0) { c = (int32_t)set.tempo + e; set.tempo = (uint8_t)clampi(c, 40, 240); clk_tempo = set.tempo; chg = 1; }
         if ((e = link_enc_take(ENC_KNOB4)) != 0) { set.click = e > 0; click_on = set.click; chg = 1; }
-        if (b & (1u << BTN_SEL)) { link_set(link_mode + 1u); set.link = link_mode; chg = 1; }
         if (chg) { dirty = 1; t_change = fm1_ms; }
         if (link_mode == 2u) { kill(); return; }
     }
@@ -956,14 +1128,14 @@ static void app_loop(void)
     if (full || fm1_ms - frame_t >= 50u) {  /* the stage, 20 frames a second (GLOBAL's frame: twice a second) */
         if (full || page != PG_GLO || fm1_ms - frame_t >= 500u) {
             frame_t = fm1_ms;
-            if (foot_t && fm1_ms - foot_t > 1200u) foot_t = 0;   /* a changed footage glows 1.2 s */
-            draw_stage(page, foot_t != 0u, cpu_show);
+            if (foot_t && (int32_t)(fm1_ms - foot_t) > 1200) foot_t = 0;   /* a changed footage glows 1.2 s */
+            draw_stage(page, foot_t != 0u, cpu_show, browse);
         }
     }
     {
-        uint8_t now[16] = {(uint8_t)page, 0, 0, 0, 0, set.oct, set.tr, set.ch, set.tempo,
+        uint8_t now[17] = {(uint8_t)page, 0, 0, 0, 0, set.oct, set.tr, set.ch, set.tempo,
                            (uint8_t)(set.sync_int | set.click << 1 | clk_ext() << 2), (uint8_t)midi_src, (uint8_t)(1u + lfo_to),
-                           set.bright, set.area, set.scale, (uint8_t)(set.root | set.mode << 4)};
+                           set.bright, set.area, set.scale, (uint8_t)(set.root | set.mode << 4), (uint8_t)(msg_t != 0u)};
         for (k = 0; k < 4u; k++)                /* the values the K's show on this page */
             now[1u + k] = (uint8_t)kval(page, k);
         if (full || memcmp(now, strip_drawn, sizeof now)) { memcpy(strip_drawn, now, sizeof now); draw_strip(page); }

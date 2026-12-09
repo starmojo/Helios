@@ -41,8 +41,8 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | REC | DELAY THROW, momentary. While held, the echo send and feedback are boosted; on release they return and the echo tail decays. The REC LED follows the button. |
 | SEQ | SYNC. Toggles OSC2 hard sync (the same setting as on EDIT); the SEQ LED shows it. |
 | ARP | KILL. Silences all notes and clears held notes at once. |
-| SAVE | Hold to save the current sound to the selected preset slot. |
-| SEL | Preset browser: SEL + PRESETS chooses a preset, release loads it. (Open: confirm on hardware that the gesture is reachable.) |
+| SAVE | Held 0.8 s: stores the sound into its own preset. With SEL held: into the preset PRESETS picked. See [Presets](presets.md). |
+| SEL | Preset browser: SEL + PRESETS chooses a preset, release loads it. (Open: confirm on hardware that the gesture is reachable.) On GLOBAL, a tap steps VIBE LINK. |
 | Keybed | Notes at the current octave and transpose. |
 
 ## What is built
@@ -60,7 +60,7 @@ Phase 2 (2026-12-08), on the host and in the emulator only:
   - **SCALE**: K1 the guide on or off, K2 ROOT (C to B), K3 MODE (major, natural, harmonic and melodic minor, major and minor pentatonic, dorian, phrygian, lydian, mixolydian, locrian; the masks are Meldream's). With the guide on, the keys of the scale take the backlight in place of AREA's keys, at BRIGHT; at BRIGHT 0 nothing shows on the panel. Membership is by the sounding pitch: octave and transpose included (Meldream counts the octave only; Helios transposes too). Lighting only: every key still plays. The stage shows the scale's name and an octave with its keys in gold, the root gilt.
   - Both are settings in flash (settings version 3; version 2's are kept, the new ones start off). Not taken: Meldream's idle wave across the keys, which needs a change in `hal/`; and its OCT− + OCT+ chord, which in Helios resets octave and transpose.
 - 2026-12-09: LFO again, or SELECT, opens MOD · CHORUS PHASER: K1 the chorus's rate (0.1–5.9 Hz), K2 CHORUS (its amount), K3 the phaser's rate (0.05–30 Hz), K4 PHASER (its amount); LFO again goes back to MOD · LFO. The graph: above, the chorus's two taps over two of its cycles with a point at each; below, the phaser's notches on a 50 Hz–12.8 kHz axis where the sweep has them now (left gold, right sand), and a bar under them for the sweep's range. Bronze when the amount is 0.
-- Not yet: SAVE and the preset browser on SEL (phase 4). Footages and the K1–K4 values are not stored until presets exist.
+- Phase 4, 2026-12-09: presets ([Presets](presets.md)): SEL held shows the bank, PRESETS picks, letting go loads; SAVE with SEL held stores there, SAVE held alone into the sound's own preset; MIDI program changes load. HOME's overlay shows `01 HeliOS`, `*` when edited.
 
 ## Gestures
 

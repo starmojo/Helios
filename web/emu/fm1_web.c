@@ -87,7 +87,7 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 #endif
 #include "gfx.c"
 
-/* settings: the page keeps them (localStorage) and hands them back before boot; blobs and slots: none */
+/* settings and blobs (the presets): the page keeps them (localStorage) and hands them back before boot; slots: none */
 #include "store.h"
 static uint8_t web_set[SECTOR_MAX];
 static int32_t web_set_len = -1;
@@ -106,8 +106,23 @@ static int settings_save(const void *p, uint32_t n)
     web_set_writes++;
     return 0;
 }
-static int blob_load(uint32_t i, void *p, uint32_t n) { (void)i; (void)p; (void)n; return -1; }
-static int blob_save(uint32_t i, const void *p, uint32_t n) { (void)i; (void)p; (void)n; return -1; }
+static uint8_t web_blob_mem[NBLOB][SECTOR_MAX];
+static int32_t web_blob_n[NBLOB] = {-1, -1, -1, -1, -1, -1, -1, -1};
+static uint32_t web_blob_wr;
+static int blob_load(uint32_t i, void *p, uint32_t n)
+{
+    if (i >= NBLOB || web_blob_n[i] != (int32_t)n) return -1;
+    memcpy(p, web_blob_mem[i], n);
+    return 0;
+}
+static int blob_save(uint32_t i, const void *p, uint32_t n)
+{
+    if (i >= NBLOB || n > SECTOR_MAX) return -1;
+    memcpy(web_blob_mem[i], p, n);
+    web_blob_n[i] = (int32_t)n;
+    web_blob_wr++;
+    return 0;
+}
 static int slot_load(uint32_t i, void *p, uint32_t n) { (void)i; (void)p; (void)n; return -1; }
 static int slot_save(uint32_t i, const void *p, uint32_t n) { (void)i; (void)p; (void)n; return -1; }
 
@@ -201,5 +216,11 @@ EXPORT int32_t web_settings_len(void) { return web_set_len; }
 EXPORT uint32_t web_settings_capacity(void) { return sizeof web_set; }
 EXPORT void web_settings_set_len(int32_t n) { web_set_len = n < 0 || n > (int32_t)sizeof web_set ? -1 : n; }
 EXPORT uint32_t web_settings_writes(void) { return web_set_writes; }
+EXPORT uint8_t *web_blob(uint32_t i) { return web_blob_mem[i % NBLOB]; }
+EXPORT int32_t web_blob_len(uint32_t i) { return web_blob_n[i % NBLOB]; }
+EXPORT void web_blob_set_len(uint32_t i, int32_t n) { web_blob_n[i % NBLOB] = n < 0 || n > (int32_t)SECTOR_MAX ? -1 : n; }
+EXPORT uint32_t web_blob_count(void) { return NBLOB; }
+EXPORT uint32_t web_blob_capacity(void) { return SECTOR_MAX; }
+EXPORT uint32_t web_blob_writes(void) { return web_blob_wr; }
 EXPORT uint32_t web_now_ms(void) { return fm1_ms; }
 EXPORT uint32_t web_sample_rate(void) { return FS; }

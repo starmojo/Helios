@@ -30,6 +30,7 @@ run "Helios phrase: C4, C4 + G4, C4 let go: OSC1 / OSC2 in the trace and in the 
 run "Helios hall: RT60 at two sizes, stereo, no clip, the tail ends in silence (helios_hall.h)" python3 tests/hall_check.py
 run "Helios echo: ping-pong, each repeat quieter, darker and thinner, the tail ends in silence (helios_fx.h)" python3 tests/echo_check.py
 run "Helios chorus and phaser: off is mono bit for bit, on is stereo at the dry level (helios_mod.h)" python3 tests/mod_check.py
+run "Helios presets: SAVE held, SEL + PRESETS + SAVE, a program change, an empty preset, a power cycle (specs/presets.md)" python3 tests/presets_check.py
 run "Helios lights: BRIGHT, AREA, the scale guide lights its keys (GLOBAL > LIGHTS, SCALE)" python3 tests/lights_check.py
 run "Helios stage: HOLD keeps, KILL ends; the screen's states as PNGs (build/host/stage-sheet.png)" python3 tests/stage_check.py
 if command -v node >/dev/null && [ -f build/emu/helios.wasm ]; then
