@@ -1,8 +1,7 @@
 # The echo's lo-fi character on the host (tests/echo_check.py, built with -DHELIOS_DRY: echo and hall start at 0).
 # FM-1 ids: buttons FX 2, ENV 4; encoders KNOB1..4 2..5. Keys: C2 = bit 7 an octave down (OCT- 0).
-# ENV twice: K4 the amp's release to its shortest (the dry note ends before its first repeat)
+# ENV: K4 the amp's release to its shortest (the dry note ends before its first repeat)
 100 btn 4
-150 btn 4
 200 enc 5 -60
 # FX: the echo's page; K2 FEEDBACK up to 100 (~0.76), K4 MIX up to 100; TIME stays HeliOS's 91 (378 ms)
 300 btn 2

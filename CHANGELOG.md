@@ -110,6 +110,10 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
 - **Chorus and phaser apart**: `MOD  CHORUS` (rate, depth, mix) and `MOD  PHASER` (rate, depth, feedback, mix), each
   with its graph; until now they shared a page and one amount each. Older presets get the new knobs at their factory
   values.
+- **SPACE shows the echo and the hall live** (the author: the old graphs played once a note and then stood still):
+  ripples, chosen from three mock-ups. A note struck sends a ring from the middle; the echo's repeats ring from the
+  left and the right in turn, one every TIME, as bright as the echo sounds; the hall is dust in a halo as wide as SIZE,
+  as dense as it sounds now.
 - The modes now have up to four pages; a mode's button steps through them and round, SELECT within them.
 - Fixed: a footage's glow, and now the strip's messages, could end at once when started on an even millisecond.
 - Tests: `tests/presets_check.py` (the host script's new `boot`: a power cycle with the flash kept; a rename), and a save in

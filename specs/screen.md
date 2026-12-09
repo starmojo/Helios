@@ -40,8 +40,7 @@ The stage shows a graph on black, x 14 to 226: gold curves, a bronze axis, and a
 
 | Page | Graph |
 | --- | --- |
-| SPACE echo | The dry hit, then the repeats left (up) and right (down) over 2 s, each the feedback's fraction of the one before; coloured by TONE, filling in as a struck note is heard |
-| SPACE hall | The reflections dying away over 0.7 RT60 on a 7 s axis |
+| SPACE (echo and hall) | Ripples, live (the author chose them over a scrolling tape and a room seen from above, 2026-12-09: the old graphs played once per note and stood still while the synth sounded). Each note struck sends a gilt ring out from the middle; the echo's repeats are gold rings from the left and the right in turn (its ping-pong: the first repeat on the left), one every TIME, each as bright as the echo sounds then, so a held note, a long FEEDBACK or a throw keep them coming and they fade as the echo does; a dot on each side lights with its latest repeat. The hall is dust in a dashed halo as wide as SIZE, as dense as the hall sounds now, drifting faster with MOD, sand with TONE up, bronze down. The middle disc glows with the voice. ECHO's page shows the rings bright and the dust dim, HALL's the other way round |
 | ENV | The envelope (AMP: the amp's; FILTER and DEPTH: the filter's): each stage as wide as its knob, the sustain a plateau, the voice's RC curves; a point rides it while it runs |
 | MOD chorus | Its two taps over two of its cycles, the left gold, the right sand, as deep as DEPTH, brighter with MIX; a point at each |
 | MOD phaser | The notches on a 50 Hz–12.8 kHz axis where the sweep has them now (left gold, right sand), deeper with MIX and FDBK; a bar under them for the sweep's range |

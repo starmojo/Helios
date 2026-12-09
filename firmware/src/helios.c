@@ -601,42 +601,76 @@ static void stage_overlay(uint32_t foot_lit)
 /* the graphs, on black from x 14 to 226: gold curves, a bronze axis; a gilt point shows what runs now */
 #define G_X0 14
 #define G_W 212
-static uint32_t t_hit;                          /* (main loop) when the last note was struck */
-/* SPACE: the dry hit, then the repeats left (up) and right (down) over 2 s, coloured by TONE, lit as heard */
-static void stage_echo(void)
+/* SPACE (both pages): ripples, live. Each note struck sends a gilt ring from the middle; the echo's repeats are rings
+ * from the left and the right in turn (its ping-pong: the first repeat on the left), one every TIME, as bright as the
+ * echo sounds then, so a held note, a long FEEDBACK or a throw keep them coming and they fade as the echo does. The
+ * hall is a cloud of dust in a halo as wide as SIZE, as dense as the hall sounds now, drifting with MOD, coloured by
+ * TONE. ECHO's page shows the rings bright and the cloud dim; HALL's the other way round */
+#define NRING 10u
+#define RING_MS 900u
+static struct { uint32_t t0; int16_t x; uint8_t amp, hit; } sp_ring[NRING];   /* (main loop) t0 0: free */
+static uint32_t sp_seen, sp_next, sp_k, sp_drift;
+static void ring_add(int32_t x, uint32_t amp, uint32_t hit)
 {
-    const uint8_t *pv = cv_live.v;
-    int32_t t_ms = (int32_t)(fx_dly_samples(pv[CP_DLY_TIME]) * 10u / 441u), at = (int32_t)(fm1_ms - t_hit);
-    int32_t h = 8 + pv[CP_DLY_MIX] * 40 / 127, fb = pv[CP_DLY_FB] * 250, k;
-    uint16_t c = mix565(C_BRONZE, C_GOLD, 6u + pv[CP_DLY_TONE] * 10u / 127u);
-    if (!t_hit || at < 0) at = 1 << 30;
-    cv_rect(G_X0 - 2, 66, G_W + 4, 1, C_BRONZE);
-    cv_rect(G_X0, 22, 3, 88, at < 120 ? C_GILT : C_SAND);   /* the dry */
-    for (k = 1; h > 1; k++) {
-        int32_t x = G_X0 + k * t_ms * G_W / 2000;
-        if (x > G_X0 + G_W) break;
-        if (k & 1) cv_rect(x, 66 - h, 3, h, at >= k * t_ms ? c : C_BRONZE);
-        else cv_rect(x, 67, 3, h, at >= k * t_ms ? c : C_BRONZE);
-        h = h * fb >> 15;                       /* each repeat the feedback's fraction of the one before */
+    uint32_t i, best = 0;
+    for (i = 0; i < NRING; i++) {               /* a free one, or the oldest */
+        if (!sp_ring[i].t0) { best = i; break; }
+        if (sp_ring[i].t0 < sp_ring[best].t0) best = i;
     }
+    sp_ring[best].t0 = fm1_ms | 1u; sp_ring[best].x = (int16_t)x; sp_ring[best].amp = (uint8_t)amp; sp_ring[best].hit = (uint8_t)hit;
 }
-/* SPACE: the dry hit, then the reflections dying away over 0.7 RT60 on a 7 s axis */
-static void stage_hall(void)
+static void stage_space(uint32_t hall_page)
 {
     const uint8_t *pv = cv_live.v;
-    int32_t len = (int32_t)hl_rt60_ms(pv[CP_REV_SIZE]) * 7 / 10 * G_W / 7000;   /* (42 dB down at 0.7 RT60) */
-    int32_t top = 10 + pv[CP_REV_MIX] * 60 / 127, at = (int32_t)(fm1_ms - t_hit), x;
-    uint16_t c = mix565(C_BRONZE, C_GOLD, 4u + pv[CP_REV_TONE] * 12u / 127u);
-    uint32_t r = 12345u;
-    if (!t_hit || at < 0) at = 1 << 30;
-    cv_rect(G_X0 - 2, 110, G_W + 4, 1, C_BRONZE);
-    cv_rect(G_X0, 110 - 88, 3, 88, at < 120 ? C_GILT : C_SAND);   /* the dry */
-    for (x = G_X0 + 6; x < G_X0 + 6 + len && x < G_X0 + G_W; x += 3) {
-        int32_t e = top * (G_X0 + 6 + len - x) / (len ? len : 1), hh;
-        r = r * 1103515245u + 12345u;
-        hh = e * (int32_t)(40u + (r >> 25)) / 168;
-        if (hh > 0) cv_rect(x, 110 - hh, 2, hh, at >= (x - G_X0) * 7000 / G_W ? c : C_BRONZE);
+    uint32_t t_ms = fx_dly_samples(pv[CP_DLY_TIME]) * 10u / 441u, i, n, e16, h16, ek = hall_page ? 8u : 16u, hk = hall_page ? 16u : 8u;
+    int32_t rx = 34 + pv[CP_REV_SIZE] * 66 / 127, ry = rx * 9 / 20, lvl = cv_ui_level;
+    uint16_t dust = mix565(C_BRONZE, C_SAND, 4u + pv[CP_REV_TONE] * 12u / 127u);
+    e16 = (uint32_t)clampi(cv_ui_echo * 16 / 9000, 0, 16);
+    h16 = pv[CP_REV_MIX] ? (uint32_t)clampi((int32_t)cv_ui_hall * 16 / 2500, 0, 16) : 0u;
+    if (cv_ui_attacks != sp_seen) {             /* a note struck: its ring, and the echo's clock starts from it */
+        sp_seen = cv_ui_attacks;
+        ring_add(120, 16u, 1u);
+        sp_next = fm1_ms + t_ms; sp_k = 1;
     }
+    if ((int32_t)(fm1_ms - sp_next) > 1000) sp_next = fm1_ms;   /* (back on the page after a while) */
+    while ((int32_t)(fm1_ms - sp_next) >= 0) {  /* the repeats due: left, right, left ... while the echo sounds */
+        if (e16 && (pv[CP_DLY_MIX] || cv_fx_throw)) ring_add(sp_k & 1u ? 66 : 174, e16, 0u);
+        sp_k++;
+        sp_next += t_ms;
+    }
+    /* the hall: its halo, then its dust */
+    ellipse(120, 62, rx, ry, mix565(C_GROUND, C_BRONZE, pv[CP_REV_MIX] ? 4u + hk / 2u : 3u), 0, 1);
+    sp_drift += 600u + pv[CP_REV_MOD] * 40u;
+    n = h16 * hk * 160u / 256u;
+    for (i = 0; i < n; i++) {
+        uint32_t h = hash32(i * 7919u + 17u), a = h + sp_drift * (1u + (h >> 30)), rr = hash32(h) >> 16;
+        int32_t r = (int32_t)((uint32_t)rx * (rr < 16384u ? rr * 2u : 16384u + rr / 2u) >> 16);   /* (more inside) */
+        cv_pset(120 + cs(a, r), 62 + sn(a, r * 9 / 20), (h >> 8 & 3u) ? mix565(C_GROUND, dust, 6u + (h >> 12 & 7u)) : dust);
+    }
+    /* the rings */
+    for (i = 0; i < NRING; i++) {
+        uint32_t age, g;
+        int32_t r;
+        if (!sp_ring[i].t0) continue;
+        age = (fm1_ms | 1u) - sp_ring[i].t0;
+        if (age >= RING_MS) { sp_ring[i].t0 = 0; continue; }
+        r = 4 + (int32_t)age * 58 / (int32_t)RING_MS;
+        g = sp_ring[i].amp * (RING_MS - age) / RING_MS * (sp_ring[i].hit ? 16u : ek) / 16u;
+        if (g) ellipse(sp_ring[i].x, 62, r, r * 3 / 5, mix565(C_GROUND, sp_ring[i].hit ? C_GILT : C_GOLD, g), 0, 0);
+        if (g > 8u) ellipse(sp_ring[i].x, 62, r + 1, r * 3 / 5 + 1, mix565(C_GROUND, sp_ring[i].hit ? C_GILT : C_GOLD, g - 6u), 0, 0);   /* (loud: bolder) */
+    }
+    /* the sides (the echo's) and the middle (the voice, as loud as it sounds) */
+    for (i = 0; i < 2u; i++) {
+        int32_t x = i ? 174 : 66;
+        uint32_t g = 3u;
+        for (n = 0; n < NRING; n++)             /* (lit by its latest ring) */
+            if (sp_ring[n].t0 && !sp_ring[n].hit && sp_ring[n].x == x) {
+                uint32_t age = (fm1_ms | 1u) - sp_ring[n].t0, v = sp_ring[n].amp * (RING_MS - age) / RING_MS;
+                if (age < RING_MS && v > g) g = v;
+            }
+        disc(x, 62, 2, mix565(C_GROUND, C_GOLD, g), mix565(C_GROUND, C_GOLD, g));
+    }
+    disc(120, 62, 5, mix565(C_BRONZE, C_GILT, (uint32_t)clampi(lvl / 1500, 0, 16)), mix565(C_BRONZE, C_GOLD, (uint32_t)clampi(lvl / 1500, 0, 16)));
 }
 static int32_t e_neg(int32_t u)                 /* e^-u, u Q12 (0 .. 3): Q15 */
 {
@@ -881,8 +915,7 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
     if (browse) { stage_presets(); cv_blit(0, 0); return; }
     switch (page) {
     case PG_HOME: sun_frame(hold); stage_overlay(foot_lit); break;
-    case PG_ECHO: stage_echo(); break;
-    case PG_HALL: stage_hall(); break;
+    case PG_ECHO: case PG_HALL: stage_space(page == PG_HALL); break;
     case PG_FENV: case PG_DEPTH: stage_env(pv[CP_FA], pv[CP_FD], pv[CP_FS], pv[CP_FR], &cv.fe); break;
     case PG_AENV: stage_env(pv[CP_AA], pv[CP_AD], pv[CP_AS], pv[CP_AR], &cv.ae); break;
     case PG_LFO: stage_lfo(); break;
@@ -1003,7 +1036,7 @@ static void foot_step(uint32_t p, int32_t e)    /* a footage register up or down
 }
 
 /* the main loop's state between passes */
-static uint32_t prev, t_change, dirty, page, frame_t, full = 1, cpu_t, cpu_show, foot_t, oct_dn, oct_used, hit_seen;
+static uint32_t prev, t_change, dirty, page, frame_t, full = 1, cpu_t, cpu_show, foot_t, oct_dn, oct_used;
 static uint32_t sel_turned, sel_saved, save_t, save_again, browse, rec_set;   /* SEL + PRESETS: turned, SAVE pressed; SAVE held
                                                  * since; pressed on its own page */
 static uint8_t strip_drawn[20];                 /* what the strip shows now */
@@ -1198,7 +1231,6 @@ static void app_loop(void)
 #endif
         if (MODE_PAGE(page)) page = e > 0 ? (page < mode_last(page) ? page + 1u : page) : (page > mode_first(page) ? page - 1u : page);
     }
-    if (cv_ui_attacks != hit_seen) { hit_seen = cv_ui_attacks; t_hit = fm1_ms | 1u; }
     if (page == PG_NAME) {                  /* SAVE's page: the name, where to */
         if ((e = link_enc_take(ENC_KNOB1)) != 0) name_pos = (uint32_t)clampi((int32_t)name_pos + (e > 0 ? 1 : -1), 0, (int32_t)NAME_LEN - 1);
         if ((e = link_enc_take(ENC_KNOB2)) != 0)
