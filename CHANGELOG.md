@@ -121,6 +121,9 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
   grains: none at 0, more and faster as it rises); the planet stands still, banded, with aurorae over its poles.
 - **The echo is mono** (the author plays Helios into one input, where the ping-pong lost every other repeat): one
   line, the same repeats in both channels, half the memory (64 kB of the pool back).
+- **ENV FILTER and DEPTH show the filter** (the author could not tell them from AMP): the curve starts from CUT (a
+  dashed line) and rises by DEPTH as the voice adds it, brighter up and darker down, flat at DEPTH 0 with a word that
+  says so; a bar from DARK to BRIGHT at the left.
 - **More room for the drawings** (the author): the strip under the stage is 72 px (the page name with USB/TRS left
   and SYNC right, a message such as SAVED in the name's place, then K1..K4), so the stage is 240 x 168 and every page
   grew into it: the sun, its orbits (taller ellipses) and flares, the echo's galaxy (arms 70 px), the hall's field,

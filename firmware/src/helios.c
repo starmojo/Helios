@@ -844,22 +844,37 @@ static int32_t e_neg(int32_t u)                 /* e^-u, u Q12 (0 .. 3): Q15 */
     return (int32_t)exp2_neg((uint32_t)u * 5909u >> 8);   /* (x log2 e, Q16) */
 }
 /* ENV: an envelope, each stage as wide as its knob (the times are exponential: the width reads evenly), the sustain
- * a plateau, the curves the voice's RC shapes; a gilt point rides it while it runs */
-static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_t *e)
+ * a plateau, the curves the voice's RC shapes; a gilt point rides it while it runs. The axis is in CUTOFF's steps
+ * (0..127): the curve is base + the envelope x span. AMP: from silence (0) to full (127). FILTER and DEPTH (the
+ * author could not tell them from AMP): how the envelope moves the filter, from CUT (a dashed line) by DEPTH (up:
+ * brighter, down: darker; flat on the line at DEPTH 0, and it says so), a scale from DARK to BRIGHT at the left */
+static int32_t env_y(int32_t v) { return G_B - clampi(v, 0, 127) * G_H / 127; }
+static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_t *e, int32_t base, int32_t span, uint32_t flt)
 {
     int32_t wa = 6 + (int32_t)a * 50 / 127, wd = 6 + (int32_t)d * 50 / 127, wr = 6 + (int32_t)r * 50 / 127, ws = 40;
-    int32_t xs[5], sq = (int32_t)s * 32767 / 127, x, px, py, lv, y, l;
+    int32_t xs[5], sq = (int32_t)s * 32767 / 127, x, px, py, lv, y, l, yb = env_y(base);
     xs[0] = G_X0 + (G_W - wa - wd - ws - wr) / 2;
     xs[1] = xs[0] + wa; xs[2] = xs[1] + wd; xs[3] = xs[2] + ws; xs[4] = xs[3] + wr;
     cv_rect(G_X0 - 2, G_B + 1, G_W + 4, 1, C_BRONZE);
-    px = xs[0]; py = G_B;
+    if (flt) {                                  /* the scale, the words, CUT's line */
+        for (y = G_B - G_H; y <= G_B; y++) cv_rect(4, y, 3, 1, mix565(C_GROUND, C_GILT, (uint32_t)((G_B - y) * 16 / G_H)));
+        cv_text(12, 2, &FONT_S, "BRIGHT", C_SAND);
+        cv_text(12, G_B + 3, &FONT_S, "DARK", C_BRONZE);
+        for (x = G_X0; x < G_X0 + G_W; x += 5) cv_rect(x, yb, 3, 1, C_SAND);
+        cv_text(G_X0 + G_W - text_w(&FONT_S, "CUT"), yb < 40 ? yb + 4 : yb - 17, &FONT_S, "CUT", C_SAND);
+        if (!span) cv_text(120 - text_w(&FONT_S, "DEPTH 0: IT STAYS") / 2, yb > 110 ? yb - 36 : yb + 20, &FONT_S, "DEPTH 0: IT STAYS", C_BRONZE);
+    }
+    px = xs[0]; py = yb;
     for (x = xs[0]; x <= xs[4]; x++) {
         if (x < xs[1]) lv = (45056 * (32768 - e_neg((x - xs[0]) * 4096 / wa * 1299 / 1000))) >> 15;   /* aims at 1.375 */
         else if (x < xs[2]) lv = sq + (((32767 - sq) * e_neg((x - xs[1]) * 12288 / wd)) >> 15);
         else if (x < xs[3]) lv = sq;
         else lv = (sq * e_neg((x - xs[3]) * 12288 / wr)) >> 15;
-        y = G_B - clampi(lv, 0, 32767) * G_H / 32767;
-        if ((x - xs[0]) % 3 == 0 && y < G_B - 2) cv_rect(x, y + 2, 1, G_B - y - 2, C_BRONZE);
+        y = env_y(base + clampi(lv, 0, 32767) * span / 32767);
+        if ((x - xs[0]) % 3 == 0) {             /* the hatching between the curve and where it starts */
+            if (y < yb - 2) cv_rect(x, y + 2, 1, yb - y - 2, flt ? mix565(C_BRONZE, C_GOLD, 6u) : C_BRONZE);
+            else if (y > yb + 2) cv_rect(x, yb + 1, 1, y - yb - 2, mix565(C_GROUND, C_BRONZE, 10u));
+        }
         cv_line(px, py, x, y, C_GOLD);
         cv_line(px, py + 1, x, y + 1, C_GOLD);
         px = x; py = y;
@@ -873,7 +888,7 @@ static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_
     default: x = xs[3] + (sq ? wr * (sq - l) / sq : wr); x = clampi(x, xs[3], xs[4]);
     }
     x = clampi(x, xs[0], xs[4]);
-    y = G_B - clampi(l, 0, 32767) * G_H / 32767;
+    y = env_y(base + clampi(l, 0, 32767) * span / 32767);
     cv_rect(x - 2, y - 2, 5, 5, C_GILT);
 }
 /* LFO: two cycles of its wave (four for the random ones), as tall as the depth K4 picks; a gilt point where it is */
@@ -1084,8 +1099,10 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
     case PG_HOME: sun_frame(hold); stage_overlay(foot_lit); break;
     case PG_ECHO: stage_echo(); break;
     case PG_HALL: stage_hall(); break;
-    case PG_FENV: case PG_DEPTH: stage_env(pv[CP_FA], pv[CP_FD], pv[CP_FS], pv[CP_FR], &cv.fe); break;
-    case PG_AENV: stage_env(pv[CP_AA], pv[CP_AD], pv[CP_AS], pv[CP_AR], &cv.ae); break;
+    case PG_FENV: case PG_DEPTH:                /* (the envelope's reach: as the voice adds it, in CUTOFF's steps) */
+        stage_env(pv[CP_FA], pv[CP_FD], pv[CP_FS], pv[CP_FR], &cv.fe, pv[CP_CUTOFF], ((int32_t)pv[CP_FENV_AMT] - 64) * 390 / 256, 1u);
+        break;
+    case PG_AENV: stage_env(pv[CP_AA], pv[CP_AD], pv[CP_AS], pv[CP_AR], &cv.ae, 0, 127, 0u); break;
     case PG_LFO: stage_lfo(); break;
     case PG_CHO: stage_cho(); break;
     case PG_PHS: stage_phs(); break;
