@@ -122,6 +122,8 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
   envelope and the LFO's CUT light a glow round it, faint at rest, bright as they move the cutoff (the moon following
   them jumped at the sun and was dizzying).
 - The modes now have up to four pages; a mode's button steps through them and round, SELECT within them.
+- Fixed: on SPACE ECHO a second key on top of a held drone got no arm of its own (the drone's arm counted as free
+  once its strike was older than the echo's life). `tests/arms_check.py`.
 - Fixed: a footage's glow, and now the strip's messages, could end at once when started on an even millisecond.
 - Tests: `tests/presets_check.py` (the host script's new `boot`: a power cycle with the flash kept; a rename), and a save in
   `tests/emu_check.mjs`; `tests/hall_check.py` holds the new reverb to the same RT60, stereo and silence checks;

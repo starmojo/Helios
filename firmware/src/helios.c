@@ -619,19 +619,29 @@ static void stage_overlay(uint32_t foot_lit)
 #define NARM 10u
 #define ESLOTS 256u                             /* the past, a slot each 50 ms: 12.8 s */
 static uint32_t arm_bits[NARM][ESLOTS / 32u];   /* (main loop) whether each arm's note sounded into the echo, per slot */
-static uint32_t arm_hit[NARM];                  /* when each was last struck (| 1), 0 free */
+static uint32_t arm_hit[NARM], arm_last[NARM]; /* when each was last struck (| 1), 0 free; when its note last sounded */
 static uint8_t arm_note[NARM];
 static uint32_t echo_pos, echo_t, echo_seen, echo_lo, echo_hi, echo_n, echo_life = 1000u;
-static uint32_t arm_take(uint32_t note)         /* the arm for a note struck: its own if still lit, a free one, the oldest */
+static uint32_t arm_take(uint32_t note)         /* the arm for a note struck: its own if still lit, a free one, the one
+                                                 * that sounded longest ago (a retrigger). Lit: its note sounded within
+                                                 * the echo's life (a drone held for minutes keeps its arm) */
 {
     uint32_t a, best = 0;
     for (a = 0; a < NARM; a++)
-        if (arm_hit[a] && arm_note[a] == note && fm1_ms - arm_hit[a] < echo_life) return a;
+        if (arm_hit[a] && arm_note[a] == note && fm1_ms - arm_last[a] < echo_life) return a;
     for (a = 0; a < NARM; a++) {
-        if (!arm_hit[a] || fm1_ms - arm_hit[a] >= echo_life) return a;
-        if (fm1_ms - arm_hit[a] > fm1_ms - arm_hit[best]) best = a;
+        if (!arm_hit[a] || fm1_ms - arm_last[a] >= echo_life) return a;
+        if (fm1_ms - arm_last[a] > fm1_ms - arm_last[best]) best = a;
     }
     return best;
+}
+static void arm_strike(uint32_t note)           /* a note struck: its arm, from now */
+{
+    uint32_t a = arm_take(note);
+    arm_note[a] = (uint8_t)note; arm_hit[a] = arm_last[a] = fm1_ms | 1u;
+#if defined(DINGHY_HOST) && !defined(DINGHY_WEB)
+    printf("%6u ms  echo arm %u note %u\n", fm1_ms, a, note);   /* (tests/arms_check.py) */
+#endif
 }
 static void echo_sample(void)                   /* (both SPACE pages, so the echo keeps its past on either) */
 {
@@ -641,14 +651,14 @@ static void echo_sample(void)                   /* (both SPACE pages, so the ech
         uint32_t nw = 0;
         echo_seen = cv_ui_attacks;
         if (on && n) {
-            if (!echo_n || (lo != echo_lo && lo != echo_hi)) { a = arm_take(lo); arm_note[a] = (uint8_t)lo; arm_hit[a] = fm1_ms | 1u; nw++; }
-            if (hi != lo && (!echo_n || (hi != echo_lo && hi != echo_hi))) { a = arm_take(hi); arm_note[a] = (uint8_t)hi; arm_hit[a] = fm1_ms | 1u; nw++; }
-            if (!nw) { a = arm_take(lo); arm_note[a] = (uint8_t)lo; arm_hit[a] = fm1_ms | 1u; }   /* (the same key again) */
+            if (!echo_n || (lo != echo_lo && lo != echo_hi)) { arm_strike(lo); nw++; }
+            if (hi != lo && (!echo_n || (hi != echo_lo && hi != echo_hi))) { arm_strike(hi); nw++; }
+            if (!nw) arm_strike(lo);   /* (the same key again) */
         }
     }
     echo_lo = lo; echo_hi = hi; echo_n = n;
     if (on && n) for (a = 0; a < NARM; a++)     /* the arms whose notes sound now */
-        if (arm_hit[a] && (arm_note[a] == lo || arm_note[a] == hi)) m |= 1u << a;
+        if (arm_hit[a] && (arm_note[a] == lo || arm_note[a] == hi)) { m |= 1u << a; arm_last[a] = fm1_ms; }
     if (fm1_ms - echo_t > 500u) {               /* (back on the page: no past) */
         for (a = 0; a < NARM; a++) for (k = 0; k < ESLOTS / 32u; k++) arm_bits[a][k] = 0;
         echo_t = fm1_ms - 50u;

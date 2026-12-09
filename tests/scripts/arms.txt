@@ -1,0 +1,35 @@
+# The echo's spiral arms (helios.c, stage_echo; tests/arms_check.py). FM-1 ids: buttons FX 2; encoders KNOB1..4 2..5.
+# FX: the echo's page; K2 FEEDBACK up (more repeats, a longer life), K4 MIX up. TIME stays 378 ms.
+200 btn 2
+300 enc 3 40
+350 enc 5 60
+# a drone: one key held well past the echo's life, then a second key on top of it
+1000 keys 0x80
+9000 keys 0x280
+10000 keys 0
+# twelve keys one after another: ten arms, then retriggers
+16000 keys 0x1
+16100 keys 0
+16200 keys 0x2
+16300 keys 0
+16400 keys 0x4
+16500 keys 0
+16600 keys 0x8
+16700 keys 0
+16800 keys 0x10
+16900 keys 0
+17000 keys 0x20
+17100 keys 0
+17200 keys 0x40
+17300 keys 0
+17400 keys 0x100
+17500 keys 0
+17600 keys 0x400
+17700 keys 0
+17800 keys 0x800
+17900 keys 0
+18000 keys 0x1000
+18100 keys 0
+18200 keys 0x2000
+18300 keys 0
+19000 end
