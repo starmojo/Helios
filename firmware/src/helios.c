@@ -38,6 +38,9 @@ static void clock_rt(uint32_t st);
 #define LCD_IDLE app_idle                       /* while the screen's DMA runs: MIDI in (platform.c) */
 #define MIDI_RT_HOOK(st) clock_rt(st)           /* clock and transport as they arrive (usb.c, midi_uart.c): kit_clock.h */
 #define LCD_MIRROR 1                            /* what is painted also goes to FM-1 Mirror: kit_mirror.h */
+#define STORE_MAGIC 0x534F4C48u                 /* "HLOS": Helios's settings and blobs (store.h; Dinghy's "DNGY" is not read) */
+#define BACKUP_TAG0 'H'                         /* the backup's SysEx tag (kit_backup.h): Helios "HL" */
+#define BACKUP_TAG1 'L'
 #if defined(DINGHY_HOST) && !defined(DINGHY_WEB)   /* (tests/host.c: printf) */
 static void host_report(void);
 #define HOST_REPORT host_report                 /* (tests/host.c, at the end of a run: the audio block's time) */
@@ -346,19 +349,20 @@ static const char *const FOOT_NAME[4] = {"32'", "16'", "8'", "4'"};
 
 /* the pages: HOME, GLOBAL, then each mode's first and second (its button again, or SELECT, goes between them) */
 enum { PG_HOME, PG_GLO, PG_ECHO, PG_HALL, PG_FENV, PG_AENV, PG_LFO, PG_LFO2, PG_OSC, PG_GLIDE, PG_LIGHTS, PG_SCALE,
-       NPG };   /* (GLO's: GLOBAL, LIGHTS, SCALE; LIGHTS and SCALE the FM-1's only) */
+       PG_NAME, NPG };   /* (GLO's: GLOBAL, LIGHTS, SCALE; LIGHTS and SCALE the FM-1's only; NAME: SAVE's) */
 #define GLO_PAGE(p) ((p) == PG_GLO || (p) == PG_LIGHTS || (p) == PG_SCALE)
 /* what K1..K4 edit on each page (GLOBAL's are settings: app_loop); NCP nothing */
 #define KV_PW (NCP + 1)                         /* EDIT's K3: both oscillators' pulse width */
 #define KV_DEPTH (NCP + 2)                      /* LFO's K3: the depth to K4's destination */
 #define KV_DEST (NCP + 3)                       /* LFO's K4: which depth K3 edits (lfo_to: a view, not the sound) */
+#define KV_TFB (NCP + 4)                        /* HOME's K3 while REC is held: DELAY THROW's feedback (cv_throw_fb) */
 static const uint8_t KP[NPG][4] = {
     [PG_HOME] = {CP_CUTOFF, CP_RESO, CP_MIX, CP_O2_FINE}, [PG_GLO] = {NCP, NCP, NCP, NCP},
     [PG_ECHO] = {CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX}, [PG_HALL] = {CP_REV_SIZE, CP_REV_TONE, CP_REV_MIX, NCP},
     [PG_FENV] = {CP_FA, CP_FD, CP_FS, CP_FR}, [PG_AENV] = {CP_FENV_AMT, CP_KEYTRK, CP_AA, CP_AR},
     [PG_LFO] = {CP_LFO_RATE, CP_LFO_SHAPE, KV_DEPTH, KV_DEST}, [PG_LFO2] = {CP_CHO_RATE, CP_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT},
     [PG_OSC] = {CP_O1_WAVE, CP_O2_WAVE, KV_PW, CP_NOISE}, [PG_GLIDE] = {CP_GLIDE1, CP_GLIDE2, CP_SYNC, CP_DRIVE},
-    [PG_LIGHTS] = {NCP, NCP, NCP, NCP}, [PG_SCALE] = {NCP, NCP, NCP, NCP}};
+    [PG_LIGHTS] = {NCP, NCP, NCP, NCP}, [PG_SCALE] = {NCP, NCP, NCP, NCP}, [PG_NAME] = {NCP, NCP, NCP, NCP}};
 static const uint8_t LFO_TO[4] = {CP_LFO_PITCH, CP_LFO_FLT, CP_LFO_PWM, CP_LFO_AMP};
 static const char *const LFO_TO_NAME[4] = {"PITCH", "CUT", "PWM", "AMP"};
 static uint32_t lfo_to;
@@ -366,6 +370,7 @@ static uint32_t lfo_to;
 static uint32_t kparam(uint32_t page, uint32_t k)   /* the sound's parameter K k edits (KV_DEST, NCP: none) */
 {
     uint32_t p = KP[page][k];
+    if (page == PG_HOME && cv_fx_throw && k >= 2u) return k == 2u ? KV_TFB : CP_DLY_TIME;   /* (THROW: the echo's) */
     return p == KV_PW ? CP_O1_PW : p == KV_DEPTH ? LFO_TO[lfo_to] : p;
 }
 static uint32_t cp_max(uint32_t p)              /* a parameter's top: most are 0..127, a choice its count - 1 */
@@ -375,12 +380,13 @@ static uint32_t cp_max(uint32_t p)              /* a parameter's top: most are 0
 static uint32_t kval(uint32_t page, uint32_t k) /* what K k stands at */
 {
     uint32_t q = kparam(page, k);
-    return q == KV_DEST ? lfo_to : q < NCP ? cv_live.v[q] : 0u;
+    return q == KV_DEST ? lfo_to : q == KV_TFB ? cv_throw_fb : q < NCP ? cv_live.v[q] : 0u;
 }
 static void knob(uint32_t page, uint32_t k, int32_t e)   /* K k turned by e: a choice steps one at a time */
 {
     uint32_t q = kparam(page, k), max;
     if (q == KV_DEST) { lfo_to = (uint32_t)clampi((int32_t)lfo_to + (e > 0 ? 1 : -1), 0, 3); return; }
+    if (q == KV_TFB) { cv_throw_fb = (uint32_t)clampi((int32_t)cv_throw_fb + e, 0, 127); return; }
     if (q >= NCP) return;
     max = cp_max(q);
     if (max < 127u) e = e > 0 ? 1 : -1;
@@ -461,7 +467,10 @@ static int pre_save(uint32_t i)                 /* the live sound into preset i,
 static int pre_edited(void)                     /* the live sound differs from its preset */
 {
     uint32_t q;
-    if (!bank.p[set.preset].name[0]) return 1;
+    const char *a = cv_live.name, *b = bank.p[set.preset].name;
+    if (!b[0]) return 1;
+    for (q = 0; q < sizeof cv_live.name - 1u && (a[q] || b[q]); q++)   /* (no libc on the device) */
+        if (a[q] != b[q]) return 1;
     for (q = 0; q < NCP; q++)
         if (cv_live.v[q] != pre_val(&bank.p[set.preset], q)) return 1;
     return 0;
@@ -474,6 +483,26 @@ static char *put_pre(char *p, uint32_t i)       /* "07 HeliOS", "08 ---" */
     return put(p, bank.p[i].name[0] ? bank.p[i].name : "---");
 }
 
+/* SAVE's page: the live sound's name, a letter at a time (K1 where, K2 which), and the preset to store into (K3) */
+static const char NAME_CH[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-.'#+/";
+#define NAME_LEN (sizeof cv_live.name - 1u)     /* 10 letters */
+static uint32_t name_pos, name_to, name_back;   /* (main loop) the cursor, the preset to store into, the page before */
+static uint32_t name_ch(uint32_t i)             /* the letter at i as NAME_CH's index (anything else: a space) */
+{
+    uint32_t k;
+    for (k = 1; k < sizeof NAME_CH - 1u; k++)
+        if (NAME_CH[k] == cv_live.name[i]) return k;
+    return 0u;
+}
+static void name_set(uint32_t i, uint32_t ch)   /* the letter at i; the name keeps no gaps of NULs before it */
+{
+    uint32_t k;
+    for (k = 0; k < i; k++) if (!cv_live.name[k]) cv_live.name[k] = ' ';
+    cv_live.name[i] = NAME_CH[ch];
+    for (k = NAME_LEN; k-- > 0u && (cv_live.name[k] == ' ' || !cv_live.name[k]);) cv_live.name[k] = 0;   /* (trailing) */
+    cv_live.name[NAME_LEN] = 0;
+}
+
 static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *bar)
 {
     static const char *const WAVE[4] = {"OFF", "SAW", "PULSE", "BOTH"};
@@ -482,6 +511,7 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *bar)
     *s = 0;
     *bar = 0;
     if (q == KV_DEST) { put(s, LFO_TO_NAME[v & 3u]); *bar = v * 127u / 3u; return; }
+    if (q == KV_TFB) { put(put_u(s, (uint32_t)throw_fb_q15(v) * 100u >> 15), "%"); *bar = v; return; }
     if (q >= NCP) return;
     *bar = v * 127u / cp_max(q);
     switch (q) {
@@ -756,6 +786,28 @@ static void stage_presets(void)
     cv_text(120 - text_w(&FONT_S, "LET GO: LOAD   SAVE: STORE") / 2, 108, &FONT_S, "LET GO: LOAD   SAVE: STORE", C_SAND);
 }
 
+/* SAVE: the name large, the letter K1 points at underlined; where it goes */
+static void stage_name(void)
+{
+    char s[NAME_LEN + 1u], t[24], *p;
+    int32_t w, x0, x;
+    uint32_t i;
+    for (i = 0; i < NAME_LEN; i++) s[i] = cv_live.name[i] ? cv_live.name[i] : ' ';
+    s[NAME_LEN] = 0;
+    w = text_w(&FONT_S, s);
+    x0 = 120 - w / 2;
+    cv_text(x0, 40, &FONT_S, s, C_GILT);   /* (FONT_L has no lower case) */
+    s[name_pos] = 0;
+    x = x0 + text_w(&FONT_S, s);
+    s[0] = cv_live.name[name_pos] ? cv_live.name[name_pos] : ' ';
+    s[1] = 0;
+    cv_rect(x, 58, text_w(&FONT_S, s) > 4 ? text_w(&FONT_S, s) : 8, 2, C_GOLD);
+    p = put(t, "INTO ");
+    put_pre(p, name_to);
+    cv_text(120 - text_w(&FONT_S, t) / 2, 86, &FONT_S, t, C_SAND);
+    cv_text(120 - text_w(&FONT_S, "HOLD SAVE TO STORE") / 2, 106, &FONT_S, "HOLD SAVE TO STORE", C_BRONZE);
+}
+
 static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint32_t browse)
 {
     const uint8_t *pv = cv_live.v;
@@ -772,6 +824,7 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
     case PG_OSC: case PG_GLIDE: stage_osc(); break;
     case PG_LIGHTS: stage_lights(); break;
     case PG_SCALE: stage_scale(); break;
+    case PG_NAME: stage_name(); break;
     default: {                                  /* GLOBAL: the name, the version, the audio time */
         char s[32], *p;
         cv_text(120 - text_w(&FONT_L, "HELIOS") / 2, 28, &FONT_L, "HELIOS", C_GOLD);
@@ -808,10 +861,10 @@ static void draw_strip(uint32_t page)
         {"CUT", "RES", "MIX", "FINE"}, {"MIDI", "SYNC", "TEMPO", "CLICK"}, {"TIME", "FB", "TONE", "MIX"},
         {"SIZE", "TONE", "MIX", ""}, {"ATK", "DEC", "SUS", "REL"}, {"DEPTH", "KEY", "AMP A", "AMP R"},
         {"RATE", "SHAPE", "DEPTH", "TO"}, {"CHO RT", "CHORUS", "PHS RT", "PHASER"}, {"OSC1", "OSC2", "PW", "NOISE"},
-        {"GLD1", "GLD2", "SYNC", "DRIVE"}, {"BRIGHT", "AREA", "", ""}, {"GUIDE", "ROOT", "MODE", ""}};
+        {"GLD1", "GLD2", "SYNC", "DRIVE"}, {"BRIGHT", "AREA", "", ""}, {"GUIDE", "ROOT", "MODE", ""}, {"POS", "LETTER", "INTO", ""}};
     static const char *const NAME[NPG] = {"HOME", "GLOBAL", "SPACE  ECHO", "SPACE  HALL", "ENV  FILTER",
                                           "ENV  DEPTH  AMP", "MOD  LFO", "MOD  CHORUS  PHASER", "EDIT  OSC", "EDIT  GLIDE",
-                                          "GLOBAL  LIGHTS", "GLOBAL  SCALE"};
+                                          "GLOBAL  LIGHTS", "GLOBAL  SCALE", "SAVE  NAME"};
     char v[4][10], s[48], *p;
     uint32_t bar[4], k;
     if (page == PG_GLO) {
@@ -824,6 +877,13 @@ static void draw_strip(uint32_t page)
         put(put_u(v[0], set.bright), "%"); bar[0] = set.bright * 127u / 100u;
         put(v[1], LIGHT_NAME[set.area & 3u]); bar[1] = set.area * 127u / 3u;
         v[2][0] = v[3][0] = 0; bar[2] = bar[3] = 0;
+    } else if (page == PG_NAME) {
+        uint32_t c = name_ch(name_pos);
+        put_u(v[0], name_pos + 1u); bar[0] = name_pos * 127u / (NAME_LEN - 1u);
+        v[1][0] = c ? NAME_CH[c] : '_'; v[1][1] = 0; bar[1] = c * 127u / (sizeof NAME_CH - 2u);
+        v[2][0] = (char)('0' + (name_to + 1u) / 10u); v[2][1] = (char)('0' + (name_to + 1u) % 10u); v[2][2] = 0;
+        bar[2] = name_to * 127u / (NPRE - 1u);
+        v[3][0] = 0; bar[3] = 0;
     } else if (page == PG_SCALE) {
         put(v[0], set.scale ? "ON" : "OFF"); bar[0] = set.scale ? 127u : 0u;
         put(v[1], ROOT_NAME[set.root % 12u]); bar[1] = set.root * 127u / 11u;
@@ -835,8 +895,9 @@ static void draw_strip(uint32_t page)
     cv_text(120 - text_w(&FONT_S, NAME[page]) / 2, 5, &FONT_S, NAME[page], C_GOLD);
     for (k = 0; k < 4u; k++) {
         int32_t x = 4 + (int32_t)k * 58, w;
-        if (!LAB[page][k][0]) continue;         /* (a knob with nothing on this page) */
-        cv_text(x + 28 - text_w(&FONT_S, LAB[page][k]) / 2, 28, &FONT_S, LAB[page][k], C_SAND);
+        const char *lab = page == PG_HOME && cv_fx_throw && k >= 2u ? (k == 2u ? "THR FB" : "TIME") : LAB[page][k];
+        if (!lab[0]) continue;                  /* (a knob with nothing on this page) */
+        cv_text(x + 28 - text_w(&FONT_S, lab) / 2, 28, &FONT_S, lab, page == PG_HOME && cv_fx_throw && k >= 2u ? C_GILT : C_SAND);
         cv_text(x + 28 - text_w(&FONT_S, v[k]) / 2, 46, &FONT_S, v[k], C_GILT);
         cv_rect(x + 2, 69, 53, 1, C_BRONZE);
         w = (int32_t)(bar[k] * 53u / 127u);
@@ -872,8 +933,9 @@ static void foot_step(uint32_t p, int32_t e)    /* a footage register up or down
 
 /* the main loop's state between passes */
 static uint32_t prev, t_change, dirty, page, frame_t, full = 1, cpu_t, cpu_show, foot_t, oct_dn, oct_used, hit_seen;
-static uint32_t sel_turned, sel_saved, save_t, browse;   /* SEL + PRESETS: turned, SAVE pressed; SAVE held since */
-static uint8_t strip_drawn[17];                 /* what the strip shows now */
+static uint32_t sel_turned, sel_saved, save_t, save_again, browse;   /* SEL + PRESETS: turned, SAVE pressed; SAVE held
+                                                 * since; pressed on its own page */
+static uint8_t strip_drawn[20];                 /* what the strip shows now */
 static uint8_t held[27];                        /* the note each key plays */
 #if BOARD_SMK37
 static const uint8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};   /* white key -> key */
@@ -914,7 +976,7 @@ static void app_init(void)
 static void host_boot(void)                     /* the RAM's state gone, the flash's read again */
 {
     kill();
-    prev = 0; page = PG_HOME; dirty = 0; full = 1; browse = 0; msg_t = 0; save_t = 0;
+    prev = 0; page = PG_HOME; dirty = 0; full = 1; browse = 0; msg_t = 0; save_t = 0; name_pos = 0;
     app_init();
     printf("%6u ms  boot: preset %u cutoff %u\n", fm1_ms, set.preset + 1u, cv_live.v[CP_CUTOFF]);
 }
@@ -996,7 +1058,8 @@ static void app_loop(void)
         } else { foot_step(CP_O2_FOOT, e); foot_t = fm1_ms | 1u; }
     }
     /* SEL held: PRESETS picks a preset (the stage shows the bank), SAVE stores the sound there, letting go of SEL
-     * loads it (unless SAVE stored); SAVE held 0.8 s alone: the sound into its own preset */
+     * loads it (unless SAVE stored). SAVE alone opens its page (the name, where to); held 0.8 s it stores the sound
+     * there (at once: into its own preset) and goes back; pressed again on its page, back without storing */
     if (b & (1u << BTN_SEL)) { sel_turned = sel_saved = 0; pick = set.preset; }
     if ((e = link_enc_take(ENC_PRESETS)) != 0) {
         if (fm1_in.buttons >> BTN_SEL & 1u) { pick = (uint32_t)clampi((int32_t)pick + e, 0, (int32_t)NPRE - 1); sel_turned = 1; }
@@ -1007,13 +1070,19 @@ static void app_loop(void)
             if (pre_save(pick)) say("SAVE FAILED", NPRE);
             else { set.preset = (uint8_t)pick; dirty = 1; t_change = fm1_ms; say("SAVED", pick); }
             sel_saved = 1;
-        } else save_t = fm1_ms | 1u;
+        } else {                            /* SAVE's page (again there: back where it was, unless held) */
+            save_again = page == PG_NAME;
+            if (!save_again) { name_back = page; page = PG_NAME; name_to = set.preset; name_pos = 0; }
+            save_t = fm1_ms | 1u;
+        }
     }
-    if (save_t && !(fm1_in.buttons >> BTN_SAVE & 1u)) { save_t = 0; say("HOLD SAVE TO STORE", NPRE); }
-    if (save_t && (int32_t)(fm1_ms - save_t) >= 800) {   /* (signed: save_t is fm1_ms | 1, a ms ahead at most) */
+    if (save_t && !(fm1_in.buttons >> BTN_SAVE & 1u)) { save_t = 0; if (save_again) page = name_back; }
+    if (save_t && (int32_t)(fm1_ms - save_t) >= 800) {   /* held: the sound, its name, into name_to; back (signed:
+                                                         * save_t is fm1_ms | 1, a ms ahead at most) */
         save_t = 0;
-        if (pre_save(set.preset)) say("SAVE FAILED", NPRE);
-        else say("SAVED", set.preset);
+        if (pre_save(name_to)) say("SAVE FAILED", NPRE);
+        else { set.preset = (uint8_t)name_to; dirty = 1; t_change = fm1_ms; say("SAVED", name_to); }
+        page = name_back;
     }
     if (rel & (1u << BTN_SEL)) {
         if (sel_turned && !sel_saved) {
@@ -1054,7 +1123,13 @@ static void app_loop(void)
         if (page >= PG_ECHO && page <= PG_GLIDE) page = (page & ~1u) | (e > 0 ? 1u : 0u);
     }
     if (cv_ui_attacks != hit_seen) { hit_seen = cv_ui_attacks; t_hit = fm1_ms | 1u; }
-    if (page == PG_LIGHTS || page == PG_SCALE) {   /* the lights, the guide (settings, kept in flash) */
+    if (page == PG_NAME) {                  /* SAVE's page: the name, where to */
+        if ((e = link_enc_take(ENC_KNOB1)) != 0) name_pos = (uint32_t)clampi((int32_t)name_pos + (e > 0 ? 1 : -1), 0, (int32_t)NAME_LEN - 1);
+        if ((e = link_enc_take(ENC_KNOB2)) != 0)
+            name_set(name_pos, (uint32_t)(((int32_t)name_ch(name_pos) + e) % (int32_t)(sizeof NAME_CH - 1u) + (int32_t)(sizeof NAME_CH - 1u)) % (sizeof NAME_CH - 1u));
+        if ((e = link_enc_take(ENC_KNOB3)) != 0) name_to = (uint32_t)clampi((int32_t)name_to + e, 0, (int32_t)NPRE - 1);
+        link_enc_take(ENC_KNOB4);
+    } else if (page == PG_LIGHTS || page == PG_SCALE) {   /* the lights, the guide (settings, kept in flash) */
         int32_t c;
         uint32_t chg = 0;
         if ((e = link_enc_take(ENC_KNOB1)) != 0) {
@@ -1106,6 +1181,7 @@ static void app_loop(void)
     fm1_led_key(BTN_ENV, page == PG_FENV || page == PG_AENV);
     fm1_led_key(BTN_LFO, page == PG_LFO || page == PG_LFO2);
     fm1_led_key(BTN_EDIT, page == PG_OSC || page == PG_GLIDE);
+    fm1_led_key(BTN_SAVE, page == PG_NAME);
     fm1_led_key(BTN_PLAY, hold);
     fm1_led_key(BTN_REC, cv_fx_throw);
     fm1_led_key(BTN_SEQ, cv_live.v[CP_SYNC] != 0u);
@@ -1133,9 +1209,10 @@ static void app_loop(void)
         }
     }
     {
-        uint8_t now[17] = {(uint8_t)page, 0, 0, 0, 0, set.oct, set.tr, set.ch, set.tempo,
+        uint8_t now[20] = {(uint8_t)page, 0, 0, 0, 0, set.oct, set.tr, set.ch, set.tempo,
                            (uint8_t)(set.sync_int | set.click << 1 | clk_ext() << 2), (uint8_t)midi_src, (uint8_t)(1u + lfo_to),
-                           set.bright, set.area, set.scale, (uint8_t)(set.root | set.mode << 4), (uint8_t)(msg_t != 0u)};
+                           set.bright, set.area, set.scale, (uint8_t)(set.root | set.mode << 4), (uint8_t)((msg_t != 0u) | cv_fx_throw << 1),
+                           (uint8_t)name_pos, (uint8_t)name_to, (uint8_t)name_ch(name_pos)};
         for (k = 0; k < 4u; k++)                /* the values the K's show on this page */
             now[1u + k] = (uint8_t)kval(page, k);
         if (full || memcmp(now, strip_drawn, sizeof now)) { memcpy(strip_drawn, now, sizeof now); draw_strip(page); }

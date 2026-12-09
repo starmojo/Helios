@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status** · 2026-12-08: preparation done, phase 1 passed its exit on the host. Phase 2 is built: its host PNGs are in (`tests/stage_check.py`) and the emulator passes a headless check in Node (`tests/emu_check.mjs`); the HOME steps by hand in a browser are still open. Phase 3 started on request before that: the hall, the FX, ENV, LFO and EDIT pages with their graphs, and the sun on HOME (it replaced the tunnel at the author's request, 2026-12-09) are in. The project was renamed from Chronos to Helios on 2026-12-09. Each phase ends with its exit check; do not start the next one before it passes.
+**Status** · 2026-12-09: phases 1 and 2 passed their exits on the host (phase 2's HOME steps by hand in a browser are still open). Phase 3 is built: the voice, chorus, phaser, the lo-fi echo, the hall, every page with its graph, the sun on HOME; its exit needs the Erebus comparison by ear (`tests/validation.py` renders the phrases) and the audio block measured on a device. Phase 4 is built on the host: presets, settings, the backup tag, the identity, the loader screen, the README, the CI release; its exit is on a physical FM-1. Nothing has run on a device yet. The project was renamed from Chronos to Helios on 2026-12-09. Each phase ends with its exit check; the author asked for phases 3 and 4 to go ahead before the earlier exits on hardware.
 
 ## Preparation
 
@@ -53,12 +53,12 @@
 
 - **Build:**
   - presets in blobs, with a Helios format and SAVE (built: [Presets](presets.md));
-  - settings;
-  - `kit_backup.h` with a Helios tag;
-  - package identity;
-  - the loader screen;
-  - the README rewritten for Helios;
-  - a CI release.
+  - settings (built: version 4, the earlier versions carried over);
+  - `kit_backup.h` with a Helios tag (built: `HL`);
+  - package identity (built: see [Identity](#identity));
+  - the loader screen (built: HELIOS in gold);
+  - the README rewritten for Helios (built);
+  - a CI release (built: `.github/workflows/release.yml` makes `helios-X.Y*.fwsc` from a tag `vX.Y`, the notes from `## Helios X.Y – date`; not run on GitHub yet).
 - **Exit:** on a physical FM-1, in order:
   1. install;
   2. play;
@@ -69,7 +69,7 @@
 
 ## Identity
 
-- **Package:** an unused `FM-1_9NN` in `tools/build.py` (`BOARD_PREFIX`, `PRODUCT`). Taken:
+- **Package (chosen 2026-12-09):** `FM-1_96N`, `SMK-37 Pro_96N` (and the Elite's, the MKE-P37's), N the release's minor, 0 a dev build (`tools/build.py`: `BOARD_PREFIX`, `PRODUCT`). Taken by others:
   - `900` SLOOP;
   - `91N` Felucca;
   - `93N` sloopDX;
@@ -79,14 +79,15 @@
   - `99N` Dinghy;
   - Meldream's own identity.
 
-  Check the Firmware Hub list before choosing.
-- **Data:**
-  - `STORE_MAGIC` in `firmware/src/store.h`, derived from the name (for example `CHRN`);
-  - an SMK-37 `DATA_FAMILY` of its own.
+  The Firmware Hub's list is still to be checked for 96N before the first release.
+- **Data (chosen 2026-12-09):**
+  - `STORE_MAGIC` `HLOS` (0x534F4C48), defined in `helios.c` before `store.h` (Dinghy's file keeps `DNGY` as its default): a Dinghy's settings or blobs are not read, Helios starts fresh;
+  - the SMK-37 `DATA_FAMILY` `HELIOS`: an SMK-37 store of another family is cleared once at boot (the kit's convention);
+  - the backup tag `HL` (`BACKUP_TAG0/1`): a backup page must know it to talk to Helios.
 - **Names:**
-  - `helios-X.Y.fwsc`;
-  - `SCREEN_COLOUR` = `C_GOLD` (RGB 212, 175, 55; RGB565 `0xD566`);
-  - a logo of its own, replacing `assets/logo.svg`;
+  - `helios.fwsc`, `helios-X.Y.fwsc` (built);
+  - `SCREEN_COLOUR` = `C_GOLD` (RGB 212, 175, 55; RGB565 `0xD566`) (built);
+  - a logo of its own, replacing `assets/logo.svg` (built: `tools/gen_logo.py`, the sun);
   - the Firmware Hub list is unchecked for the name (a GitHub search on 2026-12-08 found no FM-1 firmware named Helios).
 - **Credits:** add each source to `LICENSING.md`. Felucca, SLOOP and Dinghy are already there; add OberVave, Meldream, FMEL-1 and Terracotta when code is taken.
 

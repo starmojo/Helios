@@ -5,7 +5,9 @@ into the echo at FEEDBACK 100, MIX 100) and checks its repeats, one echo time ap
   - they ping-pong: the first on the left, the second on the right, and so on;
   - each is quieter, darker (less of its energy in the treble) and thinner (less of it in the bass, the loop's
     high-pass) than the one two before it on the same side;
-  - nothing clipped, and the tail ends in silence (exact zeros, not a hum of the last bits) well before the end."""
+  - nothing clipped, and the tail ends in silence (exact zeros, not a hum of the last bits) well before the throw;
+  - DELAY THROW (REC held 4 s, its feedback past 1): the echo keeps itself going (the last second as loud as the one
+    before, or louder), never clips, and after REC is let go it dies away to silence before the end."""
 import math
 import os
 import struct
@@ -64,10 +66,22 @@ def main():
         fail |= not ok
         print(f"repeat {k} {side}: {db:6.1f} dBFS, treble {hi:.4f}, bass {lo:.4f} {'ok' if ok else 'FAIL'}")
     clipped = sum(1 for v in lr if abs(v) >= 32767)
-    last = max(i for i, v in enumerate(lr) if v) // 2 if any(lr) else 0
-    ok = not clipped and last < n - FS
+    first = lr[:2 * 8000 * FS // 1000]
+    last = max(i for i, v in enumerate(first) if v) // 2 if any(first) else 0
+    ok = not clipped and last < 7500 * FS // 1000
     fail |= not ok
-    print(f"{clipped} clipped, the last sound at {last * 1000 // FS} ms of {n * 1000 // FS} {'ok' if ok else 'FAIL'}")
+    print(f"{clipped} clipped, the tail's last sound at {last * 1000 // FS} ms (before 7500) {'ok' if ok else 'FAIL'}")
+    def lvl(a, b):
+        x = left[a * FS // 1000:b * FS // 1000] + right[a * FS // 1000:b * FS // 1000]
+        return 10 * math.log10(energy(x) / len(x) / 32767 ** 2)
+    l1, l2 = lvl(11000, 12000), lvl(12000, 13000)
+    ok = l2 >= l1 - 1 and l2 > -40
+    fail |= not ok
+    print(f"THROW: {l1:6.1f} then {l2:6.1f} dBFS while REC is held: it runs on by itself {'ok' if ok else 'FAIL'}")
+    end = max(i for i, v in enumerate(lr) if v) // 2
+    ok = end < n - FS
+    fail |= not ok
+    print(f"let go: the last sound at {end * 1000 // FS} ms of {n * 1000 // FS} {'ok' if ok else 'FAIL'}")
     print("echo: " + ("FAIL" if fail else "ok"))
     return 1 if fail else 0
 

@@ -75,8 +75,24 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
   preset keeps 64 parameter bytes, room for parameters to come (they load at HeliOS's values from older presets).
   On GLOBAL, SEL now steps VIBE LINK on release.
 - The emulator keeps the bank in the browser (Shift = SEL, P = SAVE on the computer keyboard).
+- **DELAY THROW to the edge**: REC held now opens the echo's send fully and its feedback past 1 (default ~1.23), so
+  it self-oscillates, held by the loop's saturation; on HOME, K3 and K4 turn into the throw's feedback (60-140 %) and
+  the echo's TIME while REC is held (the pitch bends like tape), MIX and FINE again when it is let go.
+- **Naming a sound**: SAVE opens the name page (`SAVE  NAME`): K1 the letter, K2 which (space, A-Z, a-z, 0-9,
+  `- . ' # + /`), K3 the preset to store into, its own by default; SAVE held 0.8 s stores and goes back, SAVE again
+  goes back without storing. A renamed sound counts as edited.
+- **Helios's own identity**: packages `helios.fwsc` (`helios-X.Y.fwsc` on a release) and `helios-smk37*.fwsc`,
+  identity `FM-1_96N` / `SMK-37 Pro_96N` (N the release's minor, 0 a dev build), `STORE_MAGIC` "HLOS", the data
+  family HELIOS, the backup tag HL. Nothing saved by Dinghy or another firmware is read.
+- **The update loader's screen** says HELIOS in gold; **the CI release** builds and names the Helios packages.
+- **A logo** (`assets/logo.svg`, `.png`, from `tools/gen_logo.py`): a gold sun with an orbit and a ringed planet;
+  the README is rewritten for Helios, with a HOME screenshot (`docs/helios.png`).
+- **The sun shows more of the sound**: the moon is the filter (it slides over the sun as CUTOFF closes, a full
+  eclipse at 0), the corona's fine rays the resonance (short and dim at 0, long and bright as it rises), the long rays
+  the amp; the planets show their wave (a ringed disc for a saw, a disc lit as far as the pulse width for a pulse);
+  the effects are stars (ECHO, HALL, CHORUS, PHASER), shown while their mix is above 0.
 - Fixed: a footage's glow, and now the strip's messages, could end at once when started on an even millisecond.
-- Tests: `tests/presets_check.py` (the host script's new `boot`: a power cycle with the flash kept), and a save in
+- Tests: `tests/presets_check.py` (the host script's new `boot`: a power cycle with the flash kept; a rename), and a save in
   `tests/emu_check.mjs`.
 
 **Phase 3, under way: the hall, the lo-fi echo, SPACE, ENV, LFO, EDIT, chorus and phaser, and the sun.**

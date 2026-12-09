@@ -1,8 +1,8 @@
 # Screen: the sun
 
-**Status** · 2026-12-09: the sun on HOME replaced the Art Deco tunnel (chosen over three other looks: an eclipse print, the moon's phases, an orrery), and the stage frame and ornaments are gone (the author: no extra ornament; a sun, gold and black). Built in `firmware/src/helios_sun.h` and `helios.c`; the graphs of SPACE (echo, hall), ENV, LFO and EDIT are built. `tests/stage_check.py` renders the states to `build/host/stage-sheet.png`. Colours not checked on a panel.
+**Status** · 2026-12-09: the sun on HOME replaced the Art Deco tunnel (chosen over three other looks: an eclipse print, the moon's phases, an orrery), and the stage frame and ornaments are gone (the author: no extra ornament; a sun, gold and black). Built in `firmware/src/helios_sun.h` and `helios.c`; the graphs of SPACE (echo, hall), ENV, LFO and EDIT are built. `tests/stage_check.py` renders the states to `build/host/stage-sheet.png`. Later the same day (the author): the planets show the waves, the stars the effects, the moon's eclipse the filter (CUTOFF) and the corona the resonance. Colours not checked on a panel.
 
-Helios's look is **an engraving in gold on black**: a sun with a corona of fine rays, an eclipsing moon, orbits with planets, as on celestial charts and eclipse prints. No frames, rules, chevrons or beads: the drawing is the sun and the graphs, and the text.
+Helios's look is **an engraving in gold on black**: a sun with a corona of fine rays, orbits with planets and a few stars, as on celestial charts. No frames, rules, chevrons or beads: the drawing is the sun and the graphs, and the text.
 
 ## Visual language
 
@@ -20,18 +20,18 @@ Everything is lines, rectangles, filled discs and points in fixed point; no bitm
 | Element | Driven by |
 | --- | --- |
 | Sun disc | Breathes with the amp level (radius 22 to 25 px) |
-| Fine rays (120) | Length from the amp level; colour from cutoff (bronze closed, gold open); OSC2's detune makes them shimmer at a beat |
-| Long rays (24) | Length from resonance and the amp. Straight for a pulse wave, swaying flames for a saw, alternating for saw + pulse (OSC1's wave, OSC2's when OSC1 is off) |
+| Moon | The filter: a dark disc that slides over the sun as CUTOFF closes, a full eclipse at 0, clear of the sun when open |
+| Corona: fine rays (120) | The resonance: short and dim at 0, long and bright as RESO rises; a little longer with the amp level; colour from cutoff (bronze closed, gold open); OSC2's detune makes them shimmer at a beat |
+| Long rays (24) | Length from the amp level. Straight for a pulse wave, swaying flames for a saw, alternating for saw + pulse (OSC1's wave, OSC2's when OSC1 is off) |
 | Turn | The corona turns with the mean pitch: one turn in ~22 s at C4, twice as fast an octave up, C6 at most; nearly still in silence |
-| Moon | A dark disc over the sun; MIX slides it from beside the sun (OSC1 alone) to a full eclipse (OSC2 alone) |
 | Orbits | One per footage, 4′ innermost, 32′ outermost; dashed, the far half behind the sun |
-| Planets | OSC1 and OSC2 on their footages' orbits, circling faster the higher they play (a turn in ~6 s at C4); gilt while sounding; hidden when the oscillator is off |
+| Planets | OSC1 and OSC2 on their footages' orbits, so the orbit is the octave; circling faster the higher they play (a turn in ~6 s at C4). The planet is the wave: a saw is a full disc with a ring around it, a pulse a disc lit from the left as far as its pulse width (a square: half), saw + pulse the lit part and the ring. Brighter the more of it MIX lets through, and while sounding; hidden when the oscillator is off |
 | Flare | Each note struck sends a gilt ring out from the sun over 650 ms; notes struck together share one |
 | Dust | The echo's repeats throw gold dust, fewer as it decays; DELAY THROW throws a burst |
 | HOLD | The sun's rim and the long rays turn gilt |
 | SYNC | The long rays flicker |
 | KILL | Flares and dust cut at once |
-| Stars | 28 still points in sand, dim |
+| Stars | One per effect, shown while its mix is above 0, longer and brighter the higher: ECHO top left, with a trail of one to five dashes for FEEDBACK, swelling with the echo's level (DELAY THROW: full); HALL top right, in a dotted halo as wide as SIZE; CHORUS bottom left, two stars swaying apart at its rate; PHASER bottom right, turning with its sweep. With every mix at 0 the sky is empty |
 
 ## Other pages
 
@@ -52,7 +52,7 @@ On HOME: the sound's name at the upper left, the footages `8′ 16′` at the up
 
 ## Validation
 
-- Host PNG renders (`tests/scripts/stage.txt`): idle, one note, a two-note glide, HOLD, SYNC, a DELAY THROW burst, KILL, footages, octave and transpose, GLOBAL, a full eclipse with long rays, each page's graph.
+- Host PNG renders (`tests/scripts/stage.txt`): idle, one note, a two-note glide, HOLD, SYNC, a DELAY THROW burst, KILL, footages, octave and transpose, GLOBAL, two saws with long rays, the effects' four stars, a closed filter (eclipse), a high resonance (corona), each page's graph, SAVE's name page.
 - Check gold, sand and bronze on the physical panel: the newer FM-1 panels shift colour (see [newer FM-1 screen](../docs/NEWER-FM1-SCREEN.md)); gold must not turn green or brown.
 - Browser emulator: the corona turns with the pitch and glide, flares follow the attacks, dust follows the echo.
 - On hardware: frame time with `fm1_ticks()`, and that a chord or a fast CC stream is not delayed by drawing (Dinghy's `LCD_IDLE`).

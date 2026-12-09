@@ -16,7 +16,8 @@
  *     of wow at most), so the repeats are never quite in tune with the dry.
  *
  * The send is MIX (0..127: a quarter at 32); the return is fixed. DELAY THROW (REC held, cv_fx_throw) opens the send
- * to 0.8 and raises the feedback to at least 0.82; let go, they return and the tail decays on its own. Both glide over ~6 ms.
+ * all the way and sets the feedback to cv_throw_fb's (0.6 .. 1.4; past ~1.1 the echo runs away into a self-oscillation
+ * the loop's tanh holds: the filters in the loop take a little each pass); let go, they return and the tail decays on its own. Both glide over ~6 ms.
  */
 #pragma once
 
@@ -51,6 +52,8 @@ static uint32_t wow_a, wow_b;                   /* the wow's two phases */
 static int32_t wow_d;                           /* the wow's offset to the read now, Q16 samples */
 static uint32_t dly_active;                     /* frames the echo still runs after its send closed (its tail) */
 static volatile uint32_t cv_fx_throw;           /* (main loop) REC held: DELAY THROW */
+static volatile uint32_t cv_throw_fb = 100;     /* (main loop) the feedback while thrown, 0..127: 0.6 .. 1.4 (~1.23) */
+static inline int32_t throw_fb_q15(uint32_t v) { return 19661 + (int32_t)v * 206; }
 static volatile int32_t cv_ui_echo;             /* (ISR -> screen) the echo's level this block, peak, 0..32767 */
 
 static inline int32_t par_sin(uint32_t ph)      /* a parabola for a sine, -32767..32767 (smooth enough for a wow) */
@@ -75,9 +78,9 @@ static void fx_echo(int32_t *out, uint32_t n)
     const uint8_t *pv = cv_p->v;
     uint32_t i, thr = cv_fx_throw;
     int32_t time = (int32_t)(fx_dly_samples(pv[CP_DLY_TIME]) << 16), t = pv[CP_DLY_TONE];
-    int32_t send_t = thr ? 26000 : pv[CP_DLY_MIX] * 258, fb_t = pv[CP_DLY_FB] * 250, tone_k = clampi(((t * t) >> 6) + 8, 8, 256);
+    int32_t send_t = thr ? 32767 : pv[CP_DLY_MIX] * 258, fb_t = thr ? throw_fb_q15(cv_throw_fb) : pv[CP_DLY_FB] * 250;
+    int32_t tone_k = clampi(((t * t) >> 6) + 8, 8, 256);
     int32_t send = dly_send, fb = dly_fb, pk = 0, wstep;
-    if (thr && fb_t < 27000) fb_t = 27000;      /* (thrown: ~0.82, long repeats) */
     if (send_t || send) dly_active = 30u * FS;  /* (the tail of a 0.97 feedback lasts a while: 30 s, then it sleeps) */
     else if (dly_active > n) dly_active -= n;
     else dly_active = 0;
@@ -103,8 +106,8 @@ static void fx_echo(int32_t *out, uint32_t n)
         dly_lpr += ((wl - dly_lpr) * tone_k) >> 8;
         dly_hpl += ((dly_lpl << 8) - dly_hpl) >> 7;   /* (~55 Hz) */
         dly_hpr += ((dly_lpr << 8) - dly_hpr) >> 7;
-        line_write(&dl, tape(((clampi(x, -32767, 32767) * send) >> 15) + (((dly_lpl - (dly_hpl >> 8)) * fb) >> 15)));
-        line_write(&dr, tape(((dly_lpr - (dly_hpr >> 8)) * fb) >> 15));
+        line_write(&dl, tape(((clampi(x, -32767, 32767) * send) >> 15) + ((clampi(dly_lpl - (dly_hpl >> 8), -32767, 32767) * fb) >> 15)));
+        line_write(&dr, tape((clampi(dly_lpr - (dly_hpr >> 8), -32767, 32767) * fb) >> 15));   /* (x 1.4 at most: 31 bits) */
         out[2u * i] += wl;
         out[2u * i + 1u] += wr;
         wl = wl < 0 ? -wl : wl;

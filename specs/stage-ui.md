@@ -38,10 +38,10 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | EDIT | Oscillators: OSC1 wave, OSC2 wave, pulse width, noise. Secondary: OSC1 glide, OSC2 glide, sync, drive. |
 | GLO | Global: MIDI channel, clock sync, tempo, click. Again: LIGHTS (backlight brightness and area). Again: SCALE (the scale guide). FM-1 only for LIGHTS and SCALE. |
 | PLAY/STOP | HOLD. Toggles note hold; the PLAY LED shows it. |
-| REC | DELAY THROW, momentary. While held, the echo send and feedback are boosted; on release they return and the echo tail decays. The REC LED follows the button. |
+| REC | DELAY THROW, momentary. While held, the echo's send is fully open and its feedback goes past 1 (default ~1.23), so the echo runs away into a self-oscillation that the loop's saturation holds; on HOME, K3 and K4 become THR FB (the throw's feedback, 60–140 %) and TIME (the echo's time; the pitch bends as on tape) while REC is held, MIX and FINE again on release. On release the send and feedback return and the tail dies away. The REC LED follows the button. |
 | SEQ | SYNC. Toggles OSC2 hard sync (the same setting as on EDIT); the SEQ LED shows it. |
 | ARP | KILL. Silences all notes and clears held notes at once. |
-| SAVE | Held 0.8 s: stores the sound into its own preset. With SEL held: into the preset PRESETS picked. See [Presets](presets.md). |
+| SAVE | Opens the name page (K1 letter, K2 which, K3 into which preset); held 0.8 s: stores the sound there, by default its own preset. With SEL held: into the preset PRESETS picked. See [Presets](presets.md). |
 | SEL | Preset browser: SEL + PRESETS chooses a preset, release loads it. (Open: confirm on hardware that the gesture is reachable.) On GLOBAL, a tap steps VIBE LINK. |
 | Keybed | Notes at the current octave and transpose. |
 
@@ -66,7 +66,7 @@ Phase 2 (2026-12-08), on the host and in the emulator only:
 
 - **HOLD** sustains released notes from the keys, USB MIDI and TRS MIDI. New notes join the held stack under the paraphonic rules. Turning HOLD off releases every held note that has no key or sustain pedal down. HOLD is off at power-on.
 - **KILL** turns HOLD off and clears the held-note stack from every source. The voice fades within one audio block; effect tails decay naturally. A key still down through KILL sounds again only after it is pressed again. The page and the stored settings stay.
-- **DELAY THROW** works on any page and does not change the stored echo settings.
+- **DELAY THROW** works on any page. It does not change the stored send and feedback; TIME turned during a throw on HOME is the echo's own TIME and stays. THR FB is a performance value, kept until power-off, not in presets.
 - **SYNC** state, HOLD and DELAY THROW stay visible on their LEDs across page changes.
 
 ## Screen layout

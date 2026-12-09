@@ -10,7 +10,8 @@ A preset is a whole sound: every voice parameter (the footages, the K1–K4 valu
 | SEL held + PRESETS | Picks a preset, 01–32. |
 | SEL let go after PRESETS turned | Loads the picked preset. An empty one (`---`) loads nothing and says EMPTY. |
 | SEL held + SAVE | Stores the live sound into the picked preset; letting go of SEL then loads nothing. |
-| SAVE held 0.8 s | Stores the live sound into its own preset (the one loaded last). A shorter press stores nothing and says HOLD SAVE TO STORE. |
+| SAVE | Opens the name page (below); SAVE again goes back without storing. |
+| SAVE held 0.8 s | Stores the live sound, with the name, into the preset the name page shows (its own preset unless K3 moved it), and goes back. |
 | MIDI program change *n* | Loads preset *n* + 1, if it is not empty. |
 | SEL tap on GLOBAL | Steps VIBE LINK, as before. Since presets, it steps on release, and only if PRESETS did not turn. |
 
@@ -20,7 +21,7 @@ Loading changes the sound under held notes; nothing is cut. Saving erases one fl
 
 The preset loaded or saved last is a setting (settings version 4), loaded again at power-on. Live edits that were not saved are lost at power-off, as on most synths. An empty or missing bank starts with HeliOS in 01 and the rest empty.
 
-Names: a stored preset takes the live sound's name, so a sound stored into another preset keeps its name. Renaming on the panel is open (no text entry yet).
+Names: a stored preset takes the live sound's name, so a sound stored into another preset keeps its name. The name page (`SAVE  NAME`) shows the name, ten letters, with the letter under edit underlined: K1 moves along it, K2 turns the letter (space, A–Z, a–z, 0–9, `- . ' # + /`), K3 picks the preset to store into. A renamed sound counts as edited (`*`). The name is drawn in the small font, which has lower case.
 
 ## Format
 

@@ -2,7 +2,7 @@
 # -> build/host/dinghy-<ms>.png. FM-1 ids: buttons FX 2, SEL 3, ENV 4, LFO 5, EDIT 6, GLO 7, HOME 8, ARP 10, SEQ 11,
 # PLAY 12, REC 13; encoders SELECT 0, ALGORITHM 1, KNOB1..4 2..5, PRESETS 6 (the SMK-37 numbers them otherwise).
 # Keys: bit k = key k, 0 = F3: C4 = bit 7, C5 = bit 19.
-# idle: the sun at rest, the moon over part of it
+# idle: the sun at rest; HeliOS's echo and hall as two stars at the top
 400 shot
 # one note: C4, its flare going out
 500 keys 0x80
@@ -38,7 +38,7 @@
 # GLOBAL
 3600 btn 7
 4200 shot
-# HOME, MIX up to OSC2 alone: a full eclipse; resonance up: longer rays (a saw: OSC2 to SAW on EDIT below)
+# HOME, MIX up to OSC2 alone: OSC1's planet dim; resonance up: longer rays (a saw: OSC2 to SAW on EDIT below)
 4300 btn 8
 4400 enc 4 60
 4450 enc 3 60
@@ -69,9 +69,38 @@
 6400 btn 6
 6450 enc 4 1
 6500 shot
-# HOME again: two saws (flames), SYNC on, eclipse
+# HOME again: two saws (flames, ringed planets), SYNC on
 6600 btn 8
 6700 keys 0x80
 6900 shot
 7000 keys 0
-7100 end
+# LFO twice: chorus and phaser up; HOME, MIX back to both, OSC1 a pulse: all four stars, a half-lit planet
+7100 btn 5
+7150 btn 5
+7200 enc 3 80
+7250 enc 5 90
+7300 btn 8
+7350 enc 4 -60
+7400 btn 6
+7450 enc 2 1
+7500 btn 8
+7600 keys 0x80
+7900 shot
+8000 keys 0
+# the filter closing: CUTOFF to 30, the moon over most of the sun; resonance down: a short, dim corona
+8100 enc 2 -50
+8200 enc 3 -100
+8300 keys 0x80
+8600 shot
+# CUTOFF 0: a full eclipse; resonance all the way: the corona long and bright around it
+8700 enc 2 -40
+8800 enc 3 127
+9100 shot
+9200 keys 0
+# SAVE: its page, the name (the first letter to A), into 05; SAVE again: back without storing
+9300 btn 9
+9400 enc 3 -7
+9450 enc 4 4
+9600 shot
+9700 btn 9
+9800 end

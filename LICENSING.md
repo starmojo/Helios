@@ -1,6 +1,6 @@
 # Licensing
 
-Dinghy is free software under the GNU General Public License, version 3 only (`GPL-3.0-only`, full text in
+Helios, like Dinghy under it, is free software under the GNU General Public License, version 3 only (`GPL-3.0-only`, full text in
 `LICENSE`). You may use, study, change and share it. If you give someone a firmware built from it, give them its
 complete source under the same licence too.
 
@@ -36,10 +36,11 @@ complete source under the same licence too.
 
 ## The logo
 
-`assets/logo.svg` / `logo.png` carry the designburg signet: Copyright (C) designburg, all rights reserved, not under
-the GPL. It marks Dinghy itself; a fork uses its own logo.
+`assets/logo.svg` / `logo.png` are Helios's own: the sun of HOME, drawn by `tools/gen_logo.py` (GPL-3.0-only, as the
+rest). Dinghy's logo, which carries the designburg signet (Copyright (C) designburg, all rights reserved), is no longer
+in this tree.
 
 ## Trademarks
 
 "Felucca" and "Hügelton Instruments" are names of Hügelton Instruments; "M-VAVE", "FM-1", "SMK-37" and "MKE-P37"
-belong to their owners. Dinghy is not made or endorsed by them.
+belong to their owners; "Erebus" and "Dreadbox" are Dreadbox's. Helios is not made or endorsed by any of them.

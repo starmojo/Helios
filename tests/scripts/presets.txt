@@ -1,13 +1,15 @@
 # Presets on the host (tests/presets_check.py). FM-1 ids: buttons SEL 3, HOME 8, SAVE 9; encoders PRESETS 6, K1 2
 # (HOME: CUTOFF, HeliOS's 80). A "boot" is a power cycle: the flash stays.
 200 shot
-# CUTOFF down to 50: edited (*); SAVE held 1 s: into its own preset, 01; then a short tap only says how
+# CUTOFF down to 50: edited (*); SAVE held 1 s: into its own preset, 01; then a short tap opens the name page,
+# a second one closes it (neither stores)
 300 enc 2 -30
 400 shot
 600 btndown 9
 1000 shot
 1600 btnup 9
 1800 btn 9
+1900 btn 9
 # CUTOFF 60; SEL held, PRESETS to 03, SAVE: stored there (letting go of SEL then loads nothing)
 2000 enc 2 10
 2200 btndown 3
@@ -31,4 +33,10 @@
 7600 enc 6 2
 7800 btnup 3
 8000 shot
-8200 end
+# rename: SAVE opens the name page; K2 turns the first letter H to I, K3 moves the target 03 to 04; SAVE held
+8200 btn 9
+8300 enc 3 1
+8400 enc 4 1
+8500 btndown 9
+9500 btnup 9
+9700 end
