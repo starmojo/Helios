@@ -608,8 +608,8 @@ static void stage_overlay(uint32_t foot_lit)
  * one, else the oldest: a retrigger, so at most ten tails at once and the cost stays bounded). The echo works all the
  * time, so an arm shows what its note fed in: its k-th bead is the k-th repeat, lit while that note was sounding k
  * TIMEs ago, sized by how loud FEEDBACK leaves that repeat (as many as stay above -26 dB, 3 to 12). The strike sends
- * a pulse out along the arm that reaches the k-th bead as the k-th repeat sounds; a held note keeps its arm lit; let
- * go, its darkness runs out along the arm, a bead every TIME. Notes played one after another light their own arms,
+ * a pulse out along the arm that reaches the k-th bead as the k-th repeat sounds, and while the note is held another
+ * sets out every TIME, as the line keeps taking it in; let go, the last pulses run out and the arm goes dark. Notes played one after another light their own arms,
  * each at its own phase. TONE colours the beads; with MIX at 0 (no throw) nothing goes in.
  * HALL: a ringed planet whose rings are moments of the tail: the inner ones the early reflections, the outer ones the
  * late (spread over 0.6 RT60), each lit by how loud the hall was that long ago, so after a note a bright band runs
@@ -692,32 +692,41 @@ static void stage_echo(void)
     if (nb < 4u) for (i = nb; i < 4u; i++) amps[i] = amps[i - 1u] / 3;   /* (at least three repeats) */
     nb = nb < 4u ? 4u : nb;
     echo_life = t_ms * nb + 50u;                /* (an arm is free once its last repeat has passed) */
-    for (a = 0; a < NARM; a++) {
-        uint32_t age = (fm1_ms | 1u) - arm_hit[a], p = 0, any = 0;   /* p: the pulse, in beads (Q8), 0 none */
+    for (a = 0; a < NARM; a++) {                /* the pulses: one sets out every TIME from the strike while the
+                                                 * note is held, each where the line has carried it (Q8 beads) */
+        uint32_t age = (fm1_ms | 1u) - arm_hit[a], fr, any = 0, pn = 0, pq[NBEAD], fl;
         int32_t r;
-        if (on && arm_hit[a] && t_ms && age < t_ms * nb) p = age * 256u / t_ms + 1u;
+        if (!arm_hit[a] || !t_ms) continue;
+        fr = (age % t_ms) * 256u / t_ms;
+        for (i = 0; on && i + 1u < nb; i++) {
+            uint32_t ago = (i * 256u + fr) * t_ms / 256u;
+            if (ago > age) break;
+            if (i == age / t_ms || arm_ago(a, ago)) pq[pn++] = i * 256u + fr;   /* (the strike's own, or a held one) */
+        }
         for (i = 0; i < nb; i++) any |= arm_ago(a, i * t_ms);
-        for (r = 6; r <= 54; r += 2) {          /* the arm, dotted, brighter while it carries a note */
+        if (!any && !pn) continue;
+        for (r = 6; r <= 54; r += 2) {          /* the arm, dotted */
             arm_xy(a, r, &x, &y);
-            cv_rect(x, y, 1, 1, mix565(C_GROUND, C_BRONZE, any || p ? 10u : 3u));
+            cv_rect(x, y, 1, 1, mix565(C_GROUND, C_GOLD, 7u));
         }
         for (i = 1u; i < nb; i++) {             /* the beads: the repeats, lit while this note plays in them */
-            uint32_t f = arm_ago(a, i * t_ms) ? 9u : 0u, d = p > i * 256u ? p - i * 256u : i * 256u - p;
-            int32_t rr = 1 + amps[i] * 2 / 32767;
-            uint16_t c = mix565(mix565(C_GROUND, C_BRONZE, 10u), tc, (uint32_t)amps[i] * 16u / 32767u);
-            if (!f && !p) continue;
-            if (p && d < 96u) f = 16u;          /* (the pulse passing: this repeat sounds now) */
+            uint32_t f = arm_ago(a, i * t_ms) ? 12u : 0u, j;
+            int32_t rr = 2 + amps[i] * 2 / 32767;
+            uint16_t c = mix565(C_BRONZE, tc, (uint32_t)amps[i] * 16u / 32767u);
+            for (j = 0, fl = 0; j < pn; j++)    /* (a pulse at it: this repeat sounds now) */
+                if (pq[j] + 96u > i * 256u && pq[j] < i * 256u + 96u) fl = 1;
+            if (fl) f = 16u;
             arm_xy(a, 10 + 44 * (int32_t)i / (int32_t)(nb - 1u), &x, &y);
             disc(x, y, rr, mix565(c, C_GILT, f), mix565(c, C_GOLD, f));
-            if (f == 16u) ellipse(x, y, rr + 3, rr + 3, C_GOLD, 0, 0);
+            if (fl) ellipse(x, y, rr + 3, rr + 3, C_GILT, 0, 0);
         }
-        if (p) {                                /* the pulse and a short tail behind it */
-            uint32_t j, e = (uint32_t)clampi(cv_ui_echo * 16 / 9000, 6, 16);
-            int32_t rp = 10 + (int32_t)((p - 1u) * 44u / (256u * (nb - 1u)));
-            for (j = 0; j < 5u; j++) {
+        for (i = 0; i < pn; i++) {              /* each pulse, a gilt head and a tail behind it */
+            uint32_t j;
+            int32_t rp = 10 + (int32_t)(pq[i] * 44u / (256u * (nb - 1u)));
+            for (j = 0; j < 6u; j++) {
                 if (rp - (int32_t)j * 2 < 6) break;
                 arm_xy(a, rp - (int32_t)j * 2, &x, &y);
-                cv_rect(x, y, j ? 1 : 2, j ? 1 : 2, mix565(C_GROUND, j ? C_GOLD : C_GILT, e * (5u - j) / 5u));
+                cv_rect(x - (j ? 0 : 1), y - (j ? 0 : 1), j ? 1 : 3, j ? 1 : 3, mix565(C_GROUND, j ? C_GOLD : C_GILT, 16u - j * 2u));
             }
         }
     }
