@@ -111,14 +111,14 @@ STORE_MAGIC and the output file names stay Dinghy's until phase 4.
   with its graph; until now they shared a page and one amount each. Older presets get the new knobs at their factory
   values.
 - **SPACE shows the echo and the hall live** (the author: the old graphs played once a note and then stood still),
-  each chosen from mock-ups: the echo is a spiral galaxy of dim threads: each note struck takes one
-  of ten arms (the oldest is retriggered past ten) and pulses of light run out along it, a glowing stretch as long as
-  TIME, one at the strike and another every TIME while the note is held, fading repeat by repeat (a meteor shower,
-  then an orbit of beads, read badly; beads turned to mush under a throw); the hall a planet's magnetic field whose lines are moments of
-  the tail, inner early, outer late, each lit by how loud the hall was that long ago; it lives while it sounds: crests roll
-  outward through the lit lines and gilt grains flow along them, pole to pole (rings before it stood still); each knob
-  shows as what it does (TONE the late lines' colour and life, MIX the field's brightness, MOD a ripple in the lines);
-  the planet stands still, banded, with aurorae over its poles.
+  each chosen from mock-ups: the echo is a spiral galaxy of dim threads: each note struck takes one of ten arms (the
+  oldest is retriggered past ten) and pulses of light run out along it, a glowing stretch as long as TIME, one at the
+  strike and another every TIME while the note is held, fading repeat by repeat (a meteor shower, then an orbit of
+  beads, read badly; beads turned to mush under a throw); the hall a planet's magnetic field whose lines are moments
+  of the tail, inner early, outer late, each lit by how loud the hall was that long ago; it lives while it sounds:
+  crests roll outward through the lit lines and gilt grains flow along them, pole to pole (rings before it stood
+  still); each knob shows as what it does (TONE the late lines' colour and life, MIX the field's brightness, MOD the
+  grains: none at 0, more and faster as it rises); the planet stands still, banded, with aurorae over its poles.
 - **The echo is mono** (the author plays Helios into one input, where the ping-pong lost every other repeat): one
   line, the same repeats in both channels, half the memory (64 kB of the pool back).
 - **The moon glows with the filter**: CUTOFF places it on the sun's level, as before (an arc was tried); the filter

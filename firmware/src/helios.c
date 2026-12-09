@@ -617,8 +617,8 @@ static void stage_overlay(uint32_t foot_lit)
  * lasts. It lives while it sounds: two crests roll outward through the lit lines, slower in a bigger hall, and gilt
  * grains flow along them north to south, the inner ones faster. Each knob shows as what it does to the sound: SIZE
  * how many lines and the crests' pace; TONE the late lines' colour and life (dark: bronze, dying sooner, as the highs
- * do; bright: pale sand, lasting, the grains brighter); MIX how bright the whole field is; MOD ripples the lines (the
- * tank's swaying delays). The planet stands still (the author): banded, lit from the left, glowing with the voice,
+ * do; bright: pale sand, lasting, the grains brighter); MIX how bright the whole field is; MOD the grains (the tank's
+ * swaying delays: none at 0, up to four a side on each lit line, faster with it). The planet stands still (the author): banded, lit from the left, glowing with the voice,
  * with aurorae over its poles as bright as the hall. */
 #define NBEAD 13u
 #define NARM 10u
@@ -750,13 +750,10 @@ static void stage_echo(void)
 #define HIST_N 128u                             /* the hall's level, a frame each (50 ms): 6.4 s back */
 static uint8_t hall_hist[HIST_N];
 static uint32_t hall_pos, hall_t;
-static uint32_t field_pt(int32_t L, uint32_t th, int32_t side, int32_t wob, uint32_t wph, int32_t *x, int32_t *y)
+static uint32_t field_pt(int32_t L, uint32_t th, int32_t side, int32_t *x, int32_t *y)
 {                                               /* a dipole's field line r = L sin^2 th (th 0 .. pi from the north pole),
-                                                 * on the left (-1) or right (1), rippled +-wob px (MOD); 0 inside the
-                                                 * planet */
-    int32_t s = sine(th), r;
-    L += sn(th * 3u + wph, wob);
-    r = (((s * s) >> 15) * L) >> 15;
+                                                 * on the left (-1) or right (1); 0 inside the planet */
+    int32_t s = sine(th), r = (((s * s) >> 15) * L) >> 15;
     *x = 120 + side * ((r * s) >> 15); *y = 62 - ((r * sine(th + 0x40000000u)) >> 15);
     return r > 17;
 }
@@ -798,7 +795,9 @@ static void stage_hall(void)
     uint32_t i, nr = 5u + pv[CP_REV_SIZE] * 12u / 127u, span = hl_rt60_ms(pv[CP_REV_SIZE]) * 6u / 10u / 50u;   /* frames */
     uint32_t h = pv[CP_REV_MIX] ? (uint32_t)clampi((int32_t)cv_ui_hall * 16 / 2500, 0, 16) : 0u, k, cyc;
     uint32_t tone = pv[CP_REV_TONE] * 16u / 127u, base = 1u + pv[CP_REV_MIX] * 4u / 127u;
-    int32_t lvl = clampi(cv_ui_level / 1500, 0, 16), x, y, px, py, side, wob = (int32_t)pv[CP_REV_MOD] * 4 / 127;
+    int32_t lvl = clampi(cv_ui_level / 1500, 0, 16), x, y, px = 0, py = 0, side;
+    uint32_t ng = (pv[CP_REV_MOD] + 31u) / 32u, gs = 2u + pv[CP_REV_MOD] / 16u;   /* MOD: the grains, none at 0, up to 4
+                                                 * a side, faster with it */
     uint16_t tc = mix565(C_BRONZE, C_SAND, tone);   /* TONE: the late lines dark bronze .. pale sand */
     echo_sample();                              /* (the echo keeps its past on this page too) */
     if (fm1_ms - hall_t > 200u) for (k = 0; k < HIST_N; k++) hall_hist[k] = (uint8_t)h;   /* (back on the page) */
@@ -808,7 +807,7 @@ static void stage_hall(void)
     cyc = fm1_ms % (700u + pv[CP_REV_SIZE] * 12u) * 256u / (700u + pv[CP_REV_SIZE] * 12u);   /* (the crests: a round in 0.7 .. 2.2 s) */
     for (i = 0; i < nr; i++) {                  /* the field lines, inner to outer: early to late in the tail */
         int32_t L = 24 + (int32_t)i * 86 / (int32_t)nr;
-        uint32_t v = hall_hist[(hall_pos + HIST_N - (i * span / nr)) % HIST_N], j, crest = 0, in, wph = fm1_ms * 1200000u + i * 805306368u;
+        uint32_t v = hall_hist[(hall_pos + HIST_N - (i * span / nr)) % HIST_N], j, crest = 0, in;
         uint16_t c;
         for (j = 0; j < 2u; j++) {              /* two crests rolling outward, slower in a bigger hall */
             uint32_t at = (cyc + j * 128u) & 255u, ri = i * 256u / nr, d = at > ri ? at - ri : ri - at;
@@ -821,13 +820,14 @@ static void stage_hall(void)
         for (side = -1; side <= 1; side += 2) {
             in = 0;
             for (j = 1u; j < 32u; j++) {        /* (pole to pole in 32 steps) */
-                uint32_t ok = field_pt(L, j << 26, side, wob, wph, &x, &y);
+                uint32_t ok = field_pt(L, j << 26, side, &x, &y);
                 if (ok && in) cv_line(px, py, x, y, c);
                 px = x; py = y; in = ok;
             }
-            if (v > 2u) for (j = 0; j < 2u; j++) {   /* grains flowing along the lit lines north to south, inner faster */
-                uint32_t th = (i * 2654435769u + j * 2147483648u + fm1_ms * (2863311u / (i + 3u))) >> 1, g = v + 2u + tone / 3u;
-                if (field_pt(L, th, side, wob, wph, &x, &y))
+            if (v > 2u) for (j = 0; j < ng; j++) {   /* grains flowing along the lit lines north to south, inner faster */
+                uint32_t th = (i * 2654435769u + j * (4294967295u / ng) + fm1_ms * (2863311u / (i + 3u) * gs / 4u)) >> 1;
+                uint32_t g = v + 2u + tone / 3u;
+                if (field_pt(L, th, side, &x, &y))
                     cv_rect(x - 1, y - 1, 2, 2, mix565(C_GROUND, C_GILT, g > 16u ? 16u : g));
             }
         }
