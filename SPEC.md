@@ -10,7 +10,7 @@ Helios is an application on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1. T
 firmware/src/helios.c         the app: pages, gestures, presets, settings, the screen
 firmware/src/helios_voice.h   the voice; helios_notes.h the held notes; helios_arp.h the arpeggiator
 firmware/src/helios_dsp.h     oscillators, the drive curve, the filters (from OberVave's obv_dsp.h)
-firmware/src/helios_mod.h     chorus, phaser, tremolo; helios_fx.h the echo; helios_hall.h the hall
+firmware/src/helios_mod.h     chorus, phaser, tremolo, rotary; helios_fx.h the echo; helios_hall.h the hall
 firmware/src/helios_sun.h     the sun on HOME
 firmware/src/platform.c, hal/ Dinghy's platform: boot, USB, MIDI, updates, audio, storage (not changed by Helios)
 firmware/src/kit_*.h          Dinghy's kits: clock sync, MIDI, FM-1 Mirror, backup, VIBE LINK
@@ -21,7 +21,7 @@ tests/                        host tests: tests/run_tests.sh runs them all
 
 ## Specifications
 
-- [Voice](specs/voice.md) — sound reference, signal path, note assignment, each block's behaviour, the arpeggiator, the factory sound.
+- [Voice](specs/voice.md) — sound reference, signal path, the knobs rule (every knob moves the sound), note assignment, each block's behaviour, the arpeggiator, the factory sound.
 - [Stage UI](specs/stage-ui.md) — FM-1 panel, control map, pages, performance gestures.
 - [Screen](specs/screen.md) — visual language (gold on black), the sun on HOME, the page graphs, the strip and the settings.
 - [Presets](specs/presets.md) — the bank of 32 sounds, SAVE and the browser on SEL, the stored format.

@@ -1,16 +1,16 @@
 # The hall on the host (tests/hall_check.py, built with -DHELIOS_DRY: echo and hall start at 0).
-# FM-1 ids: button FX 2; encoders KNOB1 2, KNOB2 3, KNOB3 4. Keys: C4 = bit 7.
-# FX twice: SPACE's hall page; K3 MIX up to 90 (SIZE stays HeliOS's 75: RT60 ~2.8 s)
+# FM-1 ids: button FX 2; encoders KNOB1 2, KNOB2 3, KNOB4 5. Keys: C4 = bit 7.
+# FX twice: SPACE's hall page; K4 MIX up to 90 (SIZE stays HeliOS's 62: RT60 ~2.8 s)
 200 btn 2
 300 btn 2
-400 enc 4 90
+400 enc 5 90
 600 shot
 # a short C4, its tail
 1000 keys 0x80
 1150 keys 0
 1600 shot
-# SIZE down to 30 (RT60 ~1.0 s), another short C4
-7900 enc 2 -45
+# SIZE down to 30 (RT60 ~1.6 s), another short C4
+7900 enc 2 -32
 8000 keys 0x80
 8150 keys 0
 8300 shot

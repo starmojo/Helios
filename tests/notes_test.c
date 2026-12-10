@@ -131,8 +131,8 @@ static void test_voice(void)
     post_drain(0, 62);
     blocks(3000);
 
-    /* glide on OSC2 with its footage: from where it is, upwards only, no dip at the start (the offsets after it) */
-    p.v[CP_GLIDE2] = 70;
+    /* GLIDE (both oscillators): OSC2 with its footage, from where it is, upwards only, no dip at the start (the offsets after it) */
+    p.v[CP_GLIDE] = 70;
     post_drain(1, 60);
     blocks(3000);                               /* (it glides down from G3 first: a glide starts where it was) */
     inc0 = prev = cv.inc2;
@@ -145,7 +145,7 @@ static void test_voice(void)
     }
     CHECK(!dips, "glide C3 -> G3: %u blocks went down", dips);
     CHECK(cv.inc2 == pitch_inc(55 * 256 + 20), "glide: OSC2 arrives on G3");
-    CHECK(cv.inc1 == pitch_inc(60 * 256), "glide: OSC1 (no glide) stayed on C4");
+    CHECK(cv.inc1 == pitch_inc(60 * 256), "glide: OSC1 (its note, the lower, unchanged) stayed on C4");
     cn_post(0, 60, 0); cn_post(0, 67, 0);
     blocks(3000);
 }

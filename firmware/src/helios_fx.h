@@ -102,10 +102,11 @@ static void fx_echo(int32_t *out, uint32_t n)
     uint32_t i, thr = cv_fx_throw;
     int32_t time = (int32_t)(fx_dly_samples(pv[CP_DLY_TIME]) << 16), t = pv[CP_DLY_TONE];
     int32_t send_t = thr ? 32767 : pv[CP_DLY_MIX] * 258, fb_t = thr ? throw_fb_q15(cv_throw_fb) : pv[CP_DLY_FB] * 250;
-    int32_t tone_k = clampi(((t * t) >> 6) + 8, 8, 256);
     int32_t bbd_k = clampi((int32_t)(1317632u / (((uint32_t)dly_cur >> 16) | 1u)), 8, 256);   /* the chip's bandwidth: a
                                                  * BBD of 4096 stages clocked for this time passes ~a fifth of its clock,
                                                  * so a longer echo is darker (378 ms: ~2.2 kHz, 100 ms: ~8 kHz) */
+    int32_t tone_k = clampi(8 + (2 * bbd_k - 8) * t * t / 16129, 8, 256);   /* TONE up to twice the chip's: past it the
+                                                 * chip darkened the repeats alone and a quarter of the turn did nothing */
     int32_t send = dly_send, fb8 = dly_fb, fb = fb8 >> 8, pk = 0, wstep;
     int32_t up8 = (int32_t)((8192u << 8) / (((uint32_t)dly_cur >> 16) | 1u));   /* a quarter a repeat, a sample's
                                                  * share (Q23: >= 64 at the longest time) */

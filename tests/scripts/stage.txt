@@ -56,36 +56,36 @@
 5700 btn 5
 5750 enc 2 20
 5800 enc 3 1
-5850 enc 5 1
-5900 enc 4 70
+5850 enc 4 1
+5900 enc 5 70
 6000 shot
 # EDIT: OSC2 to SAW, the pulse width down
 6100 btn 6
 6150 enc 3 -1
 6200 enc 4 -40
 6300 shot
-# EDIT again: glides, SYNC, drive
+# EDIT again: CHARACTER; X-MOD up
 6400 btn 6
-6450 enc 4 1
+6450 enc 3 40
 6500 shot
 # HOME again: two saws (flames, ringed planets), SYNC on
 6600 btn 8
 6700 keys 0x80
 6900 shot
 7000 keys 0
-# LFO twice: the chorus, DEPTH 80; again: the phaser, DEPTH 90; HOME, MIX back to both, OSC1 a pulse: the stars, a
+# LFO twice: the chorus, AMOUNT 80; again: the phaser, AMOUNT 90; HOME, MIX back to both, OSC1 a pulse: the stars, a
 # half-lit planet
 7100 btn 5
 7110 btn 5
-7120 enc 3 80
+7120 enc 5 80
 7180 shot
 7190 btn 5
-7200 enc 3 90
+7200 enc 5 90
 7260 shot
 # LFO a fourth time: the tremolo, DEPTH 90, SPREAD all the way (an auto-pan)
 7265 btn 5
-7270 enc 3 90
-7280 enc 5 127
+7270 enc 5 90
+7280 enc 4 127
 7340 shot
 7360 btn 8
 7370 enc 4 -60

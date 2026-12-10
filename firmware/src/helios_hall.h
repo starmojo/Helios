@@ -3,7 +3,7 @@
  * taps) as OberVave carries it in integers (Copyright (C) 2026 zvenson, firmware/src/obv_fx.h v3.8: rev_tick, ap_step,
  * ap_mod), reworked for Helios. exp2_neg is Felucca's (Copyright (C) 2026 Leo Kuroshita, Hugelton Instruments) as
  * Meldream carries it. */
-/* Helios: the reverb (specs/voice.md: size, tone, mix, mod), the last effect before the output stage.
+/* Helios: the reverb (specs/voice.md: size, character, mix), the last effect before the output stage.
  *
  * It replaced (2026-12-09) an 8-line feedback matrix whose short lines (21 .. 34 ms) rang: metallic and flat. This is
  * the plate / hall family the classic studio units and their modern descendants are built on (a Lexicon 224-style
@@ -11,15 +11,17 @@
  * moderate diffusion (high allpass gains ring), the tank's allpasses swaying slowly (the resonances move instead of
  * ringing), a reduced bandwidth, the highs damped inside the loop.
  *
- *   in       the voice and its echo, mono, halved; below ~120 Hz cut (no rumble in a long tail; the low mids stay,
+ *   in       the voice and its echo, mono, at an eighth (12 dB of headroom in the lines, given back at the output); below ~120 Hz cut (no rumble in a long tail; the low mids stay,
  *            they are the warmth); 20 ms of pre-delay (the dry's attack stays clear); a ~7 kHz low-pass
  *   at 22.05 kHz (every other sample): 4 input diffusers (0.70, 0.70, 0.60, 0.60), then the tank: two halves, each
- *            a swaying allpass (-0.70), a long line, TONE's damping, the decay, an allpass (0.50), a line, into the
+ *            a swaying allpass (-0.70), a long line, the damping, the decay, an allpass (0.50), a line, into the
  *            other half. The paper's lengths x 1.4 in time: a hall rather than a plate (a loop ~0.5 s)
- *   SIZE     the decay: RT60 = 0.5 s x 2^(SIZE / 30), 0.5 .. 9.4 s (HeliOS: 75, ~2.8 s)
- *   TONE     the damping in the loop: 0 dark (~1.2 kHz), 127 bright (~10 kHz)
+ *   SIZE     the decay: RT60 = 0.9 s x 2^(SIZE / 37.6), 0.9 .. 9.4 s (HeliOS: 62, ~2.8 s; from 0.5 s, a third of
+ *            the turn went by under a short note's own length)
+ *   CHAR     dark and still .. bright and alive: the damping in the loop (0 ~0.6 kHz .. 127 open) and how far the two
+ *            tank allpasses sway (0 still, a plate's ring .. +-0.73 ms, lush, a slight chorus) together (each alone
+ *            moved the sound 1 .. 2 dB over its whole turn)
  *   MIX      squared (fine where it is little): the wet up, the dry down; 127 all wet
- *   MOD      how far the two tank allpasses sway: 0 still (a plate's ring) .. +-0.73 ms (lush, a slight chorus)
  * Stereo out: Dattorro's seven taps a side. A product that feeds back is rounded towards zero, and the one-poles step
  * towards their input by a shrinking error, so the tail ends in exact silence. 25 s after its input fell silent it
  * sleeps. */
@@ -93,19 +95,19 @@ static uint32_t exp2_neg(uint32_t x)            /* 2^-x, x Q16 (0 .. 16): Q15 (F
     p = ((p * u) >> 15) + 32768u;
     return i < 15u ? p >> (i + 1u) : 0u;
 }
-static void hl_gains(int32_t s)                 /* SIZE s (0 .. 127): RT60 = 0.5 s x 2^(s / 30); a half of HV_LOOP
+static void hl_gains(int32_t s)                 /* SIZE s (0 .. 127): RT60 = 0.9 s x 2^(s / 37.6); a half of HV_LOOP
                                                  * samples loses 60 dB (2^-9.97) in RT60 x 22050 / HV_LOOP passes, and
                                                  * a half multiplies by the decay twice (Dattorro's: in, and after the
                                                  * damping) */
 {
-    uint32_t q = exp2_neg((uint32_t)s * 65536u / 30u);   /* 2^(-s / 30), Q15 */
-    uint32_t c = 9966u * HV_LOOP / 11025u * 65536u / 1000u;   /* 9.966 x HV_LOOP / (0.5 x 22050), Q16 */
-    uint32_t x = ((c >> 3) * q) >> 13;          /* x 2^(-s / 30), halved: the decay is taken twice */
+    uint32_t q = exp2_neg((uint32_t)s * 1743u);   /* 2^(-s / 37.6), Q15 */
+    uint32_t c = 9966u * HV_LOOP / 19845u * 65536u / 1000u;   /* 9.966 x HV_LOOP / (0.9 x 22050), Q16 */
+    uint32_t x = ((c >> 3) * q) >> 13;          /* x 2^(-s / 37.6), halved: the decay is taken twice */
     hv_dec = (int32_t)exp2_neg(x);
 }
-static uint32_t hl_rt60_ms(uint32_t s)          /* (the screen) SIZE's RT60, ms: 500 x 2^(s / 30) */
+static uint32_t hl_rt60_ms(uint32_t s)          /* (the screen) SIZE's RT60, ms: 900 x 2^(s / 37.6) */
 {
-    return 500u * 32768u / exp2_neg(s * 65536u / 30u);
+    return 900u * 32768u / exp2_neg(s * 1743u);
 }
 
 /* one step (half rate): x in, e1 and e2 the sways (1/256 samples), the left and right out */
@@ -149,7 +151,7 @@ static void fx_hall(int32_t *out, uint32_t n)
 {
     const uint8_t *pv = cv_p->v;
     int32_t m = pv[CP_REV_MIX], mixq = m * m * 32767 / 16129, dry = 32767 - mixq, wetk = mixq >> 4;
-    int32_t kd = 4800 + (int32_t)pv[CP_REV_TONE] * 90, exc = (int32_t)pv[CP_REV_MOD] * (int32_t)(HV_EXC * 256u) / 127;
+    int32_t kd = 2600 + (int32_t)pv[CP_REV_CHAR] * 108, exc = (int32_t)pv[CP_REV_CHAR] * (int32_t)(HV_EXC * 256u) / 127;
     int32_t pk = 0, de1, de2;
     uint32_t i;
     if (!hv[0].len) hl_init();
@@ -167,7 +169,9 @@ static void fx_hall(int32_t *out, uint32_t n)
         int32_t l = out[2u * i], r = out[2u * i + 1u], in, wl, wr, y;
         in = tz(l + r, 1u);
         hl_hp = lp1(hl_hp, in, 280);            /* (120 Hz) */
-        in = tz(in - hl_hp, 1u);                /* the rumble out, then the whole halved */
+        in = tz(in - hl_hp, 3u);                /* the rumble out, then the whole at an eighth: 12 dB of headroom in
+                                                 * the 16-bit lines (at a half, a self-oscillating filter, one pure tone
+                                                 * the tank piles up, reached 1.6 x full scale and clipped, the author) */
         if (in) hl_active = 25u * FS;
         else if (hl_active) hl_active--;
         if (!hl_active) { hl_ol = hl_or = 0; continue; }   /* (asleep: the input has been silent 25 s) */
@@ -181,10 +185,11 @@ static void fx_hall(int32_t *out, uint32_t n)
             wl = hl_ol;
             wr = hl_or;
         }
-        out[2u * i] = tz(tz(l, 1u) * (dry >> 1), 13u) + tz(wl * wetk * 3, 12u);   /* (wet x 1.5: all wet as loud as dry) */
-        out[2u * i + 1u] = tz(tz(r, 1u) * (dry >> 1), 13u) + tz(wr * wetk * 3, 12u);
+        out[2u * i] = tz(tz(l, 1u) * (dry >> 1), 13u) + tz(wl * wetk * 3, 10u);   /* (wet x 1.5 and the input's x 4
+                                                 * back: all wet as loud as dry) */
+        out[2u * i + 1u] = tz(tz(r, 1u) * (dry >> 1), 13u) + tz(wr * wetk * 3, 10u);
         y = wl < 0 ? -wl : wl;
         if (y > pk) pk = y;
     }
-    cv_ui_hall = (uint32_t)pk;
+    cv_ui_hall = (uint32_t)pk << 2;             /* (the screen's scale, as before the headroom) */
 }

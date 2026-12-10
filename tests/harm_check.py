@@ -7,7 +7,8 @@ curve cannot make f2 - f1), and reads build/host/dinghy.wav:
     more, at HeliOS's DRIVE and at DRIVE x10 (the bias is set before the gain, so a hard drive does not drown it);
   - with BIAS up, DC stays under 1 % of the peak (the blockers after the curve and after the knee; CC 7 is down so
     the output stage's tanh, which bends a tilted wave unevenly too, stays out of it), and nothing clips;
-  - SAG all the way still plays."""
+  - BIAS keeps working over its whole turn: at DRIVE x10, BIAS 63 brings f2 - f1 up less than BIAS 127 does (the
+    tilt used to stop at 1, past ~53 at DRIVE 64, and the knob's top half did nothing)."""
 import math
 import os
 import struct
@@ -17,7 +18,7 @@ import wave
 
 FS = 44100
 F1, F2 = 220.0, 261.63
-SEG = {"plain": (700, 1700), "bias": (2100, 3000), "hot": (3400, 4300), "sag": (4800, 5700)}
+SEG = {"plain": (700, 1700), "bias": (2100, 3000), "hot": (3400, 4300), "half": (4800, 5700)}
 
 
 def goertzel_db(x, f):
@@ -64,7 +65,8 @@ def main():
           "BIAS at DRIVE x10: f2 - f1 still 20 dB or more up")
     check(all(abs(lv[k]["dc"]) < 0.01 * lv[k]["peak"] for k in ("bias", "hot")), "BIAS: DC under 1 % of the peak")
     check(all(v["peak"] < 0.99 for v in lv.values()), "nothing clips")
-    check(lv["sag"]["f1"] > lv["plain"]["f1"] - 12, "SAG all the way: still plays")
+    check(lv["hot"]["diff"] - lv["hot"]["f1"] > lv["half"]["diff"] - lv["half"]["f1"] + 3,
+          "BIAS 127 over BIAS 63 at DRIVE x10: 3 dB more f2 - f1 (the whole turn works)")
     print("harm: " + ("FAIL" if fail else "ok"))
     return fail
 

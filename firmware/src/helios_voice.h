@@ -3,16 +3,16 @@
  * voice_render, env_tick, lfo_shape, block_globals), reduced to one paraphonic voice for Helios. */
 /* Helios: one voice, two oscillators, one filter and amplifier (specs/voice.md).
  *
- *   OSC1 + OSC2 (+ noise) -> mix -> drive (tanh, BIAS, SAG) -> filter (LP24 ladder / LP12 SVF) -> soft knee -> amp
+ *   OSC1 + OSC2 (+ noise) -> mix -> drive (tanh, BIAS) -> filter (LP24 ladder / LP12 SVF) -> soft knee -> amp
  *
  * The drive stage is where the two oscillators meet (docs/research/nonlinear-interaction.md): a curve on their sum
  * makes difference and sum tones that neither has (f(a + b) != f(a) + f(b)); BIAS tilts the curve, so the even orders
- * come in and with them f2 - f1, the interval's root below the chord; SAG lets the gain sink and the bias rise with the
- * level, as a tired supply would. The curve is a tanh with ADAA (helios_dsp.h), then a DC blocker (~14 Hz) for what
+ * come in and with them f2 - f1, the interval's root below the chord. The curve is a tanh with ADAA (helios_dsp.h), then a DC blocker (~14 Hz) for what
  * the bias leaves; a second one after the knee takes what the tilted wave leaves there. (No per-oscillator curves: the
  * filter's tanh and the knee after it are curves on the sum too, so a "clean" end measured no cleaner and louder.)
  *
- * Each oscillator has its own note (helios_notes.h: lowest / highest held key), its own glide and its own slow drift,
+ * Each oscillator has its own note (helios_notes.h: lowest / highest held key), its own glide (one GLIDE time for both)
+ * and its own slow drift,
  * so a paraphonic interval glides as two lines and the two oscillators beat against each other as two analog ones
  * would. Footage, OSC2's fine detune, bend and the LFO are added AFTER the glide: a new note glides from
  * where the oscillator is, with no dip (Terracotta added them before and dipped).
@@ -25,24 +25,37 @@
 #include "helios_notes.h"
 #include "helios_arp.h"
 
-/* ---- the sound's parameters, one byte each */
+/* ---- the sound's parameters, one byte each. Every knob moves the sound over its whole turn (specs/voice.md#knobs,
+ * tests/knob_check.py). A retired parameter (CP_OLD_*) keeps its byte, so a stored preset keeps its places; nothing
+ * reads it, until a new parameter takes it over (the rotary's cabinet: CP_ROT_* below, the 64 bytes being full; an older
+ * preset's value there loads as it is) */
 enum {
     CP_O1_WAVE, CP_O1_FOOT, CP_O1_PW,
     CP_O2_WAVE, CP_O2_FOOT, CP_O2_PW, CP_O2_FINE, CP_SYNC, CP_XMOD,
     CP_MIX, CP_NOISE, CP_DRIVE,                 /* MIX: 0 OSC1 alone, 64 both at full level, 127 OSC2 alone */
     CP_FTYPE, CP_CUTOFF, CP_RESO, CP_FENV_AMT, CP_KEYTRK,
-    CP_FA, CP_FD, CP_FS, CP_FR,
+    CP_FA, CP_FD, CP_FS, CP_OLD_ROT_DOPPLER,         /* (the filter's release was here: it is the amp's, CP_AR) */
     CP_AA, CP_AD, CP_AS, CP_AR,
-    CP_GLIDE1, CP_GLIDE2,
-    CP_LFO_SHAPE, CP_LFO_RATE, CP_LFO_PITCH, CP_LFO_PITCH_TO, CP_LFO_FLT, CP_LFO_PWM, CP_LFO_AMP,
+    CP_GLIDE, CP_OLD_GLIDE2,
+    CP_LFO_SHAPE, CP_LFO_RATE, CP_LFO_DEPTH, CP_LFO_PITCH_TO, CP_LFO_DEST, CP_ROT_BAL, CP_OLD_ROT_INERT,   /* the LFO (its PWM and AMP depths' bytes the rotary's):
+                                                 * one DEPTH to one DEST (four depths, one shown at a time, confused:
+                                                 * the author heard a depth set on another target) */
     CP_VEL_AMP, CP_VEL_FLT, CP_VINTAGE, CP_VOLUME,
     CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX,   /* the echo (helios_fx.h) */
-    CP_REV_SIZE, CP_REV_TONE, CP_REV_MIX,       /* the hall (helios_hall.h) */
-    CP_CHO_RATE, CP_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* the chorus and the phaser (helios_mod.h) */
-    CP_REV_MOD,                                 /* the hall's sway (helios_hall.h) */
+    CP_REV_SIZE, CP_REV_CHAR, CP_REV_MIX,       /* the hall (helios_hall.h); CHAR: its damping and its sway together */
+    CP_CHO_MODE, CP_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* the chorus and the phaser (helios_mod.h); MODE: its RATE's
+                                                 * byte (I, II, I+II: rate and sweep together, the author) */
+    CP_OLD_REV_MOD,
     CP_TRM_RATE, CP_TRM_DEPTH, CP_TRM_SHAPE, CP_TRM_SPREAD,   /* the tremolo (helios_mod.h) */
-    CP_CHO_MIX, CP_PHS_FB, CP_PHS_MIX,          /* the chorus's and the phaser's own pages (CHO_AMT, PHS_AMT: DEPTH) */
-    CP_BIAS, CP_SAG,                            /* the drive stage: asymmetry, sag */
+    CP_OLD_ROT_SPREAD, CP_PHS_SCRIPT, CP_OLD_ROT_REFL,   /* (the chorus's and phaser's MIX's bytes the rotary's; CHO_AMT,
+                                                 * PHS_AMT: AMOUNT, the wet and the sweep together; SCRIPT: COLOR's
+                                                 * byte, no feedback when on) */
+    CP_BIAS, CP_OLD_SAG,                        /* the drive stage's asymmetry */
+    CP_PHS_TYPE,                                /* the phaser's stages: 45 (two) or 90 (four) */
+    CP_ROT_SPEED, CP_ROT_AMT,                   /* the rotary (helios_mod.h): its speed (0.5 .. 8 Hz), AMOUNT; */
+    CP_OLD_ROT_RATE, CP_ROT_DRIVE,              /* its amp's overdrive (the 64 bytes of a
+                                                 * preset are full now: the next parameter takes a CP_OLD_* byte (eight
+                                                 * are free) or a new bank format) */
     NCP
 };
 enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH };      /* waves: the bits are OSC_SAW / OSC_PLS (helios_dsp.h) */
@@ -50,7 +63,10 @@ enum { CF_LP24, CF_LP12 };
 enum { CFT_32, CFT_16, CFT_8, CFT_4 };          /* footage: 32' 16' 8' 4' = -24 -12 0 +12 semitones */
 enum { CL_TRI, CL_SAW, CL_RAMP, CL_SQR, CL_SH, CL_RND };
 enum { CT_O1, CT_O2, CT_BOTH };
-enum { CM_SINE, CM_SQR, CM_SAW };               /* the tremolo's shapes (a saw falls: a chop) */                 /* the LFO's pitch: to OSC1, OSC2 or both */
+enum { CD_PITCH, CD_CUT, CD_PWM, CD_AMP };      /* the LFO's destinations */
+enum { CM_SINE, CM_CHOP };                      /* the tremolo's shapes: smooth, a hard square */
+enum { CC_I, CC_II, CC_I_II };                  /* the chorus's modes */
+enum { CPT_45, CPT_90 };                        /* the phaser's types */
 
 typedef struct { uint8_t v[NCP]; char name[11]; } cv_patch_t;
 
@@ -61,19 +77,19 @@ static const cv_patch_t CV_HELIOS = {{
     [CP_O1_WAVE] = CW_SAW, [CP_O1_FOOT] = CFT_8, [CP_O1_PW] = 64,
     [CP_O2_WAVE] = CW_PLS, [CP_O2_FOOT] = CFT_16, [CP_O2_PW] = 64, [CP_O2_FINE] = 74,
     [CP_SYNC] = 0, [CP_XMOD] = 0, [CP_MIX] = 72, [CP_NOISE] = 0, [CP_DRIVE] = 28,
-    [CP_FTYPE] = CF_LP24, [CP_CUTOFF] = 80, [CP_RESO] = 44, [CP_FENV_AMT] = 86, [CP_KEYTRK] = 64,
-    [CP_FA] = 0, [CP_FD] = 56, [CP_FS] = 36, [CP_FR] = 52,
+    [CP_FTYPE] = CF_LP24, [CP_CUTOFF] = 80, [CP_RESO] = 30, [CP_FENV_AMT] = 86, [CP_KEYTRK] = 64,
+    [CP_FA] = 0, [CP_FD] = 56, [CP_FS] = 36,
     [CP_AA] = 2, [CP_AD] = 58, [CP_AS] = 110, [CP_AR] = 56,
-    [CP_GLIDE1] = 0, [CP_GLIDE2] = 0,
-    [CP_LFO_SHAPE] = CL_TRI, [CP_LFO_RATE] = 70, [CP_LFO_PITCH] = 0, [CP_LFO_PITCH_TO] = CT_BOTH, [CP_LFO_FLT] = 0,
-    [CP_LFO_PWM] = 0, [CP_LFO_AMP] = 0,
+    [CP_GLIDE] = 0,
+    [CP_LFO_SHAPE] = CL_TRI, [CP_LFO_RATE] = 70, [CP_LFO_DEPTH] = 0, [CP_LFO_PITCH_TO] = CT_BOTH, [CP_LFO_DEST] = CD_PITCH,
     [CP_VEL_AMP] = 40, [CP_VEL_FLT] = 20, [CP_VINTAGE] = 30, [CP_VOLUME] = 112,
-    [CP_DLY_TIME] = 91, [CP_DLY_FB] = 50, [CP_DLY_TONE] = 70, [CP_DLY_MIX] = 32,
-    [CP_REV_SIZE] = 75, [CP_REV_TONE] = 64, [CP_REV_MIX] = 36,
-    [CP_CHO_RATE] = 40, [CP_CHO_AMT] = 0, [CP_PHS_RATE] = 30, [CP_PHS_AMT] = 0,
-    [CP_REV_MOD] = 64, [CP_TRM_RATE] = 67, [CP_TRM_DEPTH] = 0, [CP_TRM_SHAPE] = 0, [CP_TRM_SPREAD] = 0,
-    [CP_CHO_MIX] = 96, [CP_PHS_FB] = 64, [CP_PHS_MIX] = 127,
-    [CP_BIAS] = 0, [CP_SAG] = 0,                /* (the drive stage as it was: symmetric, static) */
+    [CP_DLY_TIME] = 91, [CP_DLY_FB] = 50, [CP_DLY_TONE] = 91, [CP_DLY_MIX] = 32,
+    [CP_REV_SIZE] = 62, [CP_REV_CHAR] = 64, [CP_REV_MIX] = 36,
+    [CP_CHO_MODE] = CC_I, [CP_CHO_AMT] = 0, [CP_PHS_RATE] = 30, [CP_PHS_AMT] = 0,
+    [CP_TRM_RATE] = 67, [CP_TRM_DEPTH] = 0, [CP_TRM_SHAPE] = 0, [CP_TRM_SPREAD] = 0,
+    [CP_PHS_SCRIPT] = 1, [CP_PHS_TYPE] = CPT_90, [CP_ROT_SPEED] = 13, [CP_ROT_AMT] = 0,   /* (13: 0.67 Hz, setBfree's slow) */
+    [CP_ROT_DRIVE] = 0, [CP_ROT_BAL] = 64,
+    [CP_BIAS] = 0,                              /* (the drive stage as it was: symmetric) */
 }, "HeliOS"};
 
 /* the oscillators' levels from MIX (OberVave's LEVEL 108 each at the centre: two saws peak just under the input
@@ -133,8 +149,8 @@ static struct {
     int32_t drift[2];                           /* the vintage random walk, one per oscillator */
     int32_t cut_sm, reso_sm;                    /* CUTOFF and RESO slewed (Q8), ~23 ms */
     adaa_t sh;                                  /* the drive stage's curve */
-    int32_t beta, tb, comp, gsag;               /* this block's bias (Q15), tanh of it, 1 / tanh'(bias) (Q12), sag (Q12) */
-    int32_t pk, env_f, env_s;                   /* the stage's input peak this block; followers of it, fast and slow (Q15) */
+    int32_t beta, tb, comp;                     /* this block's bias (Q15), tanh of it, 1 / tanh'(bias) (Q12) */
+    int32_t pk, env_f;                          /* the stage's input peak this block; a follower of it (Q15) */
     int32_t dc_x, dc_y, dk_x, dk_y;             /* the DC blockers after it and after the knee */
     uint32_t lfo_ph, lfo_a, lfo_b;
     uint32_t gate, vel, played;
@@ -169,7 +185,7 @@ static void cv_init(void)
     cv.lfo_a = xorshift(&cv.rnd1);
     cv.lfo_b = xorshift(&cv.rnd2);
     cv.pitch16[0] = cv.pitch16[1] = cv.target16[0] = cv.target16[1] = 60 << 16;
-    cv.comp = cv.gsag = 4096;
+    cv.comp = 4096;
 }
 
 static int32_t cv_lfo_shape(uint32_t ph, uint32_t shape)
@@ -211,8 +227,8 @@ static inline void cv_glide(uint32_t o, uint32_t k)
 static void cv_block(void)
 {
     const uint8_t *pv = cv_p->v;
-    uint32_t n, lo = 0, hi = 0, old;
-    int32_t d, fenv, lfo, lfo_to, p1, p2, kp, cut, vint = pv[CP_VINTAGE], a, velg, trem, sus_f, sus_a, reso_k;
+    uint32_t n, lo = 0, hi = 0, old, dest;
+    int32_t d, fenv, lfo, lfo_to, ld, p1, p2, kp, cut, vint = pv[CP_VINTAGE], a, velg, trem, sus_f, sus_a, reso_k;
 
     /* the notes: the first key starts the envelopes, more keys only move the oscillators (legato). KILL: silent
      * within this control block (the amp ramps to 0 over its 16 frames). ARP on: the voice plays its step instead */
@@ -239,20 +255,23 @@ static void cv_block(void)
         cv.target16[1] = (int32_t)hi << 16;
         if (!cv.gate) {
             cv.vel = src->vel[src->n - 1u];
-            if (!cv.played || !pv[CP_GLIDE1]) cv.pitch16[0] = cv.target16[0];   /* (a glide starts where it was) */
-            if (!cv.played || !pv[CP_GLIDE2]) cv.pitch16[1] = cv.target16[1];
+            if (!cv.played || !pv[CP_GLIDE]) {  /* (a glide starts where it was) */
+                cv.pitch16[0] = cv.target16[0];
+                cv.pitch16[1] = cv.target16[1];
+            }
             cv.played = 1;
         }
         cv_ui_note[0] = lo; cv_ui_note[1] = hi;
     }
     cv.gate = n != 0;
     cv_ui_n = cv_arp.on ? cv_held.n : n;
-    cv_glide(0, pv[CP_GLIDE1] ? GLIDE_K[pv[CP_GLIDE1]] : 0u);
-    cv_glide(1, pv[CP_GLIDE2] ? GLIDE_K[pv[CP_GLIDE2]] : 0u);
+    cv_glide(0, pv[CP_GLIDE] ? GLIDE_K[pv[CP_GLIDE]] : 0u);
+    cv_glide(1, pv[CP_GLIDE] ? GLIDE_K[pv[CP_GLIDE]] : 0u);
 
     sus_f = pv[CP_FS] * (ENV_ONE / 127);
     sus_a = pv[CP_AS] * (ENV_ONE / 127);
-    env_tick(&cv.fe, pv[CP_FA], pv[CP_FD], sus_f, pv[CP_FR], (int32_t)cv.gate);
+    env_tick(&cv.fe, pv[CP_FA], pv[CP_FD], sus_f, pv[CP_AR], (int32_t)cv.gate);   /* (its release the amp's: a
+                                                 * filter's own release was masked by the amp's, 0.3 dB) */
     env_tick(&cv.ae, pv[CP_AA], pv[CP_AD], sus_a, pv[CP_AR], (int32_t)cv.gate);
     fenv = cv.fe.level >> 9;                    /* Q15 */
 
@@ -269,7 +288,9 @@ static void cv_block(void)
 
     /* pitch, Q8 semitones: the gliding base, then the offsets */
     d = cv_bend8 + ((lfo * (int32_t)cv_mod * 4) >> 15);   /* the mod wheel's vibrato */
-    lfo_to = (lfo * ((pv[CP_LFO_PITCH] * pv[CP_LFO_PITCH]) >> 7) * 24) >> 15;
+    ld = (int32_t)pv[CP_LFO_DEPTH] * (int32_t)pv[CP_LFO_DEPTH] >> 7;   /* the depth, squared (fine where it is little) */
+    dest = pv[CP_LFO_DEST];
+    lfo_to = dest == CD_PITCH ? (lfo * ld * 24) >> 15 : 0;
     p1 = (cv.pitch16[0] >> 8) + d + CV_FOOT_SEMI[pv[CP_O1_FOOT] & 3u] * 256
        + ((CV_VINT_TUNE8[0] * vint) >> 7) + ((cv.drift[0] * vint) >> 10)
        + (pv[CP_LFO_PITCH_TO] != CT_O2 ? lfo_to : 0);
@@ -282,7 +303,7 @@ static void cv_block(void)
         int32_t w1 = pv[CP_O1_WAVE] ? cv_lvl1(pv[CP_MIX]) : 0, w2 = pv[CP_O2_WAVE] ? cv_lvl2(pv[CP_MIX]) : 0;
         cv_ui_pitch8 = w1 + w2 ? (p1 * w1 + p2 * w2) / (w1 + w2) : (p1 + p2) >> 1;
     }
-    d = lfo * ((pv[CP_LFO_PWM] * pv[CP_LFO_PWM]) >> 7);
+    d = dest == CD_PWM ? lfo * ld : 0;
     cv.pw1 = cv_pw_mod(((uint32_t)pv[CP_O1_PW] << 25) + (1u << 24), d);
     cv.pw2 = cv_pw_mod(((uint32_t)pv[CP_O2_PW] << 25) + (1u << 24), d);
 
@@ -292,41 +313,40 @@ static void cv_block(void)
     kp = ((cv.pitch16[0] + cv.pitch16[1]) >> 9) - 60 * 256;
     cut = cv.cut_sm + 8 * 256 + ((fenv * ((int32_t)pv[CP_FENV_AMT] - 64) * 390) >> 15)
         + ((kp * pv[CP_KEYTRK] * 2) >> 8) + (((int32_t)cv.vel - 64) * pv[CP_VEL_FLT] >> 1)
-        + ((lfo * ((pv[CP_LFO_FLT] * pv[CP_LFO_FLT]) >> 7) * 97) >> 15)
+        + (dest == CD_CUT ? (lfo * ld * 97) >> 15 : 0)
         + ((CV_VINT_CUT8 * vint) >> 7) + ((cv.drift[0] * vint) >> 7);
-    reso_k = 8192 - cv.reso_sm * 8400 / (127 * 256);
-    if (pv[CP_FTYPE] == CF_LP24) lad_coef(&cv.lc, cut, cv.reso_sm * 4915 / (127 * 256));   /* k 0..4.8: it starts to
-                                                 * sing at RESO ~106, over a loud chord from ~116 (the author: more peak;
-                                                 * k went to 4.1 before, barely past 4) */
-    else svf_coef(&cv.c, cut, reso_k);
+    {   /* RESO's turn bent up, r + 0.41 r (1 - r) (Q12): the peak grows from the middle (straight, half the change came
+         * past 99); the ladder's k 0..4.45, so it sings from ~90 % (k ~4.17, as heard on the FM-1) and the top is a
+         * tone, not a scream (k 4.8 shrieked past 92 %, the author) */
+        int32_t r = cv.reso_sm * 4096 / (127 * 256), rs = r + ((r * (4096 - r)) >> 12) * 41 / 100;
+        reso_k = 8192 - rs * 8400 / 4096;
+        if (pv[CP_FTYPE] == CF_LP24) lad_coef(&cv.lc, cut, rs * 4557 / 4096);
+        else svf_coef(&cv.c, cut, reso_k);
+    }
 
     /* amp */
     velg = 32767 - ((((127 - (int32_t)cv.vel) * (int32_t)pv[CP_VEL_AMP]) >> 7) * 258);
-    trem = 32767 - (((32767 - lfo) * pv[CP_LFO_AMP]) >> 8);
+    trem = dest == CD_AMP ? 32767 - (((32767 - lfo) * (int32_t)pv[CP_LFO_DEPTH]) >> 8) : 32767;
     cv.amp0 = cv.amp1;
     a = (int32_t)(((int64_t)(cv.ae.level >> 9) * velg >> 15) * trem >> 15);
     cv.amp1 = (a * ((pv[CP_VOLUME] * pv[CP_VOLUME]) >> 2)) >> 12;
     cv_ui_level = cv.amp1;
 
-    /* the drive stage's slow part: the last block's input peak into two followers (fast: ~1.5 ms up, ~95 ms down;
-     * slow: ~190 ms), SAG lowering the gain (up to 35 %) and raising the bias (up to 0.25) with them, the bias slewed
-     * (~1.5 ms) so a turn does not click; tanh(bias) and 1 / tanh'(bias) keep the curve through 0 at a slope of 1 */
+    /* the drive stage's slow part: the last block's input peak into a follower (~1.5 ms up, ~95 ms down: the screen's
+     * point), the bias slewed (~1.5 ms) so a turn does not click; tanh(bias) and 1 / tanh'(bias) keep the curve
+     * through 0 at a slope of 1 */
     {
-        int32_t pk = cv.pk, sag = pv[CP_SAG], dr = pv[CP_DRIVE], g = 4096 + dr * dr * 15 * 4096 / 16129, b, ef, es;
+        int32_t pk = cv.pk, dr = pv[CP_DRIVE], g = 4096 + dr * dr * 15 * 4096 / 16129, b;
         cv.pk = 0;
         cv.env_f += (pk - cv.env_f) >> (pk > cv.env_f ? 2 : 8);
-        cv.env_s += (pk - cv.env_s) >> 9;
-        ef = cv.env_f < 65536 ? cv.env_f : 65536;
-        es = cv.env_s < 65536 ? cv.env_s : 65536;
-        b = ((pv[CP_BIAS] * 129 >> 4) * (g >> 4) >> 4) + ((sag * ef) >> 10);   /* BIAS: 0 .. 0.5 x DRIVE's gain (the
-                                                 * tilt before the gain, so it bites at any drive), up to 1; SAG: + up
-                                                 * to 0.25 at a peak of 2 */
-        if (b > 32768) b = 32768;
+        b = (127 * 129 >> 4) * (g >> 4) >> 4;   /* BIAS's top: 0.5 x DRIVE's gain (the tilt before the gain, so it
+                                                 * bites at any drive), 1 at most, and BIAS the whole turn up to it
+                                                 * (it stopped at 1: past ~53 at DRIVE 64 the knob did nothing) */
+        b = (b < 32768 ? b : 32768) * (int32_t)pv[CP_BIAS] / 127;
         cv.beta += (b - cv.beta) >> 2;
         cv.tb = softclip(cv.beta);
         cv.comp = (int32_t)((4096u << 15) / (uint32_t)(32768 - ((cv.tb * cv.tb) >> 15) * 4096 / g));   /* (the slope
                                                  * made up in full at x1, less as the drive squares the wave off) */
-        cv.gsag = 4096 - ((((sag * es) >> 7) * 1434) >> 16);
     }
 }
 
@@ -342,7 +362,7 @@ static void cv_render_block(int32_t *out)
     int32_t amp0 = cv.amp0, da = cv.amp1 - cv.amp0, o2n = cv.o2.prev;
     int32_t l1 = cv_lvl1(pv[CP_MIX]), l2 = cv_lvl2(pv[CP_MIX]);
     int32_t ln = (pv[CP_NOISE] * pv[CP_NOISE]) >> 7, dr = pv[CP_DRIVE];
-    int32_t drv = ((4096 + (dr * dr * 15 * 4096 / 16129)) * cv.gsag) >> 12;   /* 1 .. 16 into the drive stage, less SAG */
+    int32_t drv = 4096 + (dr * dr * 15 * 4096 / 16129);   /* 1 .. 16 into the drive stage */
     int32_t beta = cv.beta, tb = cv.tb, comp = cv.comp, pk = cv.pk;
     int32_t hw1 = (w1 & OSC_SAW ? -65536 : 0) + (w1 & OSC_PLS ? -65536 : 0);
     int32_t hw2 = (w2 & OSC_SAW ? -65536 : 0) + (w2 & OSC_PLS ? -65536 : 0);

@@ -11,13 +11,13 @@ import subprocess
 import sys
 
 # HeliOS's values (firmware/src/helios_voice.h) plus the script's turns
-WANT = {"HOME cutoff": 80 + 3 - 1, "ECHO time": 91 + 10, "AMP attack": 2 + 5, "OSC blend": 72 + 7, "HOME reso": 44 + 35 + 5,
-        "HALL tone": 64 + 2, "HOME pitch": 64 + 20}
+WANT = {"HOME cutoff": 80 + 3 - 1, "ECHO time": 91 + 10, "AMP attack": 2 + 5, "OSC blend": 72 + 7, "HOME reso": 30 + 35 + 5,
+        "HALL air": 64 + 2, "HOME pitch": 64 + 20}
 
 
 def main():
     r = subprocess.run(["sh", "tests/run_host.sh", "tests/scripts/quick.txt"], capture_output=True, text=True)
-    m = re.search(r"params cutoff (\d+) time (\d+) attack (\d+) blend (\d+) reso (\d+) hall tone (\d+) bend (\d+)", r.stdout)
+    m = re.search(r"params cutoff (\d+) time (\d+) attack (\d+) blend (\d+) reso (\d+) hall air (\d+) bend (\d+)", r.stdout)
     if r.returncode or not m:
         print(r.stdout, r.stderr)
         print("quick: FAIL")

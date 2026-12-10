@@ -1,11 +1,12 @@
-# The drive stage on EDIT's third page, HARMONICS (tests/harm_check.py). FM-1 ids: EDIT 6, KNOB1..4 2..5. Keys: C4 =
+# The drive stage on EDIT's fourth page, HARMONICS (tests/harm_check.py). FM-1 ids: EDIT 6, KNOB1..4 2..5. Keys: C4 =
 # bit 7, A4 = bit 16: OSC1 on C4, OSC2 on A3 (16'), a minor third of 262 and 220 Hz. Both squares (odd harmonics
 # only), so f2 - f1 can come only from an even curve: the bias.
-# EDIT: OSCILLATORS, OSC1 to the square; EDIT twice more: HARMONICS (DRIVE at HeliOS's 28)
+# EDIT: OSCILLATORS, OSC1 to the square; EDIT three times more: HARMONICS (DRIVE at HeliOS's 28)
 100 btn 6
 120 enc 2 1
 150 btn 6
-200 btn 6
+180 btn 6
+210 btn 6
 # CC 7 down: the output stage's tanh nearly straight, so what is measured is the voice
 280 midi 0xB0 7 40
 300 keys 0x10080
@@ -14,9 +15,8 @@
 1800 enc 3 127
 # 2100..3000 measured; then DRIVE to 100 (x10), BIAS still up: the hardest tilt
 3100 enc 2 72
-# 3400..4300 measured; BIAS back to 0, SAG all the way
-4400 enc 3 -127
-4450 enc 4 127
+# 3400..4300 measured; BIAS half way at DRIVE x10: the knob still moves the sound past where it stopped before (~53)
+4400 enc 3 -64
 # 4800..5700 measured
 5800 keys 0
 6300 end

@@ -17,11 +17,14 @@
  *              MIX lets through. Off: no planet
  *   stars      one per effect, there while its mix is up, brighter the more: ECHO (top left) with a trail of its
  *              repeats (FEEDBACK), HALL (top right) in a halo (SIZE), CHORUS (bottom left) twins swaying apart at its
- *              rate, PHASER (bottom right) turning with its sweep, TREMOLO (top middle) pulsing with its level
+ *              rate, PHASER (bottom right) turning with its sweep, TREMOLO (top middle) a pulsar, its two beams
+ *              flashing with the left and the right level (the author: the whole sun dipping and leaning at a fast
+ *              rate made one seasick)
  *   modulation the LFO moves what its destinations are: PITCH bobs the sun up and down, CUT moves the moon, PWM
  *              swings the pulse planets' lit part, AMP breathes the disc. CHORUS sways the fine rays, PHASER sweeps two
- *              dark notches round the corona, TREMOLO dims the disc as it dips the level (SPREAD leans the sun to the
- *              louder side); each by its depth
+ *              dark notches round the corona, ROTARY turns a beacon: the long rays lit and longer on the drum's open
+ *              side, turning with it (an eighth of its speed: calm even FAST); each by its depth
+ *   REC        while REC throws (the echo, the tremolo or the rotary), the sun glows ember red, and cools back
  *   flares     each note struck sends a gilt ring out from the sun (650 ms; notes struck together, one)
  *   dust       the echo's repeats throw gold dust, fewer as it decays; DELAY THROW a burst
  *   HOLD       the sun's rim and the long rays gilt; KILL cuts the flares and the dust at once */
@@ -34,6 +37,7 @@
 #define C_SAND RGB(214, 196, 150)
 #define C_BRONZE RGB(92, 70, 32)
 #define C_MOON RGB(20, 18, 15)
+#define C_EMBER RGB(226, 82, 40)                /* the sun while REC throws */
 
 static uint16_t mix565(uint32_t a, uint32_t b, uint32_t t)   /* a .. b, t 0..16 */
 {
@@ -102,8 +106,9 @@ static struct {
     uint32_t started, last_frame, turn, shimmer, attacks_seen, kills_seen, orbit[2];
     int32_t speed, glow, moon, halo, halo_n;      /* (halo: the moon's corona's brightness, 0..16 << 8; halo_n
                                                  * its rings, 1..6) */
-    int32_t m_dx, m_dy, m_moon, m_pw, m_r, m_dim;   /* the modulation this frame: px, px, CUTOFF steps, PW steps, px,
-                                                 * 0..32767 */
+    int32_t m_dy, m_moon, m_pw, m_r, m_tl, m_tr;   /* the modulation this frame: px, CUTOFF steps, PW steps, px, the
+                                                 * tremolo's left and right level (0..32767, 32767 full) */
+    int32_t red;                                /* the ember while REC throws, 0..16 << 8 */
     uint32_t flare[NFLARE];                     /* when each flare started (fm1_ms | 1), 0 free */
 } sun;
 
@@ -176,15 +181,27 @@ static void fx_stars(void)
         ellipse(216, 40, h, h, mix565(C_GROUND, C_BRONZE, 10u), 0, 1);
         star(216, 40, star_len(m), 0, star_c(m));
     }
-    if ((m = pv[CP_CHO_AMT]) != 0u && pv[CP_CHO_MIX]) {   /* CHORUS: twins, swaying apart at its rate */
+    if ((m = pv[CP_CHO_AMT]) != 0u) {   /* CHORUS: twins, swaying apart at its rate */
         int32_t d = 3 + sn(cho_ph, 1 + (int32_t)m * 3 / 127);
         star(24 - d, 132, star_len(m) - 1, 0, star_c(m));
         star(24 + d, 132, star_len(m) - 1, 0, star_c(m));
     }
-    if ((m = pv[CP_PHS_AMT]) != 0u && pv[CP_PHS_MIX])   /* PHASER: turning with its sweep */
+    if ((m = pv[CP_PHS_AMT]) != 0u)   /* PHASER: turning with its sweep */
         star(216, 132, star_len(m), ph_ph >> 2, star_c(m));
-    if ((m = cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH]) != 0u)   /* TREMOLO: pulsing with the level */
-        star(120, 12, star_len(m) - sun.m_dim * 3 / 32768, 0x10000000u, mix565(star_c(m), C_BRONZE, (uint32_t)sun.m_dim * 10u / 32768u));
+    if ((m = cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH]) != 0u) {   /* TREMOLO: a pulsar, a beam each side
+                                                 * flashing with that side's level */
+        int32_t s;
+        for (s = 0; s < 2; s++) {
+            int32_t lv = s ? sun.m_tr : sun.m_tl, len = 3 + lv * 13 / 32768, d = s ? 1 : -1;
+            uint16_t c = mix565(C_BRONZE, C_GILT, (uint32_t)(2 + lv * 14 / 32768));
+            cv_line(120 + d * 2, 12, 120 + d * (2 + len), 12, c);
+            cv_line(120 + d * 2, 11, 120 + d * (1 + len * 2 / 3), 11, mix565(C_GROUND, c, 8u));
+            cv_line(120 + d * 2, 13, 120 + d * (1 + len * 2 / 3), 13, mix565(C_GROUND, c, 8u));
+        }
+        s = (sun.m_tl + sun.m_tr) / 2;
+        disc(120, 12, 1 + s * 2 / 32768, C_GILT, mix565(C_BRONZE, C_GILT, (uint32_t)(4 + s * 12 / 32768)));
+        ellipse(120, 12, 5, 5, mix565(C_GROUND, C_BRONZE, (uint32_t)(4 + s * 8 / 32768)), 0, 1);
+    }
 }
 
 /* ---- the drawing: helpers, then the look */
@@ -214,12 +231,12 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
 {
     const uint8_t *pv = cv_live.v;
     uint32_t i, w = ray_wave();
-    int32_t cx = SUN_X + sun.m_dx, cy = SUN_Y + sun.m_dy, r = 27 + g * 3 / 256 + sun.m_r;
-    uint32_t ca = pv[CP_CHO_MIX] ? pv[CP_CHO_AMT] : 0u, pa = pv[CP_PHS_MIX] ? pv[CP_PHS_AMT] : 0u, dim = (uint32_t)sun.m_dim * 9u / 32768u;
+    int32_t cx = SUN_X, cy = SUN_Y + sun.m_dy, r = 27 + g * 3 / 256 + sun.m_r;
+    uint32_t ca = pv[CP_CHO_AMT], pa = pv[CP_PHS_AMT], ra = pv[CP_ROT_AMT], red = (uint32_t)sun.red * 11u >> 12;
+    uint32_t beacon = rot_vis >> 1;             /* (ROTARY: the drum's opening, at an eighth of its speed) */
     uint32_t nw = pa ? 0x05555555u + pa * 0x00155555u : 0u;   /* the phaser's notches: half as wide as 1/48 .. 1/16 turn */
     int32_t fine = (int32_t)pv[CP_O2_FINE] - 64, beat = fine < 0 ? -fine : fine, moff;
     uint16_t ray = mix565(C_BRONZE, C_GOLD, 4u + pv[CP_CUTOFF] * 12u / 127u);
-    uint16_t spike = hold ? C_GILT : C_GOLD;
     *ox = cx; *oy = cy;
     fx_stars();
     for (i = 0; i < 4u; i++)                    /* the orbits' far halves, then the planets behind the sun */
@@ -240,8 +257,14 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
         }
         for (i = 0; w && i < 24u; i++) {
             uint32_t a = sun.turn + i * 178956970u + 89478485u, flame = w == CW_SAW || (w == CW_BOTH && (i & 1u)), s;
-            int32_t px = cx + cs(a, r0), py = cy + sn(a, r0);
+            int32_t px = cx + cs(a, r0), py = cy + sn(a, r0), face = ra ? cs(a - beacon, 32767) : 0;
+            uint16_t spike = hold ? C_GILT : C_GOLD;
             len = long_ray(i, 17 + g * 32 / 256);
+            if (ra) {                           /* the beacon: lit and longer facing the drum's opening, dim behind */
+                len += face * (int32_t)ra / 127 * 8 / 32768;
+                spike = face > 0 ? mix565(spike, C_GILT, (uint32_t)face * 16u / 32768u) : mix565(spike, C_BRONZE, (uint32_t)(-face) * ra / 127u * 12u / 32768u);
+                if (len < 4) len = 4;
+            }
             if (!flame) {                       /* a straight ray, a dim one beside it */
                 cv_line(px, py, cx + cs(a + 0x00800000u, r0 + len * 3 / 4), cy + sn(a + 0x00800000u, r0 + len * 3 / 4), ray);
                 cv_line(px, py, cx + cs(a, r0 + len), cy + sn(a, r0 + len), spike);
@@ -272,9 +295,9 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
             ellipse(cx - moff, cy - 1, r + 1 + 2 * (int32_t)i, r + 1 + 2 * (int32_t)i,
                     mix565(C_GROUND, C_GILT, (uint32_t)(h * (n + 1 - (int32_t)i) / n)), 0, 0);
     }
-    disc(cx, cy, r, mix565(mix565(C_GILT, C_GOLD, 6u), C_BRONZE, dim), mix565(C_GOLD, C_BRONZE, dim));   /* the sun
-                                                 * (TREMOLO dims it), its rim, the moon */
-    ellipse(cx, cy, r + 1, r + 1, hold ? C_GILT : mix565(C_GOLD, C_BRONZE, 8u), 0, 0);
+    disc(cx, cy, r, mix565(mix565(C_GILT, C_GOLD, 6u), C_EMBER, red), mix565(C_GOLD, C_EMBER, red));   /* the sun
+                                                 * (ember red while REC throws), its rim, the moon */
+    ellipse(cx, cy, r + 1, r + 1, hold ? C_GILT : mix565(mix565(C_GOLD, C_BRONZE, 8u), C_EMBER, red), 0, 0);
     if (moff < 2 * r + 4) {
         disc(cx - moff, cy - 1, r + 1, C_MOON, C_GROUND);
         ellipse(cx - moff, cy - 1, r + 1, r + 1, mix565(C_GROUND, C_BRONZE, 6u), 0, 0);
@@ -334,11 +357,12 @@ static void sun_frame(uint32_t hold)
     g = clampi(sun.glow / 96, 0, 256);
     {                                           /* the modulation: the LFO by its destinations' depths, the tremolo */
         int32_t lfo = cv_lfo_shape(cv.lfo_ph, pv[CP_LFO_SHAPE]) / 256, td = (int32_t)(cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH]);
-        int32_t wl = trm_dip(trm_ph, pv[CP_TRM_SHAPE]), wr = trm_dip(trm_ph + 0x80000000u, pv[CP_TRM_SHAPE]);
+        int32_t wl = trm_dip(trm_ph, pv[CP_TRM_SHAPE]), wr = trm_dip(trm_ph + 0x80000000u, pv[CP_TRM_SHAPE]), rt;
         wr = wl + (((wr - wl) * (int32_t)pv[CP_TRM_SPREAD]) >> 7);
-        sun.m_dy = lfo * pv[CP_LFO_PITCH] / 127 * 7 / 128;   /* (up to +-7 px) */
+        int32_t ld = (int32_t)pv[CP_LFO_DEPTH], dest = pv[CP_LFO_DEST];   /* (the LFO's one destination) */
+        sun.m_dy = dest == CD_PITCH ? lfo * ld / 127 * 7 / 128 : 0;   /* (up to +-7 px) */
         sun.m_moon = (((cv.fe.level >> 9) * ((int32_t)pv[CP_FENV_AMT] - 64) * 390) >> 23)   /* the envelope and */
-                   + ((lfo * ((pv[CP_LFO_FLT] * pv[CP_LFO_FLT]) >> 7) * 97) >> 15);   /* the LFO, as the voice adds them
+                   + (dest == CD_CUT ? (lfo * (ld * ld >> 7) * 97) >> 15 : 0);   /* the LFO, as the voice adds them
                                                  * to the cutoff (helios_voice.h), in CUTOFF steps: the moon's glow */
         {                                       /* the moon's corona: ENV AMT sets its standing width (1 ring at 0,
                                                  * 6 from +-40 on) and brightness (4 to 12 of 16), quick at first, so a
@@ -351,10 +375,12 @@ static void sun_frame(uint32_t hold)
             sun.halo += (ht - sun.halo) / (ht > sun.halo ? 2 : 6);
             sun.halo_n = 1 + (amt > 40 ? 5 : amt * 5 / 40);
         }
-        sun.m_pw = lfo * pv[CP_LFO_PWM] / 127 * 60 / 128;
-        sun.m_r = lfo * pv[CP_LFO_AMP] / 127 * 3 / 128;
-        sun.m_dim = (wl + wr) / 2 * td / 127;
-        sun.m_dx = (wl - wr) * td / 127 * 6 / 32768;   /* (the left dipped: the sound is on the right, so is the sun) */
+        sun.m_pw = dest == CD_PWM ? lfo * ld / 127 * 60 / 128 : 0;
+        sun.m_r = dest == CD_AMP ? lfo * ld / 127 * 3 / 128 : 0;
+        sun.m_tl = 32767 - wl * td / 127;       /* (the pulsar's beams: each side's level) */
+        sun.m_tr = 32767 - wr * td / 127;
+        rt = cv_fx_throw || cv_trm_throw || cv_rot_throw ? 16 << 8 : 0;   /* REC: the ember, in fast, out slower */
+        sun.red += (rt - sun.red) / (rt > sun.red ? 2 : 8);
     }
 
     look_sun(hold, g, level, &cx, &cy);

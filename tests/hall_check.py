@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Helios's hall (firmware/src/helios_hall.h) on the host: runs tests/scripts/hall.txt (the voice alone, the hall's
 MIX turned up on the SPACE page) and checks, after a short C4:
-  - the decay: RT60 measured from the tail (T30, x 2) within 25 % of SIZE's 0.5 s x 2^(SIZE / 30), at SIZE 75 and 30;
+  - the decay: RT60 measured from the tail (T30, x 2) within 25 % of SIZE's 0.9 s x 2^(SIZE / 37.6), at SIZE 62 and 30;
   - it is a stereo hall: left and right tails not alike (correlation under 0.5);
   - nothing clipped, and the tail ends in silence (the last 0.5 s within +-1)."""
 import math
@@ -13,11 +13,11 @@ import sys
 import wave
 
 FS = 44100
-PARTS = [(1150, 75), (8150, 30)]                 # (key let go, ms; SIZE then)
+PARTS = [(1150, 62), (8150, 30)]                 # (key let go, ms; SIZE then)
 
 
 def rt60_ms(size):
-    return 500 * 2 ** (size / 30)
+    return 900 * 2 ** (size / 37.6)
 
 
 def level_db(x):

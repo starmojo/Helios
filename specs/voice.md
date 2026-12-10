@@ -4,9 +4,19 @@ Helios targets the sound and playing response of a two-oscillator Dreadbox Erebu
 
 ## Signal path
 
-**OSC1 + OSC2 (+ noise) → blend → drive → filter → soft knee → amplifier → chorus → phaser → tremolo → echo → hall → output**
+**OSC1 + OSC2 (+ noise) → blend → drive → filter → soft knee → amplifier → chorus → phaser → tremolo → rotary → echo → hall → output**
 
 One voice. The filter, the amplifier and their envelopes are shared by both oscillators; that is what makes the instrument paraphonic rather than polyphonic.
+
+## Knobs
+
+Every knob moves the sound over its whole turn. Helios has few knobs, and each one is worth its place: an instrument where many settings change the sound a little is one to drown in. `tests/knob_check.py` plays the same phrase on HeliOS with each parameter at 0, 1, 4, 8, 16, 32, 48, 64, 96 and 127 (a few with another knob up, so they have something to act on: DECAY with SUSTAIN at 0, the filter's ATTACK with ENV AMT up, the LFO's, chorus's, phaser's and tremolo's knobs with their depth up, AIR with the hall's MIX up, BIAS with DRIVE up), and `tests/knob_meter.c` measures how far apart the renders sound: the mean difference of their third-octave band levels per 46 ms frame, in dB, the middle plus half the side (about 1 dB is the least an A/B shows, 3 dB plainly). Each knob must:
+
+- **reach** 3 dB or more from 0 somewhere along its turn;
+- not put more than 15 % of its change into the **first step**, 0 → 1 (a first step that is the whole effect leaves the rest of the turn useless);
+- **spread** 10 % to 90 % of its change over 60 values or more. The envelopes' times are exempt: over most of their turn they act within one 46 ms frame (a click or a softness the band levels do not show).
+
+A choice (a wave, a shape, the slope) has its options 1.5 dB or more apart. A knob that fails is reshaped or removed. Removed so far: the filter envelope's own release (0.3 dB under the amp's), the second glide, the drive's SAG (1.2 dB), the hall's MOTION (folded into AIR), the chorus's and phaser's MIX (into AMOUNT), the tremolo's SAW.
 
 ## Character
 
@@ -33,47 +43,47 @@ PolyBLEP saw and pulse (OberVave's), each oscillator OFF, SAW, PULSE or BOTH (sa
 
 ## Drive stage
 
-The two oscillators meet in the drive stage, before the filter (`helios_voice.h`; the research in [nonlinear-interaction](../docs/research/nonlinear-interaction.md)). It is one curve on their sum, so it makes difference and sum tones that neither oscillator has. EDIT's third page, HARMONICS, holds its three knobs:
+The two oscillators meet in the drive stage, before the filter (`helios_voice.h`; the research in [nonlinear-interaction](../docs/research/nonlinear-interaction.md)). It is one curve on their sum, so it makes difference and sum tones that neither oscillator has. EDIT's fourth page, HARMONICS, holds its two knobs:
 
 - **DRIVE** (×1–×16, shown with a tenth below ×10): the gain into the curve, a tanh. HeliOS's 28 is ×1.7.
-- **BIAS** (0–100 %): tilts the curve off its middle, so the even orders come in, and with them f₂ − f₁, the interval's root below the chord. The tilt is set before the gain (0.5 × DRIVE's gain, at most 1.0), so a hard drive does not drown it. The curve is shifted back through 0, and its slope there is made up in full at ×1 and less as the drive squares the wave off.
-- **SAG** (0–100 %): the gain sinks (up to 35 %) and the bias rises (up to 0.25) with the level at the curve's input, as a tired supply would. Two followers of the peak: fast (~1.5 ms up, ~95 ms down) for the bias, slow (~190 ms) for the gain.
+- **BIAS** (0–100 %): tilts the curve off its middle, so the even orders come in, and with them f₂ − f₁, the interval's root below the chord. The tilt is set before the gain, up to 0.5 × DRIVE's gain and at most 1.0, and BIAS spans that over its whole turn (a hard drive does not drown it, and the top of the turn is never dead). The curve is shifted back through 0, and its slope there is made up in full at ×1 and less as the drive squares the wave off.
 
 The curve has first-order antiderivative anti-aliasing (ADAA, `tanh_adaa` in `helios_dsp.h`): about 10 dB less aliasing for about 20 instructions a sample. A DC blocker (~14 Hz) follows the curve, and a second one follows the knee after the filter, which bends a tilted wave unevenly and makes DC again.
 
 There is no per-oscillator curve: the ladder's tanh and the knee after the filter are curves on the sum too, so a clean path for each oscillator would make no fewer difference tones.
 
-`tests/harm_check.py` plays a minor third of two squares (odd harmonics only, so f₂ − f₁ can come only from a tilted curve): BIAS all the way brings f₂ − f₁ up by 20 dB or more at HeliOS's DRIVE and at ×10; DC stays under 1 % of the peak; SAG all the way still plays.
+`tests/harm_check.py` plays a minor third of two squares (odd harmonics only, so f₂ − f₁ can come only from a tilted curve): BIAS all the way brings f₂ − f₁ up by 20 dB or more at HeliOS's DRIVE and at ×10; DC stays under 1 % of the peak; at ×10, BIAS 127 brings 3 dB more of it than BIAS 63.
 
 ## Filter
 
 FILTER (CHARACTER) picks the slope: 24 DB, a four-pole ladder, or 12 DB, a two-pole state-variable filter (Simper's trapezoidal SVF). Both from OberVave's `obv_dsp.h`.
 
-- **The ladder:** four trapezoidal one-poles with the resonance fed back around all four (as the CEM3320), the feedback solved for the linear loop (zero delay), a tanh on the first stage's input. RESO sets the feedback k from 0 to 4.8; past 4 (RESO ~106) the filter self-oscillates, a tone at the cutoff that the tanh keeps round. The input goes into the loop lower as the resonance rises (1 − k/8: half at k = 4) and the output comes up by (1 + k/4) over that, so the bass stays while a loud input does not fill the tanh and drown the resonance: from RESO ~116 the filter sings over a full-level note. At RESO 0 the ladder is plain.
-- **The SVF:** damping from 2 down to slightly below 0 across RESO, so it too self-oscillates at the top; its band-pass state passes a soft saturation, so the oscillation settles.
-- **The cutoff:** CUTOFF, plus the filter envelope × ENV AMT (±63; FILTER MOD's K1 and HOME's K3), KEY TRK (following the middle of the two pitches), velocity (VEL CUT, SMK-37), the LFO's CUT depth and VINTAGE's offset and drift. CUTOFF and RESO are slewed over ~23 ms, so a fast turn does not zip.
+- **The ladder:** four trapezoidal one-poles with the resonance fed back around all four (as the CEM3320), the feedback solved for the linear loop (zero delay), a tanh on the first stage's input. RESO sets the feedback k from 0 to 4.45 along a bent turn, k = 4.45 (r + 0.41 r (1 − r)) for r = RESO / 127, so the peak grows from the middle (on a straight turn half the change came past RESO 99); from about 90 % (k ~4.17, as heard on the FM-1) the filter self-oscillates, and the top stays a tone rather than a scream (k 4.8 shrieked past 92 %), a tone at the cutoff that the tanh keeps round. The input goes into the loop lower as the resonance rises (1 − k/8: half at k = 4) and the output comes up by (1 + k/4) over that, so the bass stays while a loud input does not fill the tanh and drown the resonance: near the top the filter sings over a full-level note too. At RESO 0 the ladder is plain. The display shows RESO in %.
+- **The SVF:** damping from 2 down to slightly below 0 across the same bent turn, so it too self-oscillates at the top; its band-pass state passes a soft saturation, so the oscillation settles.
+- **The cutoff:** CUTOFF (MIDI note CUTOFF + 8, 13 Hz to 20 kHz, shown in Hz), plus the filter envelope × ENV AMT (±63; FILTER MOD's K1 and HOME's K3), KEY TRK (following the middle of the two pitches), velocity (VEL CUT, SMK-37), the LFO's CUT depth and VINTAGE's offset and drift. CUTOFF and RESO are slewed over ~23 ms, so a fast turn does not zip.
 - After the filter, a soft knee (linear to half scale, tanh above) and a DC blocker.
 
-`tests/reso_check.py` plays one saw through the ladder: at RESO 127 a harmonic near the cutoff stands 12 dB or more over the saw's own slope and a quarter or more of the sound is the filter's own tone, at HeliOS's DRIVE and at ×10; at RESO 44 there is next to none.
+`tests/reso_check.py` plays one saw through the ladder: at RESO 127 a harmonic near the cutoff stands 12 dB or more over the saw's own slope and a quarter or more of the sound is the filter's own tone, at HeliOS's DRIVE and at ×10; at HeliOS's RESO 30 there is next to none.
 
 ## Envelopes and LFO
 
-- **Envelopes:** the filter's and the amp's ADSR, RC-style curves (OberVave's), 0.5 ms to 10 s. Velocity to the level (VEL AMP) on the SMK-37; the FM-1's keys have no velocity, so its pages hide VEL CUT and VEL AMP, while a preset's values still act on MIDI notes.
-- **LFO:** RATE 0.05–30 Hz; SHAPE TRI, SAW, RAMP, SQR, S+H, RND. Four destinations, each with its own depth: PITCH, CUT, PWM, AMP; TARGET picks which depth K3 edits, and opening the page picks the first one in use. The mod wheel adds vibrato.
+- **Envelopes:** the filter's ADS and the amp's ADSR, RC-style curves (OberVave's), 0.5 ms to 10 s; the filter's release is the amp's REL. Velocity to the level (VEL AMP) on the SMK-37; the FM-1's keys have no velocity, so its pages hide VEL CUT and VEL AMP, while a preset's values still act on MIDI notes.
+- **LFO:** RATE 0.05–30 Hz; SHAPE TRI, SAW, RAMP, SQR, S+H, RND. One DEPTH to one TARGET, stored with the sound: PITCH, CUT, PWM (the pulse width: heard on PULSE and BOTH only), AMP. (Four depths, one shown at a time, confused: a depth left on another target kept playing.) The mod wheel adds vibrato.
 
 ## Effects
 
-- **Chorus** (`helios_mod.h`, OberVave's): two taps a quarter turn apart around 12 ms, a triangle sweep, Hermite reads; RATE 0.1–5.9 Hz, DEPTH ±0.8–5.7 ms, MIX the wet (0 to a half on top of the dry). It makes the mono voice stereo.
-- **Phaser** (Terracotta's): four first-order all-pass stages a side, the breaks swept on a triangle within 150 Hz–4.8 kHz, the right side a quarter of the sweep behind; RATE 0.05–30 Hz, DEPTH the sweep's width (a third to all of the range), RESO the feedback (0–0.47), MIX the blend up to (dry + all-passed) / 2.
-- **Tremolo:** the level dipped by a wave, RATE 0.5–20 Hz, DEPTH to silence at 127, SHAPE SINE, SQR (a soft square) or SAW (a chop), SPREAD the right side's phase (0 a tremolo, 127 against the left: an auto-pan). The gains slew over ~0.7 ms, so a square does not click. After chorus and phaser, before the echo, so the repeats keep the pulse.
-- At DEPTH 0 or MIX 0 a modulation effect does not run and the output is the dry voice bit for bit (`tests/mod_check.py`).
+- **Chorus** (`helios_mod.h`; OberVave's line and Hermite reads): a string ensemble's BBD chorus, the Boss CE-1's line as the Juno's I, II and I+II buttons set it (the author asked for the CE-1 with three switches). Two taps around 3.5 ms, swept by one triangle in antiphase, left and right, each through a BBD's dark filter (~8 kHz). MODE I 0.51 Hz and II 0.86 Hz, sweeping 1.7–5.3 ms; I+II 9.75 Hz, sweeping 3.3–3.7 ms, a fast shimmer. AMOUNT the wet (from nothing to a half on top of the dry at 64) and the sweep (a quarter to all of the mode's) together. It makes the mono voice stereo. MODE took RATE's byte: the modes set rate and sweep together, as the buttons do.
+- **Phaser** (Terracotta's), after the MXR Phase 95: first-order all-pass stages, the breaks swept on a triangle within 150 Hz–4.8 kHz, the right side a quarter of the sweep behind. TYPE 45: two stages a side, one notch; 90: four, two notches. SCRIPT ON: no feedback, the script-logo pedal's smooth sweep; OFF: feedback 0.45, the block-logo one's deeper notches and ringing peaks (SCRIPT took COLOR's byte). RATE 0.05–30 Hz; AMOUNT the blend (from nothing to (dry + all-passed) / 2 at 64) and the sweep's width (none to all of the range over the whole turn) together. AMOUNT was DEPTH, a switch: its first step brought 48 % of the change.
+- **Tremolo:** the level dipped by a wave, RATE 0.5–20 Hz, DEPTH to silence at 127, SHAPE SINE or CHOP (a hard square: on, off), SPREAD the right side's phase (0 a tremolo, 127 against the left: an auto-pan). The gains slew over ~0.7 ms, so CHOP does not click. After chorus and phaser, before the echo, so the repeats keep the pulse.
+- **Rotary**, setBfree's Leslie (`b_whirl/whirl.c`, GPL-2.0-or-later) as R-Jeb's [setBfree-fm1](https://github.com/R-Jeb/setBfree-fm1) runs it on this chip in integers: the author's choice, asked for by name. Its tables (`firmware/gen/helios_leslie.h`, from `tools/gen_leslie.py` over `data/setbfree-whirl.txt`, which `tools/dump_whirl.c` dumps from setBfree) are the source's, unchanged. The horn takes the part over ~300 Hz (two biquads), the drum the whole with a low-pass after it, and a little of the horn's input leaks to both mics unturned. Each rotor reaches each mic on three paths (direct, a first and a second reflection), each delayed by its distance now (a table by angle, read between entries: the Doppler shift); the horn's paths also go through a 5-tap filter chosen by the angle (its beam). The sound is written into the mics' lines where it will arrive (1/256 of a sample, split over two samples) and read as the lines pass. One page (the author): SPEED, BALANCE, DRIVE, AMOUNT. SPEED is a dial for the horn from 0.5 to 8 Hz, even in octaves, in place of SLOW and FAST (setBfree's 0.67 Hz near 13, the default, and its 7.06 Hz near 121); the drum turns at setBfree's ratio to it (0.87), and both approach a turned SPEED at setBfree's time constants (the horn ~0.16 s up, ~0.32 s down; the drum ~4.1 s and ~1.4 s), so a turn spins them up or down as a switch would; the phases run on through every change. BALANCE turns the horn down below the middle, the drum above (EVEN at 64). DRIVE is the cabinet's amp before it (a soft cubic x − 4x³/27, gain ×1 to ×8, its output scaled by 1/√gain so the level stays roughly put). AMOUNT is the wet only, over its whole turn. The Doppler, the reflections, the spin times and the stereo width are setBfree's (the author: "Doppler in the middle"; knobs for RATE, INERTIA, DOPPLER, SPREAD and REFLECT were taken out); at AMOUNT 127, DRIVE 0 and BALANCE EVEN it is setBfree's whirl at its defaults. BALANCE and the width glide to their values in ~6 ms, so nothing clicks. Checked against setBfree built from its source (`whirlProc`, float) on the same held saw, SLOW then FAST: every band from 150 Hz to 9 kHz within ~0.5 dB of its level, its swing at a mic within ~1 dB. Two Leslies of Helios's own were tried in between and left out: setBfree's with each rotor's directivity added, and an LFO-driven horn and drum with walls (the author: "no signature sound"). REC, when FX + REC set it to the rotary, spins it to setBfree's FAST while held (to its SLOW from a SPEED past the middle). OUTPUT MONO sets the width to 0.
+- At AMOUNT (or the tremolo's DEPTH) 0 a modulation effect does not run and the output is the dry voice bit for bit (`tests/mod_check.py`).
 - **Echo** (`helios_fx.h`, OberVave's delay line rewritten): mono, up to 743 ms; the echo takes (L + R) / 2.
   - TIME moves like a BBD's clock or a tape motor: a new TIME is reached in a straight glide over one new echo's length, so the line plays at old / new times its pitch while it glides, and a self-oscillation lands an octave up at half the time.
-  - In the feedback, after TONE's low-pass: a one-pole at about a fifth of the clock a 4096-stage BBD would need for the time (378 ms: ~2.2 kHz, 100 ms: ~8 kHz), then a one-pole high-pass at ~70 Hz, so each repeat is darker and a little thinner; onto the line through a tanh driven ×2 (a normal send stays clean, a thrown echo grits), cut to 11 bits towards zero (a grain that grows with each pass, and a tail that ends in exact silence).
+  - TONE, a one-pole low-pass in the feedback, from dark up to twice the chip's bandwidth below (past that the chip alone darkened the repeats, and a quarter of TONE's turn did nothing). After it: a one-pole at about a fifth of the clock a 4096-stage BBD would need for the time (378 ms: ~2.2 kHz, 100 ms: ~8 kHz), then a one-pole high-pass at ~70 Hz, so each repeat is darker and a little thinner; onto the line through a tanh driven ×2 (a normal send stays clean, a thrown echo grits), cut to 11 bits towards zero (a grain that grows with each pass, and a tail that ends in exact silence).
   - The read point wanders by up to 0.15 % of the time (0.37 and 0.61 Hz, ~3 cents of wow) and flutters by 0.025 % at 6.3 Hz; it is read with a Catmull-Rom cubic through four samples.
   - DELAY THROW (REC held) opens the send fully and raises the feedback towards the throw's own (0.6–2.0, default ~1.7; past ~1.1 the loop self-oscillates, held by its tanh) by a quarter a repeat, as a pedal's knob turned up, and puts a tape's hiss (~−42 dBFS) on the line, so the loop howls even with nothing played; it falls back over ~6 ms on release, the stored values untouched.
   - `tests/echo_check.py`: the repeats are mono, each quieter, darker and thinner, and the end is silent.
-- **Hall** (`helios_hall.h`): Dattorro's figure-of-eight tank (from OberVave's integer port), set for warmth: moderate diffusion (0.70, 0.70, 0.60, 0.60 in, 0.70 and 0.50 in the tank), the tank's two allpasses swaying (0.61 and 0.83 Hz over a shared 0.23 Hz wander), the input band-limited to ~7 kHz, the highs damped in the loop. At 22.05 kHz with the paper's lengths × 1.4, 20 ms of pre-delay, the rumble below ~120 Hz cut. SIZE sets RT60 = 0.5 s × 2^(SIZE/30) (0.5–9.4 s, calibrated by `tests/hall_check.py`), TONE the damping (~1.2–10 kHz), MIX squared, MOTION how far the tank sways (0 still; 127 ±0.73 ms). The tail ends in exact silence. 47 kB of the pool.
+- **Hall** (`helios_hall.h`): Dattorro's figure-of-eight tank (from OberVave's integer port), set for warmth: moderate diffusion (0.70, 0.70, 0.60, 0.60 in, 0.70 and 0.50 in the tank), the tank's two allpasses swaying (0.61 and 0.83 Hz over a shared 0.23 Hz wander), the input band-limited to ~7 kHz, the highs damped in the loop. At 22.05 kHz with the paper's lengths × 1.4, 20 ms of pre-delay, the rumble below ~120 Hz cut. SIZE sets RT60 = 0.9 s × 2^(SIZE/37.6) (0.9–9.4 s, calibrated by `tests/hall_check.py`; from 0.5 s a third of the turn went by under a note's own length); AIR the damping (0 ~0.6 kHz, 127 open) and how far the tank sways (0 still; 127 ±0.73 ms) together, from dark and still to bright and alive; MIX squared. The tail ends in exact silence. 47 kB of the pool.
 
 ## Arpeggiator
 
@@ -95,29 +105,30 @@ Implemented in `firmware/src/helios_arp.h` (pure C, run by `cv_block` in the aud
 
 | Block | Parameters |
 | --- | --- |
-| OSC1 | Wave (off, saw, pulse, both), pulse width, footage 32′ 16′ 8′ 4′, glide |
-| OSC2 | Wave, footage, detune ±50 cents, glide, hard sync to OSC1, X-MOD into OSC1 |
+| OSC1 | Wave (off, saw, pulse, both), pulse width, footage 32′ 16′ 8′ 4′ |
+| OSC2 | Wave, footage, detune ±50 cents, hard sync to OSC1, X-MOD into OSC1 |
+| Both | Glide |
 | Mixer | Blend, noise, VINTAGE |
-| Drive (HARMONICS) | Drive ×1–×16, bias, sag |
+| Drive (HARMONICS) | Drive ×1–×16, bias |
 | Filter | Slope (24 / 12 dB), cutoff, resonance, envelope amount (±63), key tracking, velocity (SMK-37) |
-| Filter envelope | Attack, decay, sustain, release |
+| Filter envelope | Attack, decay, sustain (the release: the amp's) |
 | Amp envelope | Attack, decay, sustain, release, velocity (SMK-37) |
-| LFO | Rate, shape (TRI, SAW, RAMP, SQR, S+H, RND), a depth each to pitch, cutoff, pulse width, level |
-| Modulation | Chorus: rate, depth, mix; phaser: rate, depth, feedback, mix; tremolo: rate, depth, shape, spread |
+| LFO | Rate, shape (TRI, SAW, RAMP, SQR, S+H, RND), depth, target (pitch, cutoff, pulse width, level) |
+| Modulation | Chorus: mode (I, II, I+II), amount; phaser: rate, type (45, 90), script, amount; tremolo: rate, shape (sine, chop), spread, depth; rotary: speed, balance, drive, amount |
 | Echo | Time, feedback, tone, mix |
-| Hall | Size, tone, mix, motion |
+| Hall | Size, air, mix |
 
 A preset stores every parameter in this table ([Presets](presets.md)).
 
 ## Implementation notes
 
 - Fixed point only: no `float`, no 64-bit division ([chip rules](../docs/RULES.md)). The audio block is 5.8 ms; voice and effects stay under half of it. GLOBAL shows the worst block of the last 2 s in µs (red over 2900).
-- The engine is OberVave 3.8's: its DSP blocks (`helios_dsp.h` from `obv_dsp.h`; Helios changed the ladder's input and output gains and added the drive curve) and its voice arithmetic reduced to one voice with two pitches, two glides and two drifts. The tables are generated by `tools/gen_tables.py`.
-- On the host, `app_audio` costs ~1330 x86 instructions a sample for HeliOS with two keys (`valgrind --tool=callgrind --toggle-collect='app_audio*'`). Chorus and phaser at full amount add ~365; at amount 0 they cost nothing. If the device's block time runs over half, the hall moves to the second core (`hal/fm1_cpu1.*`), as OberVave does.
+- The engine is OberVave 3.8's: its DSP blocks (`helios_dsp.h` from `obv_dsp.h`; Helios changed the ladder's input and output gains and added the drive curve) and its voice arithmetic reduced to one voice with two pitches, two glides (one time) and two drifts. The tables are generated by `tools/gen_tables.py`.
+- On the host, `app_audio` costs ~1330 x86 instructions a sample for HeliOS with two keys (`valgrind --tool=callgrind --toggle-collect='app_audio*'`). Chorus and phaser at full amount add ~365, the rotary with DRIVE ~750 (everything on, two keys: ~2160; the device's time is not yet measured: setBfree-fm1 measures its Leslie at ~1580 µs a 256-frame block on the device, more than half Helios's target of 2900 µs alone); at amount 0 they cost nothing. If the device's block time runs over half, the hall moves to the second core (`hal/fm1_cpu1.*`), as OberVave does.
 
 ## Factory sound
 
-`HeliOS` (Terracotta's `TERRACOTTA`, renamed): saw at 8′ and square at 16′, OSC2 detuned by 8 cents, light drive, cutoff about two thirds open with moderate resonance, a short filter envelope, a quarter of echo and a little hall. `CV_HELIOS` in `helios_voice.h`: LP24, cutoff 80, resonance 44, drive 28; echo time 91 (~370 ms), feedback 50, tone 70, mix 32; hall size 75 (~2.8 s), tone 64, mix 36 (about 8 % wet).
+`HeliOS` (Terracotta's `TERRACOTTA`, renamed): saw at 8′ and square at 16′, OSC2 detuned by 8 cents, light drive, cutoff about two thirds open with moderate resonance, a short filter envelope, a quarter of echo and a little hall. `CV_HELIOS` in `helios_voice.h`: LP24, cutoff 80 (1.3 kHz), resonance 30 (24 %), drive 28; echo time 91 (~370 ms), feedback 50, tone 91, mix 32; hall size 62 (~2.8 s), air 64, mix 36 (about 8 % wet).
 
 ## Validation
 

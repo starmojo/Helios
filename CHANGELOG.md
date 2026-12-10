@@ -16,44 +16,61 @@ and a later release may not read this one's presets.
 
 - Two oscillators (saw, pulse, both, or off) with their own footage (32′ 16′ 8′ 4′ on PRESETS and ALGORITHM), OSC2's
   detune, hard sync (SEQ) and noise. One key plays both; two keys split them, OSC1 the lower, OSC2 the higher.
-- One resonant filter, a four-pole ladder (24 dB) or a two-pole (12 dB), with its own ADSR, envelope amount (ENV AMT)
-  and key tracking; near the top of RESO it sings on its own, even over a loud note. The amp's ADSR; a glide for each
-  oscillator.
-- HARMONICS (EDIT's third page): the drive stage where the two oscillators meet. DRIVE (×1–×16), BIAS (tilts the
-  curve, so an interval grows its root below the chord) and SAG (the drive gives way as the level holds).
-- CHARACTER (ENV's fourth page): the filter's slope; X-MOD, OSC2 modulating OSC1's frequency, the clangy, growling
+- One resonant filter, a four-pole ladder (24 dB) or a two-pole (12 dB), with its own envelope (attack, decay,
+  sustain; its release is the amp's), envelope amount (ENV AMT) and key tracking; the resonance grows from the middle of
+  RESO's turn, and from about 90 % it sings on its own, even over a loud note. The amp's ADSR; a glide.
+- HARMONICS (EDIT's fourth page): the drive stage where the two oscillators meet. DRIVE (×1–×16) and BIAS (tilts the
+  curve, so an interval grows its root below the chord, over the whole turn at any drive).
+- CHARACTER (EDIT's second page, after OSCILLATORS): the filter's slope; X-MOD, OSC2 modulating OSC1's frequency, the clangy, growling
   side of the voice; VINTAGE, the oscillators' slow drift; DETUNE, OSC2's.
-- An LFO (six shapes) to pitch, cutoff, pulse width or the amp; a chorus, a phaser and a tremolo; a lo-fi echo whose
-  time moves like a tape motor; a warm hall.
+- An LFO (six shapes) with one DEPTH to one TARGET: pitch, cutoff, pulse width or the amp; a string ensemble's
+  chorus (the CE-1's line with the Juno's I, II and I+II); a phaser after the MXR Phase 95 (45 or 90, SCRIPT); each
+  with one AMOUNT that grows from a breath to the whole effect; a tremolo (SINE or CHOP); a Leslie, setBfree's as R-Jeb's setBfree-fm1
+  runs it on this chip (horn and drum, their Doppler, the horn's beam, the cabinet's reflections), on one page: SPEED
+  (0.5–8 Hz, spinning up and down to it), BALANCE (EVEN in the middle), the amp's DRIVE, AMOUNT; a lo-fi echo whose time
+  moves like a tape motor; a warm hall (SIZE 0.9–9.4 s, AIR from dark and still to bright and alive, MIX).
+- Few knobs, each worth its place: every knob moves the sound over its whole turn, measured on every build
+  (`tests/knob_check.py`: 3 dB or more, no first step that is the whole effect, not crowded into a corner). Knobs that
+  barely changed the sound were folded together or taken out.
 - The sound at power-on is HeliOS: saw and square, an octave apart. Six more come with it: FAT BASS, GLIDE BASS,
   SYNC LEAD, CROSS MOD, DRONE and THROW LEAD (presets 02–07).
 
 **Playing**
 
 - HOME: K1 CUTOFF, K2 RESO, K3 ENV AMT (how far the filter envelope moves the cutoff), K4 PITCH (a bend of up to
-  ±12 semitones that stays where it is turned; HOME again resets it). SELECT on HOME brings another page's four knobs
-  under K1–K4 (the envelopes, the character, the oscillators, the echo, the hall) while the sun stays on screen; seven
-  moons show which.
+  ±12 semitones that stays where it is turned, and says so on the sun while it is off 0; HOME again resets it). CUTOFF
+  reads in Hz, RESO in %. SELECT on HOME brings another page's four knobs under K1–K4 (the envelopes, the character, the
+  oscillators, the echo, the hall) while the sun stays on screen; seven moons show which, and the page's name stays over
+  them.
 - The knobs speed up when turned fast.
+- On every LFO and FX page the effect's MIX, AMOUNT or DEPTH is K4, as on ECHO; a page with fewer knobs leaves a gap
+  (HALL's K3).
+- OSCILLATORS draws the lower oscillator over two of its cycles, so OSC2's saw an octave down is no longer a straight
+  line; WIDTH is dim while neither wave has a pulse.
 - PLAY is HOLD (the last two notes struck ring on), REC held is DELAY THROW (the echo's feedback climbs repeat by repeat
-  into self-oscillation, as a pedal's knob turned up; K3 and K4 set its repeats and time) or a tremolo at full depth
-  (FX + REC chooses which), SEQ is SYNC.
+  into self-oscillation, as a pedal's knob turned up; K3 and K4 set its repeats and time), a tremolo at full depth or
+  the rotary's FAST (SLOW from a high SPEED) (FX + REC chooses which); the sun glows ember red while REC acts. SEQ is SYNC.
 - ARP: an arpeggiator. UP, DOWN, UP+DN, RANDOM or PLAYED, 1/4 to 1/32 of the tempo (or a MIDI clock's grid), over
   1–4 octaves, with a GATE from a staccato to tied steps; with HOLD it keeps the whole chord.
 - 32 presets with names: SEL held and SELECT (or PRESETS) to pick (the list takes the whole screen), SAVE to store;
   MIDI program change loads them.
-- Pages and knobs have plain names: AMP ENVELOPE, FILTER ENVELOPE, FILTER MOD; ATTACK, DECAY, SUSTAIN, RELEASE.
+- Pages and knobs have plain names: AMP ENVELOPE, FILTER ENVELOPE, FILTER MOD; ATK, DEC, SUS, REL. Dots after a
+  page's name show where its mode's button goes next.
 - MIDI over USB and the TRS jack: notes, pitch bend, mod wheel (vibrato), sustain pedal, CC 7 volume, CC 74 cutoff,
   CC 71 resonance, CC 5 glide, and the MIDI clock. The FM-1 is also a USB audio input.
-- GLO: MIDI channel, clock sync, tempo, click; again the panel's backlight. OCT− and OCT+ together: a scale guide that
+- GLO: MIDI channel, clock sync, tempo, click; again the panel's backlight; again OUTPUT, STEREO or MONO (the sum on
+  both jacks, for one cable: the rotary's mics together, the tremolo not panning). OCT− and OCT+ together: a scale guide that
   lights a scale's keys.
 
 **The screen**
 
 - An engraving in gold on black. HOME is a sun: the filter is a moon sliding over it, its corona as wide and bright
-  as ENV AMT, the resonance the sun's corona, the oscillators planets on their octaves' orbits, the effects stars.
-- Every other page draws what it sets: the envelopes, the LFO's wave, the echo's repeats, the hall, the chorus and
-  phaser, the oscillators' waves.
+  as ENV AMT, the resonance the sun's corona, the oscillators planets on their octaves' orbits, the effects stars (the
+  tremolo a pulsar; the rotary turns the corona into a beacon).
+- Every other page draws what it sets, as far as its knob sets it: the envelopes, the LFO's wave, the echo's repeats,
+  the hall, the chorus, the phaser (a tone and its phase-shifted copy), the tremolo (the sound's
+  outline, centred), the rotary's cabinet and mics, the glide's curve and the
+  noise, the oscillators' waves.
 - K1–K4 are knobs on the screen, a gold arc to the value; a choice (a wave, a shape, the filter's slope) is a row of
   cells. The settings are a list with tabs, one row a knob.
 

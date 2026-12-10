@@ -5,7 +5,7 @@ saw (C4's key, OSC1 at HeliOS's 16': 131 Hz) through the 24 dB ladder, and reads
   - RESO all the way rings: a harmonic near the cutoff stands 12 dB or more above the saw's own slope (1/n), at
     HeliOS's DRIVE and at DRIVE x10 (the author missed the peak: a loud input filled the loop's tanh and drowned it);
   - RESO all the way sings: a quarter or more of the sound is off the saw's harmonics (the filter's own tone), at
-    HeliOS's DRIVE and at DRIVE x10; at HeliOS's RESO 44, under 15 % (VINTAGE's drift smears the lines a little);
+    HeliOS's DRIVE and at DRIVE x10; at HeliOS's RESO 30, under 15 % (VINTAGE's drift smears the lines a little);
   - nothing clips."""
 import math
 import os
@@ -16,7 +16,7 @@ import wave
 
 FS = 44100
 F0 = 130.81
-SEG = {"reso 44": (700, 1700), "reso 127": (2100, 3000), "hot 127": (3500, 4400)}
+SEG = {"reso 30": (700, 1700), "reso 127": (2100, 3000), "hot 127": (3500, 4400)}
 
 
 def power(xs, f):
@@ -68,7 +68,7 @@ def main():
 
     check(lv["reso 127"]["boost"] >= 12 and lv["hot 127"]["boost"] >= 12, "RESO all the way: a peak of 12 dB or more, at DRIVE x10 too")
     check(lv["reso 127"]["off"] >= 0.25 and lv["hot 127"]["off"] >= 0.25, "RESO all the way: the filter sings, at DRIVE x10 too")
-    check(lv["reso 44"]["off"] < 0.15, "RESO 44: next to no tone of its own")
+    check(lv["reso 30"]["off"] < 0.15, "RESO 30 (HeliOS's): next to no tone of its own")
     check(all(v["peak"] < 0.99 for v in lv.values()), "nothing clips")
     print("reso: " + ("FAIL" if fail else "ok"))
     return fail
