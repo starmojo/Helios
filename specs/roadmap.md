@@ -7,7 +7,7 @@ Helios runs on an FM-1 (installed with `tools/fm1_install.py` and played). Every
 - **On a physical FM-1, in order:** install; play; save, power cycle and reload; back up and restore; USB rescue; return to stock firmware.
 - **The Firmware Hub:** install from V15 and from another firmware, leave again, an interrupted update.
 - **Sound:** the [voice validation](voice.md#validation) phrases against the Erebus reference, by ear.
-- **CPU:** GLOBAL's audio time under 2900 µs (half of the 5.8 ms block) with everything on and a chord held; otherwise the hall moves to the second core (`hal/fm1_cpu1.*`, as OberVave does).
+- **CPU:** GLOBAL's audio time under 2900 µs (half of the 5.8 ms block) with everything on and a chord held. The hall's tank runs on the second core (`hal/fm1_cpu1.*`, as OberVave does); the next to move there, if needed, is the rotary.
 - **Screen:** the [stage UI](stage-ui.md#hardware-validation) and [screen](screen.md#validation) checks on the device, the colours on a newer panel.
 - **SMK-37:** its packages have not run on a keyboard.
 
@@ -22,6 +22,6 @@ A tag `vX.Y` on GitHub builds, tests and publishes the packages (`.github/workfl
 
 ## Risks
 
-- **CPU on the device.** On the host the audio costs ~1330 instructions a sample with two keys (sloopDX's engines, which fit the chip, ~1000–1500). The device reads ~1935 µs with ARP, hall and echo on.
+- **CPU on the device.** On the host the audio costs ~1330 instructions a sample with two keys (sloopDX's engines, which fit the chip, ~1000–1500). The device read ~1935 µs with ARP, hall and echo on, the hall on core 0. The second core's start, its self-test and GLOBAL's times with it are not yet checked on a device: if it does not start, GLOBAL says ONE CORE and the sound is the same.
 - **Stage frame time.** Helios draws the stage every 50 ms and the strip only when a value changes; drawing must not delay MIDI (`LCD_IDLE`). Not measured on a device.
 - **Presets across releases.** Parameters are appended only, so older presets load; a later release may still change a sound's character.

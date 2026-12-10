@@ -11,7 +11,8 @@ says how far apart the renders sound (third-octave bands, dB). The rule, per kno
 A choice (a wave, a shape, the slope): any two of its options 1.5 dB or more apart.
 EXEMPT says why a knob skips SPREAD: the envelopes' times act within the meter's 46 ms frames over most of their turn
 (0.5 ms .. ~50 ms: heard as a click or a softness, not seen in a band's level), so their spread is the meter's, not
-theirs. A report: python3 tests/knob_check.py -v prints every knob's numbers."""
+theirs. A report: python3 tests/knob_check.py -v prints every knob's numbers; knob names after it check just those
+(python3 tests/knob_check.py -v SWEEP "LFO DELAY")."""
 import concurrent.futures
 import os
 import subprocess
@@ -37,8 +38,9 @@ P = {
     "FILTER ATTACK": (ENV, 2, 1, 0, [(HOME, 0, 3, 110)]),   # (the filter's envelope as far as ENV AMT lets it go)
     "FILTER DECAY": (ENV, 2, 2, 0, [(ENV, 2, 3, 0)]),
     "FILTER SUSTAIN": (ENV, 2, 3, 0, []),
+    "SWEEP": (ENV, 2, 4, 0, []),
     "KEY TRK": (ENV, 3, 2, 0, []),
-    "FILTER": (EDIT, 2, 1, 2, []),
+    "FILTER": (EDIT, 2, 1, 3, []),
     "X-MOD": (EDIT, 2, 2, 0, []),
     "VINTAGE": (EDIT, 2, 3, 0, []),
     "DETUNE": (EDIT, 2, 4, 0, []),
@@ -47,7 +49,8 @@ P = {
     "LFO > PITCH": (LFO, 1, "depth", 0, [(LFO, 1, "dest", 0)]),
     "LFO > CUT": (LFO, 1, "depth", 0, [(LFO, 1, "dest", 1)]),
     "LFO > PWM": (LFO, 1, "depth", 0, [(LFO, 1, "dest", 2)]),
-    "LFO > AMP": (LFO, 1, "depth", 0, [(LFO, 1, "dest", 3)]),
+    "LFO > PITCH 2": (LFO, 1, "depth", 0, [(LFO, 1, "dest", 3)]),
+    "LFO DELAY": (EDIT, 3, 3, 0, [(LFO, 1, "dest", 0), (LFO, 1, 4, 64)]),   # (a vibrato that comes in late)
     "CHORUS 1": (LFO, 2, 1, 2, []),
     "CHORUS 2": (LFO, 2, 2, 2, []),
     "CHORUS 3": (LFO, 2, 3, 2, []),
@@ -71,6 +74,8 @@ P = {
     "HALL SIZE": (FX, 2, 1, 0, []),
     "HALL AIR": (FX, 2, 2, 0, [(FX, 2, 4, 100)]),   # (AIR colours the hall: heard as far as MIX lets it be)
     "HALL MIX": (FX, 2, 4, 0, []),
+    "MASTER FILTER": (FX, 3, 1, 0, []),   # (64 is off: 0 the darkest low-pass, 127 the highest high-pass)
+    "MASTER COMP": (FX, 3, 4, 0, []),
     "WAVE 1": (EDIT, 1, 1, 4, []),
     "WAVE 2": (EDIT, 1, 2, 4, []),
     "WIDTH": (EDIT, 1, 3, 0, []),
@@ -161,6 +166,9 @@ def interp(cum, frac):
 
 def main():
     verbose = "-v" in sys.argv
+    only = [a for a in sys.argv[1:] if not a.startswith("-")]   # (knob names: check just those)
+    for name in [n for n in P if only and n not in only]:
+        del P[name]
     os.makedirs(OUT, exist_ok=True)
     for f in os.listdir(OUT):
         os.remove(os.path.join(OUT, f))

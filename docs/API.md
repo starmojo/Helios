@@ -15,7 +15,7 @@ when in doubt, it is short.
 - [Memory and flash](#memory-and-flash)
 - [Build options](#build-options)
 - [The SMK-37](#the-smk-37)
-- [The kit: clock, MIDI, mirror, backup, VIBE LINK](#the-kit)
+- [The kit: clock, MIDI, mirror, backup](#the-kit)
 
 ## The contract
 
@@ -344,9 +344,5 @@ DONE, only within `store.h`'s regions. `BACKUP_TAG0`/`BACKUP_TAG1` name your fir
 fork its own two letters), `BACKUP_STOP()` silences it when a restore begins. Call `backup_poll()` after
 `mirror_poll()`; while it returns 1, do nothing else. `tests/backup_test.c` checks it against a fake flash.
 
-### kit_link.h: VIBE LINK (FM-1)
-
-The FM-1 as a controller for the VIBE FM, as in OberVave 3.4 and the VIBE FM Link firmware (the VIBE's one profile
-fits all): `link_mode` 0 OFF, 1 ON (your firmware plays and the panel also goes out as CCs), 2 CONTROL (only the
-controller; OCT- + OCT+ held a second = back). Use `link_enc_take()` for `fm1_enc_take()`, `link_buttons(b, rel)`,
-`link_master()`, and `link_control(&oct)` while CONTROL. On the SMK-37 it compiles to nothing.
+Dinghy's `kit_link.h` (VIBE LINK, the FM-1 as the VIBE FM's controller) is not in Helios: one instrument, not a
+controller for another.

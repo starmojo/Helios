@@ -6,6 +6,34 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Unreleased
+
+**The voice**
+
+- SWEEP (FILTER ENVELOPE, K4): the filter envelope raises OSC2's pitch, up to +48 semitones. With SYNC on, the
+  screaming sync lead; with it off, OSC2 cries up and falls back. SYNC LEAD uses it, with a vibrato that comes in late.
+- LFO DLY (GLIDE NOISE, K3): on a note from silence the LFO waits, then fades in (up to 3 s), as a singer's vibrato.
+- The LFO's TARGET AMP is now PITCH 2, OSC2 alone (AMP was the tremolo again). An older preset with the LFO on AMP
+  moves OSC2's pitch instead.
+- VINTAGE also makes every note a little different: its tuning, cutoff and envelope times move a touch from note to
+  note (at 0 nothing changes).
+- FILTER (CHARACTER) has a third type, HP: the 12 dB filter's high-pass.
+- MASTER, FX's third page: a DJ filter (low-pass left, high-pass right, off in the middle) and a compressor on the whole
+  output. Settings, not a preset's (settings version 8).
+- The hall runs on the chip's second core (OberVave's, after X0X and Melodee), leaving the first more room for the
+  voice and its effects; GLOBAL shows its time. It sounds the same: the block it runs late is taken off its
+  pre-delay. If the second core does not start, the first does the work as before.
+
+**Fixed**
+
+- The rotary flattened a loud voice (DRIVE up, RESO up) before its cabinet: it now takes it as it is.
+- The tremolo's HARMONIC no longer clicks when switched while a note plays.
+- The rotary's DRIVE costs nothing while it stays still.
+
+**Taken out**
+
+- The click on the beat (GLOBAL K4) and VIBE LINK (the FM-1 as a VIBE FM's controller): not this instrument's.
+
 ## Helios 0.1 – 2026-12-09
 
 The first release of Helios: a live synth for the M-VAVE FM-1, one fat paraphonic voice in the spirit of a

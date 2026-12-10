@@ -22,14 +22,15 @@ run "FM-1 app on the host: the default script plays, screens and sound" sh tests
 run "SMK-37 app on the host: the default script" env BOARD=smk37 sh tests/run_host.sh
 run "FM-1 MIDI: USB, the TRS jack, a clock, the channel" sh tests/run_host.sh tests/scripts/midi.txt
 run "SMK-37: velocity, a pad, an outer key, the pitch wheel" env BOARD=smk37 sh tests/run_host.sh tests/scripts/smk37.txt
-run "FM-1 basics: GLOBAL page, click, HOLD, a MIDI clock, bend, sustain, CC 7, all notes off" sh tests/run_host.sh tests/scripts/basics.txt
+run "FM-1 basics: GLOBAL page, HOLD, a MIDI clock, bend, sustain, CC 7, all notes off" sh tests/run_host.sh tests/scripts/basics.txt
 run "MIDI clock sync: locked to a master for 5 minutes, no drift (kit_clock.h)" python3 tests/clock_sync_test.py
 $CC -Ifirmware/src -Ifirmware/gen -o "$OUT/notes_test" tests/notes_test.c
 run "Helios notes: one, two, three keys, any let go; legato, the shared release, glide (helios_notes.h, helios_voice.h)" "$OUT/notes_test"
 run "Helios phrase: C4, C4 + G4, C4 let go: OSC1 / OSC2 in the trace and in the WAV, the level" python3 tests/phrase_check.py
 run "Helios hall: RT60 at two sizes, stereo, no clip, the tail ends in silence (helios_hall.h)" python3 tests/hall_check.py
 run "Helios echo: ping-pong, each repeat quieter, darker and thinner, the tail ends in silence (helios_fx.h)" python3 tests/echo_check.py
-run "Helios chorus and phaser: off is mono bit for bit, on is stereo at the dry level (helios_mod.h)" python3 tests/mod_check.py
+run "Helios chorus, phaser, rotary: off is mono bit for bit, on is stereo at the dry level; a loud voice through the rotary uncut (helios_mod.h)" python3 tests/mod_check.py
+run "Helios MASTER: off is bit for bit, FILTER low-pass and high-pass, COMP brings the quiet up (helios_master.h)" python3 tests/master_check.py
 run "Helios presets: SAVE held, SEL + PRESETS + SAVE, a program change, an empty preset, a power cycle (specs/presets.md)" python3 tests/presets_check.py
 run "Helios lights: BRIGHT, AREA, the scale guide lights its keys (GLOBAL > LIGHTS, SCALE)" python3 tests/lights_check.py
 run "Helios SPACE echo spiral: a drone keeps its arm, ten arms at most, then retriggers (helios.c)" python3 tests/arms_check.py

@@ -1,0 +1,51 @@
+# A loud voice through the rotary (tests/mod_check.py, built with -DHELIOS_DRY): the rotary's input is not cut at full
+# scale. FM-1 ids: ENV 4, LFO 5, EDIT 6, HOME 8; encoders KNOB1..4 2..5. Keys: C4 = bit 7. Each part holds C4 for 1.2 s.
+# The same sound loud and quiet: AMP SUSTAIN (after the drive and the filter) sets the level, nothing else moves.
+# CC 7 down: the output stage's tanh nearly straight; RESO all the way; EDIT four times, HARMONICS: DRIVE to 100 (x10);
+# ENV: AMP SUSTAIN all the way
+100 midi 0xB0 7 40
+150 enc 3 127
+200 btn 6
+230 btn 6
+260 btn 6
+290 btn 6
+320 enc 2 72
+350 btn 8
+380 btn 4
+410 enc 4 127
+# loud, dry
+600 keys 0x80
+1800 keys 0
+# HOME, LFO five times: ROTARY; its DRIVE (K3) at 0, AMOUNT (K4) all the way
+2000 btn 8
+2030 btn 5
+2060 btn 5
+2090 btn 5
+2120 btn 5
+2150 btn 5
+2200 enc 4 -127
+2250 enc 5 127
+# loud, through the rotary
+2500 keys 0x80
+3700 keys 0
+# the rotary off; HOME, ENV: AMP SUSTAIN down to 24
+3900 enc 5 -127
+3950 btn 8
+3980 btn 4
+4010 enc 4 -127
+4300 enc 4 24
+# quiet, dry
+4600 keys 0x80
+5800 keys 0
+# HOME, LFO five times: the rotary all the way again
+6000 btn 8
+6030 btn 5
+6060 btn 5
+6090 btn 5
+6120 btn 5
+6150 btn 5
+6200 enc 5 127
+# quiet, through the rotary
+6500 keys 0x80
+7700 keys 0
+8200 end

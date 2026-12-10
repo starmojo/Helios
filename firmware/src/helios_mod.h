@@ -167,6 +167,8 @@ static void fx_mod(int32_t *out, uint32_t n)
 static uint32_t trm_ph;                         /* its phase (the screen reads it) */
 static int32_t trm_d, trm_gl = 32767, trm_gh = 32767, trm_lo[2];   /* the depth now (glides); the lows' and the highs'
                                                  * gains now (Q15; one, HARMONIC off); the split's low-passes */
+static int32_t trm_hm;                          /* HARMONIC's share now, Q15 (glides ~6 ms: switched while it pulses,
+                                                 * the highs' gain does not jump) */
 static volatile uint32_t cv_trm_throw;          /* (main loop) REC held, set to the tremolo */
 static volatile uint32_t cv_trm_thr = 127;      /* (main loop) the depth while REC holds it, 0..127 */
 static uint32_t mod_trm_hz100(uint32_t v) { return 50u + v * v * 1950u / 16129u; }   /* RATE -> Hz x 100: 0.5 .. 20 */
@@ -183,16 +185,19 @@ static void fx_trem(int32_t *out, uint32_t n)
     const uint8_t *pv = cv_p->v;
     uint32_t i, c, sh = pv[CP_TRM_SHAPE], inc = mod_trm_hz100(pv[CP_TRM_RATE]) * 974u, harm = cp_on(pv[CP_TRM_HARM]);   /* (2^32 /
                                                  * 44100 / 100) */
-    int32_t d_t = (int32_t)(cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH]) * 258;
-    if (!d_t && !trm_d && trm_gl == 32767 && trm_gh == 32767) { trm_ph += inc * n; return; }   /* (off: the dry) */
+    int32_t d_t = (int32_t)(cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH]) * 258, hm_t = harm ? 32767 : 0;
+    if (!d_t && !trm_d && trm_gl == 32767 && trm_gh == 32767) { trm_ph += inc * n; trm_hm = hm_t; return; }   /* (off: the dry) */
     for (i = 0; i < n; i++) {
         int32_t w, gl, gh;
         trm_d += (d_t - trm_d) >> 8;
         if (d_t - trm_d < 256 && trm_d - d_t < 256) trm_d = d_t;
+        trm_hm += (hm_t - trm_hm) >> 8;
+        if (hm_t - trm_hm < 256 && trm_hm - hm_t < 256) trm_hm = hm_t;
         trm_ph += inc;
         w = trm_dip(trm_ph, sh);
         gl = 32767 - ((w * trm_d) >> 15);
-        gh = harm ? 32767 - (((32767 - w) * trm_d) >> 15) : gl;   /* (HARMONIC: the highs against the lows) */
+        gh = 32767 - (((32767 - w) * trm_d) >> 15);   /* (HARMONIC: the highs against the lows) */
+        gh = gl + (((gh - gl) * trm_hm) >> 15);
         trm_gl += (gl - trm_gl) >> 5;           /* (~0.7 ms: a square or a saw's edge without a click) */
         trm_gh += (gh - trm_gh) >> 5;
         if (gl - trm_gl < 32 && trm_gl - gl < 32) trm_gl = gl;
@@ -306,9 +311,17 @@ static void fx_rot(int32_t *out, uint32_t n)
     int32_t w_t = (int32_t)ra * 258, bal = pv[CP_ROT_BAL];   /* (the wet over the whole turn: setBfree alone at 127) */
     int32_t wd = cv_mono ? 0 : 32767;           /* (the width, Q15: setBfree's; none on MONO) */
     int32_t hl = LES_HORN_LEVEL * (bal < 64 ? bal : 64) / 64, dl = bal > 64 ? (127 - bal) * 520 : 32767;   /* BALANCE */
-    int32_t g = 256 + (int32_t)(dr * dr * 7u * 256u / 16129u), gk, s;   /* (DRIVE: x1 .. x8 into the amp, Q8) */
-    for (s = 256; (s + 1) * (s + 1) <= g * 256; s++) {}   /* (s: sqrt(g), Q8; gk its inverse: the level kept, roughly) */
-    gk = 65536 / s;
+    int32_t g = 256 + (int32_t)(dr * dr * 7u * 256u / 16129u), gk;   /* (DRIVE: x1 .. x8 into the amp, Q8) */
+    static uint32_t dr_was = 0xFFFFFFFFu;
+    static int32_t gk_was = 256;
+    if (dr != dr_was) {                         /* (s: sqrt(g), Q8; gk its inverse: the level kept, roughly; only
+                                                 * when DRIVE moves, not every block) */
+        int32_t s;
+        for (s = 256; (s + 1) * (s + 1) <= g * 256; s++) {}
+        gk_was = 65536 / s;
+        dr_was = dr;
+    }
+    gk = gk_was;
     if (cv_rot_throw) {                         /* REC held: setBfree's other speed, FAST from the lower half, SLOW from the upper */
         ht = v < 64u ? LES_HORN_FAST : LES_HORN_SLOW; dt = v < 64u ? LES_DRUM_FAST : LES_DRUM_SLOW;
     } else {                                    /* SPEED; the drum at setBfree's ratio to the horn (0.87) */
@@ -328,7 +341,9 @@ static void fx_rot(int32_t *out, uint32_t n)
         ls_on = 1;
     }
     for (i = 0; i < n; i++) {
-        int32_t x = clampi((out[2u * i] + out[2u * i + 1u]) >> 1, -32767, 32767), xh, xq, leak, l, r, y, mm, sd;
+        int32_t x = clampi((out[2u * i] + out[2u * i + 1u]) >> 1, -65535, 65535), xh, xq, leak, l, r, y, mm, sd;   /* (the
+                                                 * voice reaches ~1.5 x full scale past its knee: a clamp at 1.0
+                                                 * flattened loud notes before the cabinet) */
         uint32_t o = ls_pos;
         ls_sm[0] += ((hl << 8) - ls_sm[0]) >> 8; ls_sm[1] += ((dl << 8) - ls_sm[1]) >> 8;   /* (a turned knob glides, ~6 ms: no click) */
         ls_sm[2] += ((wd << 8) - ls_sm[2]) >> 8;

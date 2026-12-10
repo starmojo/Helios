@@ -10,10 +10,12 @@ Helios is an application on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1. T
 firmware/src/helios.c         the app: pages, gestures, presets, settings, the screen
 firmware/src/helios_voice.h   the voice; helios_notes.h the held notes; helios_arp.h the arpeggiator
 firmware/src/helios_dsp.h     oscillators, the drive curve, the filters (from OberVave's obv_dsp.h)
-firmware/src/helios_mod.h     chorus, phaser, tremolo, rotary; helios_fx.h the echo; helios_hall.h the hall
+firmware/src/helios_mod.h     chorus, phaser, tremolo, rotary; helios_fx.h the echo; helios_hall.h the hall;
+                              helios_master.h MASTER (the output filter and compressor)
 firmware/src/helios_sun.h     the sun on HOME
-firmware/src/platform.c, hal/ Dinghy's platform: boot, USB, MIDI, updates, audio, storage (not changed by Helios)
-firmware/src/kit_*.h          Dinghy's kits: clock sync, MIDI, FM-1 Mirror, backup, VIBE LINK
+firmware/src/platform.c, hal/ Dinghy's platform: boot, USB, MIDI, updates, audio, storage; the second core
+                              (hal/fm1_cpu1.*, from OberVave 3.8: the hall's tank runs there)
+firmware/src/kit_*.h          Dinghy's kits: clock sync, MIDI, FM-1 Mirror, backup
 tools/gen_tables.py           the generated tables, firmware/gen/helios_tables.h
 web/emu/                      the browser emulator
 tests/                        host tests: tests/run_tests.sh runs them all

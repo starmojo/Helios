@@ -4,25 +4,25 @@
  * engine from OberVave; helios_notes.h, the held notes), an echo (helios_fx.h), a hall (helios_hall.h),
  * and HOME's sun (helios_sun.h). Below it, platform.c is Dinghy's (updates, the USB rescue, MIDI over
  * USB and the TRS jack, USB audio, keys, knobs, LEDs, the screen, flash storage; the FM-1 and the SMK-37), and the
- * kit_*.h files bring MIDI, the clock, the backup, VIBE LINK and FM-1 Mirror.
+ * kit_*.h files bring MIDI, the clock, the backup and FM-1 Mirror.
  *
  *   keys       play the voice (the factory sound HeliOS); the notes go out over USB-MIDI too, on the MIDI channel
- *   K1..K4     HOME: cutoff, resonance, the oscillators' mix, OSC2's detune. GLOBAL: MIDI channel, SYNC, tempo, click
+ *   K1..K4     HOME: cutoff, resonance, ENV AMT, PITCH (SELECT there: other pages' knobs). GLOBAL: MIDI channel, SYNC, tempo
  *   PRESETS    OSC1's footage (32' 16' 8' 4'); ALGORITHM OSC2's
- *   OCT- OCT+  the octave on release (+-3); both together: back to 0 (kept in flash)
+ *   OCT- OCT+  the octave on release (+-3, kept in flash); both together: SCALE GUIDE (the SMK-37: the octave to 0)
  *   PLAY       HOLD: released notes keep sounding; off lets go of what no key or pedal holds (the PLAY LED)
  *   REC        DELAY THROW while held: the echo's send and feedback open (the REC LED)
  *   SEQ        SYNC: OSC2 hard-synced to OSC1 (the SEQ LED)
  *   ARP        the arpeggiator on and its page (MODE, RATE, OCTAVES, GATE); on its page, ARP off again
- *   HOME GLO   the pages: HOME the sun, GLO the GLOBAL page (SEL pressed there: VIBE LINK OFF > ON > CONTROL)
- *   FX         SPACE: K1..K4 the echo's time, feedback, tone, mix; FX again or SELECT turned: the hall's size, tone, mix
- *   ENV        the filter's attack, decay, sustain, release; again: its depth, key tracking, the amp's attack, release
- *   LFO        its rate, shape, a depth, and K4 which (pitch, cutoff, pulse width, amp)
- *   EDIT       OSC1's wave, OSC2's, pulse width, blend; again: the glides, noise; again: HARMONICS, the drive stage
+ *   HOME GLO   the pages: HOME the sun, GLO the settings (GLOBAL, BACKLIGHT, OUTPUT)
+ *   FX         ECHO, HALL REVERB, MASTER (the DJ filter and the compressor), a page a press (SELECT too)
+ *   ENV        AMP ENVELOPE, FILTER ENVELOPE (and SWEEP), FILTER MOD
+ *   LFO        LFO (rate, shape, target, depth), CHORUS, PHASER, TREMOLO, ROTARY
+ *   EDIT       OSCILLATORS, CHARACTER, GLIDE NOISE (and LFO DELAY), HARMONICS (the drive stage)
  *   MASTER     the volume (platform.c); MIDI CC 7 too
  *   MIDI in    notes from USB or the TRS jack into the same held notes as the keys, with velocity; pitch bend (+-2),
  *              the mod wheel (vibrato), the sustain pedal, all notes off; CC 74 cutoff, 71 resonance, 5 glide; a MIDI
- *              clock (24 a quarter, START / STOP) runs the transport and the click
+ *              clock (24 a quarter, START / STOP) runs the transport and the arpeggiator
  *   USB        audio into any DAW or phone (16-bit stereo, 44.1 / 48 kHz), FM-1 Mirror, the backup page
  *   SMK-37     the keys with velocity, the outer keys too, the pads (white keys F3..G5, lit while they sound), the
  *              pitch wheel bends +-2 semitones
@@ -60,8 +60,6 @@ static int32_t sine(uint32_t ph);
 static volatile int32_t wheel_q12;              /* the SMK-37's pitch wheel, 1/4096 semitone (MIDI's bend: kit_midi.h) */
 static volatile uint32_t knob_bend = 64;        /* (main loop) HOME's K4 PITCH, 0..127, 64 = none; it stays where it
                                                  * is turned (the author), HOME pressed on HOME brings it back */
-static volatile uint32_t click_on;              /* the click on the beat (the GLOBAL page) */
-static uint32_t click_left, click_wait, click_inc, click_ph;
 /* the audio block's time (fm1_ticks, docs/RULES.md: aim under 2900 us of the 5800): the last, the worst since the
  * main loop last took it, and a sum for the average (host: tests/host.c prints them) */
 static volatile uint32_t cpu_us, cpu_pk, cpu_max, cpu_sum, cpu_n;
@@ -76,17 +74,14 @@ static int32_t sine(uint32_t ph)                /* a full cycle over 2^32 -> -32
 }
 
 #include "helios_hall.h"                      /* (it reads sine) */
+#include "helios_master.h"                    /* MASTER: the DJ filter and the compressor, last */
 
-/* 24 times a quarter while the transport runs (kit_clock.h, in the ISR): a beat clicks, the bar's first one higher */
+/* 24 times a quarter while the transport runs (kit_clock.h, in the ISR): the arpeggiator's grid. (The click on the
+ * beat is gone, the author: with no sequencer it had little to keep time for) */
 static void app_tick(uint32_t tick, uint32_t ofs)
 {
     if (cv_arp.on && tick % ARP_TICKS[cv_arp.rate % ARP_NRATE] == 0u) cv_arp_at = (int32_t)ofs;   /* (ARP: the
                                                  * master's grid, synced) */
-    if (tick % 24u || !click_on) return;
-    click_wait = ofs;
-    click_left = 265;                           /* 6 ms */
-    click_ph = 0;
-    click_inc = tick % 96u ? 155826907u : 233740360u;   /* 1.6 kHz, 2.4 kHz */
 }
 #define CLOCK_TICK(tick, ofs) app_tick(tick, ofs)
 #include "kit_clock.h"
@@ -117,6 +112,7 @@ static void app_audio(int32_t *out, uint32_t n)
         cv_bend8 = (bend_q12() + wheel_q12 + (kb >> 8)) >> 4;   /* 1/4096 -> 1/256 semitone */
     }
     cv_mod = midi_mod;
+    hall_start();                               /* the hall's tank on the last block, on the second core meanwhile */
     cv_render(out, n);
     fx_mod(out, n);                             /* the chorus and the phaser: the voice becomes stereo */
     fx_trem(out, n);                            /* the tremolo, before the echo: the repeats keep the pulse */
@@ -125,18 +121,10 @@ static void app_audio(int32_t *out, uint32_t n)
     fx_hall(out, n);                            /* then the hall, over the voice and its echo */
     if (cv_mono)                                /* OUTPUT MONO: both sides the sum (one cable, either jack) */
         for (i = 0; i < n; i++) out[2u * i] = out[2u * i + 1u] = (out[2u * i] + out[2u * i + 1u]) >> 1;
+    fx_master(out, n);                          /* MASTER: the DJ filter and the compressor, over everything */
     vol = midi_vol_q15();
     for (i = 0; i < 2u * n; i++)                /* the output stage: CC 7, then a gentle tanh, never a hard clip */
         out[i] = softclip((int32_t)(((int64_t)clampi(out[i], -262144, 262143) * vol) >> 15));
-    for (i = 0; i < n && click_left; i++) {     /* the click */
-        int32_t s;
-        if (click_wait) { click_wait--; continue; }
-        click_ph += click_inc;
-        s = sine(click_ph) * (int32_t)click_left / 1060;   /* (fades out) */
-        out[2u * i] += s;
-        out[2u * i + 1u] += s;
-        click_left--;
-    }
     us = (fm1_ticks() - t0) / FM1_TICKS_PER_US;
     cpu_us = us;
     if (us > cpu_pk) cpu_pk = us;
@@ -248,17 +236,17 @@ static void host_trace_osc(void)                /* each change of the oscillator
 #define host_trace_osc() ((void)0)
 #endif
 
-#include "kit_link.h"                           /* the FM-1 as the VIBE FM's controller */
 #include "kit_mirror.h"                         /* FM-1 Mirror: the screen on a computer */
 #define BACKUP_STOP() (kill(), clock_stop())
 #include "kit_backup.h"                         /* the backup page: settings, blobs, slots to a file and back */
 
 /* ---- what survives a power-off (add yours, up to SECTOR_MAX bytes) */
 #define NPRE 32u                                /* presets in the bank (blob 0) */
-#define SET_VER 7u
+#define SET_VER 8u
 /* 3 added the lights (bright 0..100 %, area: LIGHT_*) and the scale guide (on, root 0..11, mode: SCALE_MASK);
  * 4 the preset last loaded or saved (0..NPRE-1); 5 what REC does while held (0 the echo's throw, 1 the tremolo, 2 the rotary's other speed);
- * 6 the arpeggiator's MODE, RATE, OCTAVES (1..4), GATE (1..100 %); 7 the OUTPUT (0 stereo, 1 mono) */
+ * 6 the arpeggiator's MODE, RATE, OCTAVES (1..4), GATE (1..100 %); 7 the OUTPUT (0 stereo, 1 mono); 8 MASTER's FILTER
+ * (0..127, 64 off) and COMP (0..127, 0 off). click and link: reserved (the click and VIBE LINK are gone) */
 typedef struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr; } set2_t;
 typedef struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode; } set3_t;
 typedef struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset; } set4_t;
@@ -267,10 +255,14 @@ typedef struct {
     uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset, rec;
     uint8_t arp_mode, arp_rate, arp_oct, arp_gate;
 } set6_t;
-static struct {
+typedef struct {
     uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset, rec;
     uint8_t arp_mode, arp_rate, arp_oct, arp_gate, out;
-} set = {0, 0, SET_VER, 0, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ARP_UP, 3, 1, 50, 0};
+} set7_t;
+static struct {
+    uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset, rec;
+    uint8_t arp_mode, arp_rate, arp_oct, arp_gate, out, m_filt, m_comp;
+} set = {0, 0, SET_VER, 0, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ARP_UP, 3, 1, 50, 0, 64, 0};
 
 static void set_check(void)
 {
@@ -278,8 +270,10 @@ static void set_check(void)
     set.tr = 0;                                 /* (the transpose's old byte: gone, the author kept only the octave) */
     if (set.ch > 16u) set.ch = 0;
     if (set.tempo < 40u || set.tempo > 240u) set.tempo = 120;
-    set.sync_int &= 1u; set.click &= 1u; set.out &= 1u;
-    if (set.link > 1u) set.link = 0;            /* (CONTROL is never where a power-on starts) */
+    set.sync_int &= 1u; set.out &= 1u;
+    set.click = set.link = 0;                   /* (reserved) */
+    if (set.m_filt > 127u) set.m_filt = 64;
+    if (set.m_comp > 127u) set.m_comp = 0;
     if (set.bright > 100u) set.bright = 0;
     if (set.area > 3u) set.area = 0;
     set.scale &= 1u;
@@ -295,6 +289,7 @@ static void set_check(void)
 static void set_load(void)
 {
     if (settings_load(&set, sizeof set) || set.ver != SET_VER) {
+        set7_t v7;
         set6_t v6;
         set5_t v5;
         set4_t v4;
@@ -302,6 +297,13 @@ static void set_load(void)
         set2_t v2;
         struct { uint8_t oct, ch; } old;        /* 0.5 kept the octave and the channel only */
         memset(&set, 0, sizeof set);
+        set.m_filt = 64;                        /* (MASTER: off) */
+        if (!settings_load(&v7, sizeof v7) && v7.ver == 7u) {
+            memcpy(&set, &v7, sizeof v7);
+            set.ver = SET_VER;
+            set_check();
+            return;
+        }
         if (!settings_load(&v6, sizeof v6) && v6.ver == 6u) {   /* (the output: stereo) */
             memcpy(&set, &v6, sizeof v6);
             set.ver = SET_VER;
@@ -411,13 +413,13 @@ static uint32_t exp_us(uint32_t base, uint32_t x)   /* base (us, < 65536) x 2^(x
 static const char *const FOOT_NAME[4] = {"32'", "16'", "8'", "4'"};
 
 /* the pages: HOME, GLOBAL, then each mode's first and second (its button again, or SELECT, goes between them) */
-enum { PG_HOME, PG_GLO, PG_ECHO, PG_HALL, PG_AENV, PG_FENV, PG_DEPTH, PG_LFO, PG_CHO, PG_PHS, PG_TREM, PG_ROT,
+enum { PG_HOME, PG_GLO, PG_ECHO, PG_HALL, PG_MAST, PG_AENV, PG_FENV, PG_DEPTH, PG_LFO, PG_CHO, PG_PHS, PG_TREM, PG_ROT,
        PG_OSC, PG_CHAR, PG_GLIDE, PG_HARM, PG_LIGHTS, PG_SCALE, PG_NAME, PG_ARP, PG_OUT, NPG };   /* (GLO's: GLOBAL, LIGHTS,
                                                  * OUTPUT; LIGHTS and SCALE the FM-1's only; NAME: SAVE's; ARP: the arpeggiator's, the ARP button) */
-/* the modes: FX (ECHO, HALL), ENV (AMP, FILTER, FILTER MOD), LFO (LFO, CHORUS, PHASER, TREMOLO, ROTARY), EDIT (OSC, CHARACTER, GLIDE, HARMONICS) */
+/* the modes: FX (ECHO, HALL, MASTER), ENV (AMP, FILTER, FILTER MOD), LFO (LFO, CHORUS, PHASER, TREMOLO, ROTARY), EDIT (OSC, CHARACTER, GLIDE, HARMONICS) */
 #define MODE_PAGE(p) ((p) >= PG_ECHO && (p) <= PG_HARM)
 static uint32_t mode_first(uint32_t p) { return p >= PG_OSC ? PG_OSC : p >= PG_LFO ? PG_LFO : p >= PG_AENV ? PG_AENV : PG_ECHO; }
-static uint32_t mode_last(uint32_t p) { return p >= PG_OSC ? PG_HARM : p >= PG_LFO ? PG_ROT : p >= PG_AENV ? PG_DEPTH : PG_HALL; }
+static uint32_t mode_last(uint32_t p) { return p >= PG_OSC ? PG_HARM : p >= PG_LFO ? PG_ROT : p >= PG_AENV ? PG_DEPTH : PG_MAST; }
 static uint32_t mode_press(uint32_t page, uint32_t first)   /* a mode's button: its first page, again the next, round */
 {
     if (MODE_PAGE(page) && mode_first(page) == first) return page == mode_last(page) ? first : page + 1u;
@@ -433,13 +435,16 @@ static uint32_t mode_press(uint32_t page, uint32_t first)   /* a mode's button: 
 #define KV_ARATE (NCP + 8)
 #define KV_AOCT (NCP + 9)
 #define KV_AGATE (NCP + 10)
+#define KV_MFILT (NCP + 11)                     /* MASTER's K1 FILTER and K4 COMP (settings, not a preset's) */
+#define KV_MCOMP (NCP + 12)
 static const uint8_t KP[NPG][4] = {
     [PG_HOME] = {CP_CUTOFF, CP_RESO, CP_FENV_AMT, KV_BEND},   /* (the author: ENV AMT, the filter envelope's
                                                  * depth, on K3, PITCH on K4; DETUNE went to CHARACTER) */
     [PG_GLO] = {NCP, NCP, NCP, NCP},
     [PG_ECHO] = {CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX},
     [PG_HALL] = {CP_REV_SIZE, CP_REV_CHAR, NCP, CP_REV_MIX},   /* (the author: the mix is always K4) */
-    [PG_AENV] = {CP_AA, CP_AD, CP_AS, CP_AR}, [PG_FENV] = {CP_FA, CP_FD, CP_FS, NCP},   /* (its release: AMP's) */
+    [PG_MAST] = {KV_MFILT, NCP, NCP, KV_MCOMP},   /* (how much: K4) */
+    [PG_AENV] = {CP_AA, CP_AD, CP_AS, CP_AR}, [PG_FENV] = {CP_FA, CP_FD, CP_FS, CP_ENV_O2},   /* (its release: AMP's) */
 #if BOARD_SMK37
     [PG_DEPTH] = {CP_FENV_AMT, CP_KEYTRK, CP_VEL_FLT, CP_VEL_AMP},
 #else                                           /* (the FM-1's keys have no velocity: VEL F and VEL A hidden, the author;
@@ -453,12 +458,13 @@ static const uint8_t KP[NPG][4] = {
     [PG_TREM] = {CP_TRM_RATE, CP_TRM_SHAPE, CP_TRM_HARM, CP_TRM_DEPTH},   /* (the chorus: the 3rd
                                                  * Dimension's four buttons, the author) */
     [PG_ROT] = {CP_ROT_SPEED, CP_ROT_BAL, CP_ROT_DRIVE, CP_ROT_AMT},   /* (one page, the author) */
-    [PG_OSC] = {CP_O1_WAVE, CP_O2_WAVE, KV_PW, CP_MIX}, [PG_GLIDE] = {CP_GLIDE, CP_NOISE, NCP, NCP},
+    [PG_OSC] = {CP_O1_WAVE, CP_O2_WAVE, KV_PW, CP_MIX}, [PG_GLIDE] = {CP_GLIDE, CP_NOISE, CP_LFO_DELAY, NCP},
     [PG_HARM] = {CP_DRIVE, CP_BIAS, NCP, NCP},   /* (the drive stage: docs/research/nonlinear-interaction.md) */   /* (SYNC:
                                                  * the SEQ button) */
     [PG_LIGHTS] = {NCP, NCP, NCP, NCP}, [PG_OUT] = {NCP, NCP, NCP, NCP}, [PG_SCALE] = {NCP, NCP, NCP, NCP}, [PG_NAME] = {NCP, NCP, NCP, NCP},
     [PG_ARP] = {KV_AMODE, KV_ARATE, KV_AOCT, KV_AGATE}};
-static const char *const LFO_TO_NAME[4] = {"PITCH", "CUT", "PWM", "AMP"};
+static const char *const LFO_TO_NAME[4] = {"PITCH", "CUT", "PWM", "PITCH 2"};
+static const char *const FTYPE_NAME[3] = {"24 DB", "12 DB", "HP"};
 /* HOME's quick panel (the author: from HOME, SELECT should bring other knobs under the hands, the sun staying):
  * SELECT turned on HOME steps K1..K4 through these pages' knobs, HOME's own first, round both ways; HOME pressed on HOME
  * goes back to HOME's own; the moons say which. Seven, not every page (the author: thirteen moons were too many); the
@@ -467,7 +473,7 @@ static const uint8_t QUICK[] = {PG_HOME, PG_AENV, PG_FENV, PG_CHAR, PG_OSC, PG_E
 #define NQUICK (sizeof QUICK)
 static uint32_t home_q;                         /* (main loop) the quick panel's place in QUICK */
 /* the pages' names on the strip, in words (the author: friendlier than ENV  AMP) */
-static const char *const PAGE_NAME[NPG] = {"HOME", "GLOBAL", "ECHO", "HALL REVERB", "AMP ENVELOPE", "FILTER ENVELOPE",
+static const char *const PAGE_NAME[NPG] = {"HOME", "GLOBAL", "ECHO", "HALL REVERB", "MASTER", "AMP ENVELOPE", "FILTER ENVELOPE",
                                            "FILTER MOD", "LFO", "CHORUS", "PHASER", "TREMOLO", "ROTARY", "OSCILLATORS", "CHARACTER",
                                            "GLIDE NOISE", "HARMONICS", "BACKLIGHT", "SCALE GUIDE", "SAVE AND NAME", "ARPEGGIATOR", "OUTPUT"};
 static const char *const ARP_MODE_NAME[ARP_NMODE] = {"UP", "DOWN", "UP+DN", "RANDOM", "PLAYED"};   /* (Meldream's) */
@@ -490,8 +496,8 @@ static uint32_t kparam(uint32_t page, uint32_t k)   /* the sound's parameter K k
 }
 static uint32_t cp_max(uint32_t p)              /* a parameter's top: most are 0..127, a choice its count - 1 */
 {
-    return p == CP_O1_WAVE || p == CP_O2_WAVE ? CW_BOTH : p == CP_SYNC ? 1u : p == CP_FTYPE ? CF_LP12 : p == CP_LFO_SHAPE ? CL_RND
-         : p == CP_LFO_DEST ? CD_AMP : p == CP_TRM_SHAPE ? CM_SAW : p == CP_PHS_TYPE ? CPT_90
+    return p == CP_O1_WAVE || p == CP_O2_WAVE ? CW_BOTH : p == CP_SYNC ? 1u : p == CP_FTYPE ? CF_HP12 : p == CP_LFO_SHAPE ? CL_RND
+         : p == CP_LFO_DEST ? CD_PITCH2 : p == CP_TRM_SHAPE ? CM_SAW : p == CP_PHS_TYPE ? CPT_90
          : p == CP_PHS_SCRIPT || p == CP_TRM_HARM || p == CP_CHO_1 || p == CP_CHO_2 || p == CP_CHO_3 || p == CP_CHO_4 ? 1u : 127u;
 }
 static uint32_t kval(uint32_t page, uint32_t k) /* what K k stands at */
@@ -499,6 +505,7 @@ static uint32_t kval(uint32_t page, uint32_t k) /* what K k stands at */
     uint32_t q = kparam(page, k);
     return q == KV_TFB ? cv_throw_fb : q == KV_TDEP ? cv_trm_thr : q == KV_BEND ? knob_bend
          : q == KV_AMODE ? set.arp_mode : q == KV_ARATE ? set.arp_rate : q == KV_AOCT ? set.arp_oct : q == KV_AGATE ? set.arp_gate
+         : q == KV_MFILT ? set.m_filt : q == KV_MCOMP ? set.m_comp
          : q < NCP ? cv_live.v[q] : 0u;
 }
 /* K1..K4 speed up when turned fast (the author: CUT and RES took too long to sweep): by the detents a second over
@@ -517,12 +524,20 @@ static int32_t knob_accel(uint32_t k, int32_t e)
     rate[k] = (rate[k] + r) / 2;
     return rate[k] > 30 ? e * 4 : rate[k] > 15 ? e * 2 : e;
 }
+static void set_dirty(void);                    /* a setting changed: kept in flash once things rest (app_loop) */
 static void knob(uint32_t page, uint32_t k, int32_t e)   /* K k turned by e: a choice steps one at a time */
 {
     uint32_t q = kparam(page, k), max;
     if (q == KV_TFB) { cv_throw_fb = (uint32_t)clampi((int32_t)cv_throw_fb + e, 0, 127); return; }
     if (q == KV_TDEP) { cv_trm_thr = (uint32_t)clampi((int32_t)cv_trm_thr + e, 0, 127); return; }
     if (q == KV_BEND) { knob_bend = (uint32_t)clampi((int32_t)knob_bend + e, 0, 127); return; }
+    if (q == KV_MFILT || q == KV_MCOMP) {       /* MASTER: settings (kept in flash once the knob rests: app_loop) */
+        uint8_t *m = q == KV_MFILT ? &set.m_filt : &set.m_comp;
+        *m = (uint8_t)clampi((int32_t)*m + e, 0, 127);
+        ms_filt = set.m_filt; ms_comp = set.m_comp;
+        set_dirty();
+        return;
+    }
     if (q >= NCP) return;
     max = cp_max(q);
     if (max < 127u) e = e > 0 ? 1 : -1;
@@ -554,8 +569,7 @@ static uint32_t pre_max(uint32_t q)             /* a stored byte's top (above it
 {
     switch (q) {
     case CP_O1_FOOT: case CP_O2_FOOT: return CFT_4;
-    case CP_FTYPE: return CF_LP12;
-    case CP_LFO_PITCH_TO: return CT_BOTH;
+    case CP_FTYPE: return CF_HP12;
     default: return cp_max(q);
     }
 }
@@ -583,7 +597,8 @@ static const struct { char name[11]; uint8_t e[22][2]; } FACTORY[FAC_N] = {
                     {CP_REV_MIX, 10}, {NCP, 0}}},
     {"SYNC LEAD", {{CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_4}, {CP_SYNC, 1}, {CP_MIX, 100}, {CP_CUTOFF, 90}, {CP_RESO, 20},
                    {CP_FENV_AMT, 80}, {CP_FD, 70}, {CP_FS, 60}, {CP_GLIDE, 30}, {CP_DLY_TIME, 80}, {CP_DLY_MIX, 40},
-                   {CP_REV_MIX, 30}, {NCP, 0}}},
+                   {CP_REV_MIX, 30}, {CP_ENV_O2, 70}, {CP_LFO_DEPTH, 30}, {CP_LFO_RATE, 75}, {CP_LFO_DELAY, 60},
+                   {NCP, 0}}},
     {"CROSS MOD", {{CP_O2_FOOT, CFT_4}, {CP_XMOD, 70}, {CP_CUTOFF, 75}, {CP_RESO, 35}, {CP_FENV_AMT, 90}, {CP_FD, 60},
                    {CP_FS, 30}, {CP_DLY_MIX, 35}, {CP_REV_MIX, 40}, {NCP, 0}}},
     {"DRONE", {{CP_O1_FOOT, CFT_16}, {CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_16}, {CP_O2_FINE, 70}, {CP_XMOD, 30},
@@ -697,6 +712,14 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t
     if (q == KV_ARATE) { put(s, ARP_RATE_NAME[v % ARP_NRATE]); *top = ARP_NRATE - 1u; return; }
     if (q == KV_AOCT) { put_u(s, v); *at = v - 1u; *top = 3u; return; }
     if (q == KV_AGATE) { put(put_u(s, v), "%"); *top = 100u; return; }
+    if (q == KV_MFILT) {                        /* the break where it is, or OFF in the middle */
+        uint32_t hz = ms_cut_hz(v);
+        if (v >= 63u && v <= 65u) put(s, "OFF");
+        else if (hz < 1000u) put(put_u(put(s, v < 64u ? "LP " : "HP "), hz), "");
+        else put(put_u(put(s, v < 64u ? "LP " : "HP "), hz / 1000u), "K");
+        return;
+    }
+    if (q == KV_MCOMP) { if (v) put(put_u(s, (v * 100u + 63u) / 127u), "%"); else put(s, "OFF"); return; }
     if (q == KV_BEND) { put_bend(s, v); return; }
     if (q >= NCP) { *at = 0; return; }
     *top = cp_max(q);
@@ -741,7 +764,13 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t
     case CP_O1_WAVE: case CP_O2_WAVE: put(s, WAVE[v & 3u]); break;
     case CP_O1_PW: put_u(s, (2u * v + 1u) * 100u / 256u); break;   /* the duty, % */
     case CP_SYNC: put(s, v ? "ON" : "OFF"); break;
-    case CP_FTYPE: put(s, v == CF_LP12 ? "12 DB" : "24 DB"); break;   /* (the slope: two poles or four) */
+    case CP_FTYPE: put(s, FTYPE_NAME[v % 3u]); break;   /* (the slope: two poles or four; or the high-pass) */
+    case CP_ENV_O2:                             /* SWEEP: how far up OSC2 goes at the envelope's top, semitones */
+        if (v) put(put_u(put(s, "+"), ((v * v) >> 7) * 97u / 256u), " ST"); else put(s, "OFF");
+        break;
+    case CP_LFO_DELAY:                          /* LFO DELAY: the time before the LFO comes in (and as long to come up) */
+        if (v) put_time(s, (v * v * LFO_DLY_MAX / 16129u) * 16000u / 441u * 10u); else put(s, "OFF");
+        break;
     case CP_BIAS: put(put_u(s, (v * 100u + 63u) / 127u), "%"); break;
     case CP_DRIVE: {                            /* (the gain: X1.0 .. X16, a tenth below X10) */
         uint32_t t = (4096u + v * v * 15u * 4096u / 16129u) * 10u / 4096u;
@@ -1272,6 +1301,32 @@ static void stage_rot(void)
 /* GLIDE NOISE: above, GLIDE: a note's pitch on its way up to the next (the line over it), over 5 ms .. 5 s on a log
  * scale (ticks at 10 ms, 100 ms, 1 s), a gilt point where it lands (within 5 %); OFF a jump at the start. Below,
  * NOISE: the hiss, as tall and as bright as its level in the voice, flat at 0 */
+/* MASTER: FILTER's response over the audio band (20 Hz .. 18 kHz, left to right; flat and bronze when off, the cut
+ * side falling 12 dB an octave in gold), and under it COMP's gain now: a gilt bar right of the middle for the level
+ * made up, left for the level taken (up to 12 dB a side) */
+static void stage_master(void)
+{
+    int32_t f = (int32_t)set.m_filt, dj = f - 64, ad = dj < 0 ? -dj : dj, on = ad >= 2, x, y, px = 0, py = 0, top = 34;
+    int32_t n = dj < 0 ? 34099 - ad * 395 : 3968 + ad * 395, gdb, w;   /* (the break, Q8 notes: helios_master.h) */
+    char s[20];
+    g_axis(top);                                /* (0 dB) */
+    for (x = 0; x <= G_W; x += 2) {
+        int32_t nx = 3968 + x * (34099 - 3968) / G_W, d = (nx - n) / 256, db = 0;   /* (semitones from the break) */
+        if (on) db = dj < 0 ? (d > 0 ? -d : 0) : (d < 0 ? d : 0);   /* (12 dB an octave: a dB a semitone) */
+        y = clampi(top - db, top, top + 60);
+        if (x) g_line(G_X0 + px, py, G_X0 + x, y, on ? C_GOLD : C_BRONZE);
+        px = x; py = y;
+    }
+    if (on) g_bead(G_X0 + (n - 3968) * G_W / (34099 - 3968), top);
+    cv_text(G_X0, top + 64, &FONT_S, "20HZ", C_BRONZE);
+    cv_text(G_X0 + G_W - text_w(&FONT_S, "18K"), top + 64, &FONT_S, "18K", C_BRONZE);
+    gdb = (log2_q16((uint32_t)ms_gr) - (14 << 16)) * 6 / 65536;   /* (the gain now, dB) */
+    cv_rect(G_X0 + G_W / 2, top + 94, 1, 14, C_HATCH);
+    w = clampi(gdb, -12, 12) * (G_W / 2) / 12;
+    if (set.m_comp && w) cv_rect(w > 0 ? G_X0 + G_W / 2 : G_X0 + G_W / 2 + w, top + 97, w > 0 ? w : -w, 8, C_GILT);
+    if (set.m_comp) put(put_i(s, gdb), " DB"); else put(s, "COMP OFF");
+    cv_text(120 - text_w(&FONT_S, s) / 2, top + 112, &FONT_S, s, set.m_comp ? C_SAND : C_BRONZE);
+}
 static void stage_glide(void)
 {
     const uint8_t *pv = cv_live.v;
@@ -1360,6 +1415,11 @@ static void stage_harm(void)
  * detunes it. The filter's 0 dB line under the top line (the resonance's peak, 21 px over it, clear of the name) */
 #define CH_F 46
 #define CH_O 134
+static int32_t ftype_db(uint32_t t, int32_t d)  /* a filter type's slope d px from the cutoff, dB (26 px an octave) */
+{
+    if (t == CF_HP12) return d < 0 ? 12 * d / 26 : 0;
+    return d > 0 ? -(t == CF_LP12 ? 12 : 24) * d / 26 : 0;
+}
 static void stage_char(void)
 {
     const uint8_t *pv = cv_live.v;
@@ -1369,25 +1429,21 @@ static void stage_char(void)
     int32_t oct = (int32_t)(pv[CP_O2_FOOT] & 3u) - (int32_t)(pv[CP_O1_FOOT] & 3u);
     g_axis(CH_F);
     cv_rect(G_X0 + G_W / 2, CH_F - 4, 1, 58, C_HATCH);  /* (CUTOFF) */
-    for (s = 0; s < 2; s++) {                   /* 24 dB, then 12 dB; the one in use last, over the other */
-        uint32_t on = (uint32_t)s == (pv[CP_FTYPE] == CF_LP12 ? 1u : 0u);
-        int32_t slope = s ? 12 : 24;
-        if (on) continue;
+    for (s = 0; s <= CF_HP12; s++) {            /* the other types hatched; the one in use last, over them */
+        if ((uint32_t)s == pv[CP_FTYPE]) continue;
         for (x = 0; x <= G_W; x += 2) {
-            int32_t d = x - G_W / 2, db = d > 0 ? -slope * d / 26 : 0;   /* (26 px an octave) */
-            y = clampi(CH_F - db * 3 / 2, CH_F, CH_F + 54);
+            y = clampi(CH_F - ftype_db((uint32_t)s, x - G_W / 2) * 3 / 2, CH_F, CH_F + 54);
             if (x) cv_line(G_X0 + px, py, G_X0 + x, y, C_HATCH);
             px = x; py = y;
         }
     }
     for (x = 0; x <= G_W; x += 2) {
-        int32_t d = x - G_W / 2, slope = pv[CP_FTYPE] == CF_LP12 ? 12 : 24;
-        int32_t db = (d > 0 ? -slope * d / 26 : 0) + pk * 64 / (64 + d * d / 4);
+        int32_t d = x - G_W / 2, db = ftype_db(pv[CP_FTYPE], d) + pk * 64 / (64 + d * d / 4);
         y = clampi(CH_F - db * 3 / 2, CH_F - 22, CH_F + 54);
         if (x) g_line(G_X0 + px, py, G_X0 + x, y, C_GOLD);
         px = x; py = y;
     }
-    cv_text(G_X0 + G_W - 40, CH_F + 8, &FONT_S, pv[CP_FTYPE] == CF_LP12 ? "12 DB" : "24 DB", C_GILT);
+    cv_text(pv[CP_FTYPE] == CF_HP12 ? G_X0 + 4 : G_X0 + G_W - 40, CH_F + 8, &FONT_S, FTYPE_NAME[pv[CP_FTYPE] % 3u], C_GILT);
     g_axis(CH_O);
     if (!wv) wv = CW_SAW;                       /* (OSC1 off: its saw shows what X-MOD does) */
     for (v = 0; v < 2u; v++) {                  /* the drifted one behind, dim; then OSC1 */
@@ -1613,18 +1669,15 @@ static void settings_draw(uint32_t page, uint32_t cpu_show)
     set_two(1, "SYNC", "AUTO", "INT", set.sync_int != 0u);
     put(put_u(s, set.tempo), " BPM");
     set_knob(2, "TEMPO", set.tempo - 40u, 200u, s);
-    set_two(3, "CLICK", "OFF", "ON", set.click != 0u);
     cv_rect(8, 180, 224, 1, mix565(C_GROUND, C_BRONZE, 10u));
     cv_text(8, 188, &FONT_S, "HELIOS v" APP_VER, C_SAND);
     p = put(s, "AUDIO ");
     p = put_u(p, cpu_show);
     put(p, " US");
     cv_text(232 - text_w(&FONT_S, s), 188, &FONT_S, s, cpu_show > 2900u ? RGB(255, 90, 60) : C_SAND);
-#if !BOARD_SMK37
-    p = put(s, "SEL: VIBE LINK ");
-    put(p, LINK_NAME[link_mode % 3u]);
-    cv_text(120 - text_w(&FONT_S, s) / 2, 212, &FONT_S, s, C_BRONZE);
-#endif
+    if (C1_OK()) put(put_u(put(s, "2ND CORE "), cv_c1_us), " US");   /* (the hall's tank: helios_hall.h) */
+    else put(s, "ONE CORE");
+    cv_text(232 - text_w(&FONT_S, s), 204, &FONT_S, s, C_BRONZE);
 }
 
 /* SEL held: the presets, the one PRESETS points at in the middle (gilt), the loaded one marked */
@@ -1716,6 +1769,7 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
     case PG_HOME: sun_frame(hold); stage_overlay(foot_lit); break;
     case PG_ECHO: stage_echo(); break;
     case PG_HALL: stage_hall(); break;
+    case PG_MAST: stage_master(); break;
     case PG_FENV: case PG_DEPTH:                /* (the envelope's reach: as the voice adds it, in CUTOFF's steps) */
         stage_env(pv[CP_FA], pv[CP_FD], pv[CP_FS], pv[CP_AR], &cv.fe, pv[CP_CUTOFF], ((int32_t)pv[CP_FENV_AMT] - 64) * 390 / 256, 1u);
         break;
@@ -1752,14 +1806,14 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
 static void draw_strip(uint32_t page, uint32_t browse, uint32_t cpu_show)
 {
     static const char *const LAB[NPG][4] = {   /* (whole words, the author: a column is 58 px, 7 letters) */
-        {"CUTOFF", "RESO", "ENV AMT", "PITCH"}, {"CHANNEL", "SYNC", "TEMPO", "CLICK"}, {"TIME", "REPEATS", "TONE", "MIX"},
-        {"SIZE", "AIR", "", "MIX"}, {"ATK", "DEC", "SUS", "REL"}, {"ATK", "DEC", "SUS", ""},
+        {"CUTOFF", "RESO", "ENV AMT", "PITCH"}, {"CHANNEL", "SYNC", "TEMPO", ""}, {"TIME", "REPEATS", "TONE", "MIX"},
+        {"SIZE", "AIR", "", "MIX"}, {"FILTER", "", "", "COMP"}, {"ATK", "DEC", "SUS", "REL"}, {"ATK", "DEC", "SUS", "SWEEP"},
         {"ENV AMT", "KEY TRK", BOARD_SMK37 ? "VEL CUT" : "", BOARD_SMK37 ? "VEL AMP" : ""},
         {"RATE", "SHAPE", "TARGET", "DEPTH"}, {"MODE 1", "MODE 2", "MODE 3", "MODE 4"},
         {"RATE", "TYPE", "SCRIPT", "AMOUNT"},
         {"RATE", "SHAPE", "HARMONIC", "DEPTH"}, {"SPEED", "BALANCE", "DRIVE", "AMOUNT"},
         {"WAVE 1", "WAVE 2", "WIDTH", "BLEND"}, {"FILTER", "X-MOD", "VINTAGE", "DETUNE"},
-        {"GLIDE", "NOISE", "", ""},
+        {"GLIDE", "NOISE", "LFO DLY", ""},
         {"DRIVE", "BIAS", "", ""}, {"BRIGHT", "AREA", "", ""}, {"GUIDE", "ROOT", "MODE", ""}, {"PLACE", "LETTER", "SLOT", ""},
         {"MODE", "RATE", "OCTAVES", "GATE"}, {"OUTPUT", "", "", ""}};
     char v[4][10];
@@ -1819,6 +1873,7 @@ static void foot_step(uint32_t p, int32_t e)    /* a footage register up or down
 
 /* the main loop's state between passes */
 static uint32_t prev, t_change, dirty, page, frame_t, full = 1, cpu_t, cpu_show, foot_t, oct_dn, oct_used;
+static void set_dirty(void) { dirty = 1; t_change = fm1_ms; }
 static uint32_t sel_turned, sel_saved, save_t, save_again, browse, rec_set, fx_used;   /* SEL + PRESETS: turned, SAVE pressed; SAVE held
                                                  * since; pressed on its own page */
 static uint8_t strip_drawn[22];                 /* what the strip shows now */
@@ -1854,8 +1909,8 @@ static void app_init(void)
     midi_ch = set.ch;
     clk_tempo = set.tempo;
     clock_set_sync(set.sync_int);
-    click_on = set.click;
-    link_set(set.link);
+    ms_filt = set.m_filt;
+    ms_comp = set.m_comp;
 }
 
 #if defined(DINGHY_HOST) && !defined(DINGHY_WEB)
@@ -1880,16 +1935,6 @@ static void app_loop(void)
     platform_poll();
     clock_poll();
     host_trace_osc();
-
-    if (link_mode == 2u) {                  /* VIBE LINK CONTROL: the panel is the VIBE's */
-        int32_t o = oct;
-        if (link_control(&o)) { full = 1; prev = fm1_in.notes; }
-        if (o != oct) { set.oct = (uint8_t)clampi(o, -3, 3); dirty = 1; t_change = fm1_ms; }
-        set.link = link_mode;
-        midi_poll(0);                       /* (MIDI in still plays nothing here: the voice was stopped) */
-        kill();
-        return;
-    }
 
     keys = fm1_in.notes;                    /* bit k: key k (0 = F3 .. 26 = G5) */
     down = keys & ~prev;
@@ -1921,8 +1966,6 @@ static void app_loop(void)
 #endif
 
     b = fm1_input_edges(&rel);              /* buttons pressed / let go since the last call (bit = button id) */
-    link_buttons(b, rel);                   /* (VIBE LINK ON: they go out as well) */
-    link_master();
 
     /* OCT- / OCT+: a step on release; both together (either first, no octave step): on the FM-1 the SCALE guide's
      * page, as in Meldream (again: back HOME); on the SMK-37, which has no key lights, the octave back to 0 */
@@ -1943,12 +1986,12 @@ static void app_loop(void)
         oct_dn &= ~rel;
         if (!oct_dn) oct_used = 0;
     }
-    if ((e = link_enc_take(ENC_ALGORITHM)) != 0) { foot_step(CP_O2_FOOT, e); foot_t = fm1_ms | 1u; }
+    if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) { foot_step(CP_O2_FOOT, e); foot_t = fm1_ms | 1u; }
     /* SEL held: PRESETS picks a preset (the stage shows the bank), SAVE stores the sound there, letting go of SEL
      * loads it (unless SAVE stored). SAVE alone opens its page (the name, where to); held 0.8 s it stores the sound
      * there (at once: into its own preset) and goes back; pressed again on its page, back without storing */
     if (b & (1u << BTN_SEL)) { sel_turned = sel_saved = 0; pick = set.preset; }
-    if ((e = link_enc_take(ENC_PRESETS)) != 0) {
+    if ((e = fm1_enc_take(ENC_PRESETS)) != 0) {
         if (fm1_in.buttons >> BTN_SEL & 1u) { pick = (uint32_t)clampi((int32_t)pick + e, 0, (int32_t)NPRE - 1); sel_turned = 1; }
         else { foot_step(CP_O1_FOOT, e); foot_t = fm1_ms | 1u; }
     }
@@ -1976,9 +2019,6 @@ static void app_loop(void)
             if (pre_load(pick)) say("EMPTY", pick);
             else { set.preset = (uint8_t)pick; dirty = 1; t_change = fm1_ms; say("LOADED", pick); }
         }
-#if !BOARD_SMK37
-        else if (!sel_saved && page == PG_GLO) { link_set(link_mode + 1u); set.link = link_mode; dirty = 1; t_change = fm1_ms; }
-#endif
     }
     if ((fm1_in.buttons >> BTN_SEL & 1u) != browse) { browse ^= 1u; full = 1; }
     if (msg_t && (int32_t)(fm1_ms - msg_t) > 1500) { msg_t = 0; full = 1; }
@@ -2020,7 +2060,7 @@ static void app_loop(void)
         if (page == PG_HOME) { home_q = 0; knob_bend = 64; say(PAGE_NAME[PG_HOME], NPRE); }   /* (and PITCH back to none) */
         page = PG_HOME;
     }
-    if ((e = link_enc_take(ENC_SELECT)) != 0) {   /* SELECT: within the mode; SEL held, the presets (as PRESETS: the
+    if ((e = fm1_enc_take(ENC_SELECT)) != 0) {   /* SELECT: within the mode; SEL held, the presets (as PRESETS: the
                                              * author browses with SELECT) */
         if (fm1_in.buttons >> BTN_SEL & 1u) { pick = (uint32_t)clampi((int32_t)pick + e, 0, (int32_t)NPRE - 1); sel_turned = 1; }
         else
@@ -2035,52 +2075,51 @@ static void app_loop(void)
         if (MODE_PAGE(page)) page = e > 0 ? (page < mode_last(page) ? page + 1u : page) : (page > mode_first(page) ? page - 1u : page);
     }
     if (page == PG_NAME) {                  /* SAVE's page: the name, where to */
-        if ((e = link_enc_take(ENC_KNOB1)) != 0) name_pos = (uint32_t)clampi((int32_t)name_pos + (e > 0 ? 1 : -1), 0, (int32_t)NAME_LEN - 1);
-        if ((e = link_enc_take(ENC_KNOB2)) != 0)
+        if ((e = fm1_enc_take(ENC_KNOB1)) != 0) name_pos = (uint32_t)clampi((int32_t)name_pos + (e > 0 ? 1 : -1), 0, (int32_t)NAME_LEN - 1);
+        if ((e = fm1_enc_take(ENC_KNOB2)) != 0)
             name_set(name_pos, (uint32_t)(((int32_t)name_ch(name_pos) + e) % (int32_t)(sizeof NAME_CH - 1u) + (int32_t)(sizeof NAME_CH - 1u)) % (sizeof NAME_CH - 1u));
-        if ((e = link_enc_take(ENC_KNOB3)) != 0) name_to = (uint32_t)clampi((int32_t)name_to + e, 0, (int32_t)NPRE - 1);
-        link_enc_take(ENC_KNOB4);
+        if ((e = fm1_enc_take(ENC_KNOB3)) != 0) name_to = (uint32_t)clampi((int32_t)name_to + e, 0, (int32_t)NPRE - 1);
+        fm1_enc_take(ENC_KNOB4);
     } else if (page == PG_OUT) {            /* the output (a setting, kept in flash) */
-        if ((e = link_enc_take(ENC_KNOB1)) != 0) { set.out = e > 0; dirty = 1; t_change = fm1_ms; }
-        link_enc_take(ENC_KNOB2); link_enc_take(ENC_KNOB3); link_enc_take(ENC_KNOB4);
+        if ((e = fm1_enc_take(ENC_KNOB1)) != 0) { set.out = e > 0; dirty = 1; t_change = fm1_ms; }
+        fm1_enc_take(ENC_KNOB2); fm1_enc_take(ENC_KNOB3); fm1_enc_take(ENC_KNOB4);
     } else if (page == PG_LIGHTS || page == PG_SCALE) {   /* the lights, the guide (settings, kept in flash) */
         int32_t c;
         uint32_t chg = 0;
-        if ((e = link_enc_take(ENC_KNOB1)) != 0) {
+        if ((e = fm1_enc_take(ENC_KNOB1)) != 0) {
             if (page == PG_LIGHTS) { c = (int32_t)set.bright + e; set.bright = (uint8_t)clampi(c, 0, 100); }
             else set.scale = e > 0;
             chg = 1;
         }
-        if ((e = link_enc_take(ENC_KNOB2)) != 0) {
+        if ((e = fm1_enc_take(ENC_KNOB2)) != 0) {
             if (page == PG_LIGHTS) set.area = (uint8_t)clampi((int32_t)set.area + (e > 0 ? 1 : -1), 0, 3);
             else set.root = (uint8_t)clampi((int32_t)set.root + (e > 0 ? 1 : -1), 0, 11);
             chg = 1;
         }
-        if ((e = link_enc_take(ENC_KNOB3)) != 0 && page == PG_SCALE) {
+        if ((e = fm1_enc_take(ENC_KNOB3)) != 0 && page == PG_SCALE) {
             set.mode = (uint8_t)clampi((int32_t)set.mode + (e > 0 ? 1 : -1), 0, 10);
             chg = 1;
         }
-        link_enc_take(ENC_KNOB4);           /* (nothing there) */
+        fm1_enc_take(ENC_KNOB4);           /* (nothing there) */
         if (chg) { dirty = 1; t_change = fm1_ms; }
     } else if (page == PG_ARP) {            /* the arpeggiator (settings, kept in flash) */
         uint32_t chg = 0;
-        if ((e = link_enc_take(ENC_KNOB1)) != 0) { set.arp_mode = (uint8_t)clampi((int32_t)set.arp_mode + (e > 0 ? 1 : -1), 0, ARP_NMODE - 1); chg = 1; }
-        if ((e = link_enc_take(ENC_KNOB2)) != 0) { set.arp_rate = (uint8_t)clampi((int32_t)set.arp_rate + (e > 0 ? 1 : -1), 0, ARP_NRATE - 1); chg = 1; }
-        if ((e = link_enc_take(ENC_KNOB3)) != 0) { set.arp_oct = (uint8_t)clampi((int32_t)set.arp_oct + (e > 0 ? 1 : -1), 1, 4); chg = 1; }
-        if ((e = link_enc_take(ENC_KNOB4)) != 0) { set.arp_gate = (uint8_t)clampi((int32_t)set.arp_gate + knob_accel(3, e), 1, 100); chg = 1; }
+        if ((e = fm1_enc_take(ENC_KNOB1)) != 0) { set.arp_mode = (uint8_t)clampi((int32_t)set.arp_mode + (e > 0 ? 1 : -1), 0, ARP_NMODE - 1); chg = 1; }
+        if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { set.arp_rate = (uint8_t)clampi((int32_t)set.arp_rate + (e > 0 ? 1 : -1), 0, ARP_NRATE - 1); chg = 1; }
+        if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { set.arp_oct = (uint8_t)clampi((int32_t)set.arp_oct + (e > 0 ? 1 : -1), 1, 4); chg = 1; }
+        if ((e = fm1_enc_take(ENC_KNOB4)) != 0) { set.arp_gate = (uint8_t)clampi((int32_t)set.arp_gate + knob_accel(3, e), 1, 100); chg = 1; }
         if (chg) { dirty = 1; t_change = fm1_ms; }
     } else if (page != PG_GLO) {            /* the sound's parameters (KP) */
         for (k = 0; k < 4u; k++)
-            if ((e = link_enc_take(ENC_KNOB1 + k)) != 0) knob(page, k, knob_accel(k, e));
+            if ((e = fm1_enc_take(ENC_KNOB1 + k)) != 0) knob(page, k, knob_accel(k, e));
     } else {                                /* GLOBAL */
         int32_t c;
         uint32_t chg = 0;
-        if ((e = link_enc_take(ENC_KNOB1)) != 0) { c = (int32_t)set.ch + e; set.ch = (uint8_t)clampi(c, 0, 16); chg = 1; }
-        if ((e = link_enc_take(ENC_KNOB2)) != 0) { set.sync_int = e > 0; clock_set_sync(set.sync_int); chg = 1; }
-        if ((e = link_enc_take(ENC_KNOB3)) != 0) { c = (int32_t)set.tempo + e; set.tempo = (uint8_t)clampi(c, 40, 240); clk_tempo = set.tempo; chg = 1; }
-        if ((e = link_enc_take(ENC_KNOB4)) != 0) { set.click = e > 0; click_on = set.click; chg = 1; }
+        if ((e = fm1_enc_take(ENC_KNOB1)) != 0) { c = (int32_t)set.ch + e; set.ch = (uint8_t)clampi(c, 0, 16); chg = 1; }
+        if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { set.sync_int = e > 0; clock_set_sync(set.sync_int); chg = 1; }
+        if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { c = (int32_t)set.tempo + e; set.tempo = (uint8_t)clampi(c, 40, 240); clk_tempo = set.tempo; chg = 1; }
+        fm1_enc_take(ENC_KNOB4);            /* (nothing there: the click is gone) */
         if (chg) { dirty = 1; t_change = fm1_ms; }
-        if (link_mode == 2u) { kill(); return; }
     }
     midi_ch = set.ch;
     cv_arp.mode = set.arp_mode; cv_arp.rate = set.arp_rate; cv_arp.oct = set.arp_oct; cv_arp.gate = set.arp_gate;
@@ -2131,9 +2170,9 @@ static void app_loop(void)
     }
     {
         uint8_t now[22] = {(uint8_t)page, 0, 0, 0, 0, (uint8_t)home_q, 0, set.ch, set.tempo,
-                           (uint8_t)(set.sync_int | set.click << 1 | clk_ext() << 2 | set.out << 3), (uint8_t)midi_src, (uint8_t)(1u + cv_live.v[CP_LFO_DEST]),
+                           (uint8_t)(set.sync_int | clk_ext() << 2 | set.out << 3), (uint8_t)midi_src, (uint8_t)(1u + cv_live.v[CP_LFO_DEST]),
                            set.bright, set.area, set.scale, (uint8_t)(set.root | set.mode << 4), (uint8_t)((msg_t != 0u) | (cv_fx_throw | cv_trm_throw | cv_rot_throw) << 1),
-                           (uint8_t)name_pos, (uint8_t)name_to, (uint8_t)name_ch(name_pos), (uint8_t)(page == PG_GLO ? cpu_show >> 3 : 0u), (uint8_t)link_mode};
+                           (uint8_t)name_pos, (uint8_t)name_to, (uint8_t)name_ch(name_pos), (uint8_t)(page == PG_GLO ? cpu_show >> 3 : 0u), 0};
         for (k = 0; k < 4u; k++)                /* the values the K's show on this page */
             now[1u + k] = (uint8_t)kval(page, k);
         if (full || memcmp(now, strip_drawn, sizeof now)) {

@@ -12,7 +12,8 @@
  * ringing), a reduced bandwidth, the highs damped inside the loop.
  *
  *   in       the voice and its echo, mono, at an eighth (12 dB of headroom in the lines, given back at the output); below ~120 Hz cut (no rumble in a long tail; the low mids stay,
- *            they are the warmth); 20 ms of pre-delay (the dry's attack stays clear); a ~7 kHz low-pass
+ *            they are the warmth); 20 ms of pre-delay (the dry's attack stays clear; 5.8 ms of it the block the
+ *            tank runs late, on the second core); a ~7 kHz low-pass
  *   at 22.05 kHz (every other sample): 4 input diffusers (0.70, 0.70, 0.60, 0.60), then the tank: two halves, each
  *            a swaying allpass (-0.70), a long line, the damping, the decay, an allpass (0.50), a line, into the
  *            other half. The paper's lengths x 1.4 in time: a hall rather than a plate (a loop ~0.5 s)
@@ -29,7 +30,9 @@
 
 #define HV_L(x) ((x) * 1037u / 1000u)          /* the paper's 29761 Hz lengths, x 1.4 in time at 22.05 kHz */
 #define HV_EXC 16u                              /* the tank's allpasses sway up to +-16 samples */
-#define HV_PRE 441u                             /* 20 ms of pre-delay */
+#define HL_NMAX 256u                            /* the audio block, frames (platform.c HALF_FRAMES) */
+#define HV_PRE (441u - HL_NMAX / 2u)            /* 20 ms of pre-delay: the block the tank runs late (fx_hall), and the
+                                                 * rest in its line (313 at half rate: 14.2 ms) */
 enum { HV_IN1, HV_IN2, HV_IN3, HV_IN4, HV_AP1, HV_D1, HV_AP2, HV_D2, HV_AP3, HV_D3, HV_AP4, HV_D4, HV_PREL, HV_N };
 #define HV_AP1N HV_L(672u)
 #define HV_AP3N HV_L(908u)
@@ -146,38 +149,43 @@ static void hl_step(int32_t x, int32_t kd, int32_t e1, int32_t e2, int32_t *ol, 
     *or_ = tz(b * 13, 4);
 }
 
-/* the hall on out (stereo), n frames */
-static void fx_hall(int32_t *out, uint32_t n)
+/* ---- the second core (OberVave 3.8's scheme, its HAL hal/fm1_cpu1.h): the tank runs there while core 0 makes the
+ * voice and the other effects. So it works on the send of the block before, and its sound comes one block (5.8 ms)
+ * later; that is taken off the pre-delay (HV_PRE), so the hall's time is as it was. With no second core (the SMK-37,
+ * the host, or it did not answer) core 0 runs the same job itself at the same place: the same numbers, the same
+ * delay. Only the job touches the tank (hl_tank and what it reads) while it is out. */
+#if !defined(DINGHY_HOST) && FELUCCA_CPU1
+#define C1_OK() (cpu1_state == CPU1_OK)
+#define C1_RUN(fn, a) fm1_cpu1_run(fn, a)
+#define C1_WAIT() fm1_cpu1_wait()
+#define C1_LOST() (fm1_cpu1_hold(), cpu1_state = CPU1_FAILED)   /* (one core from here on) */
+#define C1_TICKS() fm1_ticks()
+#define C1_TPU FM1_TICKS_PER_US
+#else
+#define C1_OK() 0
+#define C1_RUN(fn, a) 0
+#define C1_WAIT() 0
+#define C1_LOST() ((void)0)
+#define C1_TICKS() 0u
+#define C1_TPU 1u
+#endif
+static int32_t hl_send[HL_NMAX], hl_wet[2u * HL_NMAX];   /* the tank's input (core 0 -> the job), its output (back) */
+static uint32_t hl_sn, hl_wn, hl_out;           /* the send's frames waiting; the wet's frames ready; the job is out */
+static int32_t hl_kd, hl_de1, hl_de2;           /* the job's settings: the damping, the sways' steps */
+static volatile uint32_t cv_c1_us;              /* (-> GLOBAL) the second core's time on its last job, us */
+
+static void hl_tank(uint32_t n)                 /* (the job) the tank over hl_send, into hl_wet */
 {
-    const uint8_t *pv = cv_p->v;
-    int32_t m = pv[CP_REV_MIX], mixq = m * m * 32767 / 16129, dry = 32767 - mixq, wetk = mixq >> 4;
-    int32_t kd = 2600 + (int32_t)pv[CP_REV_CHAR] * 108, exc = (int32_t)pv[CP_REV_CHAR] * (int32_t)(HV_EXC * 256u) / 127;
-    int32_t pk = 0, de1, de2;
-    uint32_t i;
-    if (!hv[0].len) hl_init();
-    if (hl_gsize != pv[CP_REV_SIZE]) { hl_gsize = pv[CP_REV_SIZE]; hl_gains(hl_gsize); }
-    if (!mixq) { hl_active = 0; cv_ui_hall = 0; return; }   /* (off: its tail stops; it starts silent again) */
-    {   /* the sways: 0.61 Hz and 0.83 Hz, a 0.23 Hz wander under both; their sines once a block, a line between (the
-         * steps' sines were a tenth of the hall's time) */
-        int32_t s3, ns = n > 1u ? (int32_t)(n >> 1) : 1;
-        hv_ph1 += 118887u * (n >> 1), hv_ph2 += 161674u * (n >> 1), hv_ph3 += 44800u * (n >> 1);
-        s3 = sine(hv_ph3);
-        de1 = ((((sine(hv_ph1) * 3 + s3) >> 2) * exc >> 15) - hl_e1) / ns;
-        de2 = ((((sine(hv_ph2) * 3 - s3) >> 2) * exc >> 15) - hl_e2) / ns;
-    }
+    uint32_t i, t0 = C1_TICKS();
     for (i = 0; i < n; i++) {
-        int32_t l = out[2u * i], r = out[2u * i + 1u], in, wl, wr, y;
-        in = tz(l + r, 1u);
-        hl_hp = lp1(hl_hp, in, 280);            /* (120 Hz) */
-        in = tz(in - hl_hp, 3u);                /* the rumble out, then the whole at an eighth: 12 dB of headroom in
-                                                 * the 16-bit lines (at a half, a self-oscillating filter, one pure tone
-                                                 * the tank piles up, reached 1.6 x full scale and clipped, the author) */
+        int32_t in = hl_send[i], wl, wr, y;
         if (in) hl_active = 25u * FS;
         else if (hl_active) hl_active--;
-        if (!hl_active) { hl_ol = hl_or = 0; continue; }   /* (asleep: the input has been silent 25 s) */
+        if (!hl_active) { hl_ol = hl_or = 0; hl_wet[2u * i] = hl_wet[2u * i + 1u] = 0; continue; }   /* (asleep: the
+                                                 * input has been silent 25 s) */
         if ((hl_odd ^= 1u) != 0u) {             /* every other sample: the two in, one step, the half way out */
-            hl_e1 += de1, hl_e2 += de2;
-            hl_step((hl_x + in) >> 1, kd, hl_e1, hl_e2, &wl, &wr);
+            hl_e1 += hl_de1, hl_e2 += hl_de2;
+            hl_step((hl_x + in) >> 1, hl_kd, hl_e1, hl_e2, &wl, &wr);
             y = wl, wl = tz(hl_ol + wl, 1u), hl_ol = y;
             y = wr, wr = tz(hl_or + wr, 1u), hl_or = y;
         } else {
@@ -185,11 +193,60 @@ static void fx_hall(int32_t *out, uint32_t n)
             wl = hl_ol;
             wr = hl_or;
         }
+        hl_wet[2u * i] = wl;
+        hl_wet[2u * i + 1u] = wr;
+    }
+    if (C1_OK()) cv_c1_us = (C1_TICKS() - t0) / C1_TPU;
+}
+static void hl_job(uint32_t n) { hl_tank(n); }  /* (core 1) */
+
+/* at the block's start, before the voice: the tank on the last block's send, on core 1 or here */
+static void hall_start(void)
+{
+    hl_wn = hl_sn;
+    hl_sn = 0;
+    if (!hl_wn) return;
+    if (C1_OK() && C1_RUN(hl_job, hl_wn)) hl_out = 1;
+    else hl_tank(hl_wn);
+}
+
+/* the hall on out (stereo), n frames: the tank's last output mixed in, this block's send made for the next */
+static void fx_hall(int32_t *out, uint32_t n)
+{
+    const uint8_t *pv = cv_p->v;
+    int32_t m = pv[CP_REV_MIX], mixq = m * m * 32767 / 16129, dry = 32767 - mixq, wetk = mixq >> 4;
+    int32_t pk = 0;
+    uint32_t i;
+    if (hl_out) {                               /* the job back first: the tank is core 0's again */
+        hl_out = 0;
+        if (C1_WAIT() != 0) { C1_LOST(); hl_wn = 0; }   /* (it did not finish: this block's wet is lost) */
+    }
+    if (!hv[0].len) hl_init();
+    if (hl_gsize != pv[CP_REV_SIZE]) { hl_gsize = pv[CP_REV_SIZE]; hl_gains(hl_gsize); }
+    if (!mixq) { hl_active = 0; hl_wn = 0; cv_ui_hall = 0; return; }   /* (off: its tail stops; it starts silent again) */
+    {   /* the sways: 0.61 Hz and 0.83 Hz, a 0.23 Hz wander under both; their sines once a block, a line between (the
+         * steps' sines were a tenth of the hall's time); for the job's next run */
+        int32_t s3, ns = n > 1u ? (int32_t)(n >> 1) : 1, exc = (int32_t)pv[CP_REV_CHAR] * (int32_t)(HV_EXC * 256u) / 127;
+        hv_ph1 += 118887u * (n >> 1), hv_ph2 += 161674u * (n >> 1), hv_ph3 += 44800u * (n >> 1);
+        s3 = sine(hv_ph3);
+        hl_de1 = ((((sine(hv_ph1) * 3 + s3) >> 2) * exc >> 15) - hl_e1) / ns;
+        hl_de2 = ((((sine(hv_ph2) * 3 - s3) >> 2) * exc >> 15) - hl_e2) / ns;
+        hl_kd = 2600 + (int32_t)pv[CP_REV_CHAR] * 108;
+    }
+    for (i = 0; i < n; i++) {
+        int32_t l = out[2u * i], r = out[2u * i + 1u], in, wl = 0, wr = 0, y;
+        in = tz(l + r, 1u);
+        hl_hp = lp1(hl_hp, in, 280);            /* (120 Hz) */
+        if (i < HL_NMAX) hl_send[i] = tz(in - hl_hp, 3u);        /* the rumble out, then the whole at an eighth: 12 dB of headroom in
+                                                 * the 16-bit lines (at a half, a self-oscillating filter, one pure tone
+                                                 * the tank piles up, reached 1.6 x full scale and clipped, the author) */
+        if (i < hl_wn) wl = hl_wet[2u * i], wr = hl_wet[2u * i + 1u];
         out[2u * i] = tz(tz(l, 1u) * (dry >> 1), 13u) + tz(wl * wetk * 3, 10u);   /* (wet x 1.5 and the input's x 4
                                                  * back: all wet as loud as dry) */
         out[2u * i + 1u] = tz(tz(r, 1u) * (dry >> 1), 13u) + tz(wr * wetk * 3, 10u);
         y = wl < 0 ? -wl : wl;
         if (y > pk) pk = y;
     }
+    hl_sn = n < HL_NMAX ? n : HL_NMAX;
     cv_ui_hall = (uint32_t)pk << 2;             /* (the screen's scale, as before the headroom) */
 }

@@ -1,0 +1,82 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * The DJ filter and the compressor are OberVave's MASTER (Copyright (C) 2026 zvenson, firmware/src/obv_fx.h v3.8:
+ * master_process, log2_q16, exp2_q14), reduced for Helios: no drive, no volume, no limiter (Helios's output stage
+ * soft-clips already). */
+/* Helios: MASTER, the last stage before the output (specs/voice.md#effects), on FX's third page. Settings, not a
+ * preset's: a sweep does not jump when a preset loads.
+ *
+ *   FILTER  one knob: 64 off; below it a low-pass from 18 kHz down to 60 Hz, above it a high-pass from 20 Hz up to
+ *           6 kHz (Q 1.1), each side its own SVF (helios_dsp.h). In a band, the high-pass leaves the bass to the bass
+ *           player; turned, it is a sweep over the voice, its echo and its hall together
+ *   COMP    0 off; the threshold (-4 .. -24 dB) and the ratio (1 .. ~6) together, with the level made up: a level
+ *           follower (3 ms up, 150 ms down) on the louder side, the gain in log2 once a control block, a line between
+ *
+ * FILTER at 64 and COMP at 0: nothing runs, the output is the input bit for bit. */
+#pragma once
+
+static volatile uint32_t ms_filt = 64, ms_comp; /* (main loop) the settings */
+static volatile int32_t ms_gr;                  /* (ISR -> screen) the compressor's gain now, Q14 (16384: none) */
+static svf_coef_t ms_c;
+static svf_state_t ms_fl, ms_fr;
+static int32_t ms_was = 0x7FFF, ms_env, ms_g = 1 << 14;   /* the filter's last setting; the level follower (Q23), the gain (Q14) */
+
+static int32_t log2_q16(uint32_t x)             /* x > 0 -> log2(x) in Q16 (+-0.01) */
+{
+    int32_t e = 31, f;
+    if (!x) return -(32 << 16);
+    while (!(x >> e)) e--;
+    f = (int32_t)(e >= 16 ? x >> (e - 16) : x << (16 - e)) - 65536;   /* the mantissa - 1, Q16 */
+    return (e << 16) + f + (int32_t)(((int64_t)f * (65536 - f) * 22713) >> 32);   /* log2(1+f) ~ f + 0.3466 f (1-f) */
+}
+static int32_t exp2_q14(int32_t l)              /* 2^(l / 65536) in Q14, l within +-14 octaves */
+{
+    int32_t e = l >> 16, f = l & 0xFFFF, m;
+    m = 16384 + ((f * 10756) >> 16) + (int32_t)(((int64_t)f * f * 5628) >> 32);   /* 2^f ~ 1 + 0.6565 f + 0.3435 f^2 */
+    return e >= 0 ? (e > 14 ? 0x7FFFFFFF : m << e) : (e < -14 ? 0 : m >> -e);
+}
+static uint32_t ms_cut_hz(uint32_t v)           /* (the screen) FILTER's break, Hz: its note, as the SVF takes it */
+{
+    int32_t dj = (int32_t)v - 64, ad = dj < 0 ? -dj : dj, n = dj < 0 ? 34099 - ad * 395 : 3968 + ad * 395;   /* (Q8 notes) */
+    return (uint32_t)exp2_q14(n * 64 / 3) / 2004u;   /* (MIDI 0: 8.176 Hz = 16384 / 2004 in Q14; n / 256 / 12
+                                                 * octaves, Q16; no 64-bit division) */
+}
+
+static void fx_master(int32_t *out, uint32_t n)
+{
+    int32_t dj = (int32_t)ms_filt - 64, mode = dj <= -2 ? 1 : dj >= 2 ? 2 : 0, ad = dj < 0 ? -dj : dj;
+    uint32_t cm = ms_comp, i, b;
+    if (!mode && !cm) { ms_was = 0x7FFF; ms_g = 1 << 14; ms_env = 0; ms_gr = 1 << 14; return; }   /* (off: the input) */
+    if (dj != ms_was) {                         /* LP 18 kHz .. 60 Hz, HP 20 Hz .. 6 kHz, Q 1.1 (OberVave's) */
+        svf_coef(&ms_c, mode == 1 ? 34099 - ad * 395 : 3968 + ad * 395, 3724);
+        if (!mode || (ms_was <= -2) != (dj <= -2) || ms_was == 0x7FFF) ms_fl.ic1 = ms_fl.ic2 = ms_fr.ic1 = ms_fr.ic2 = 0;
+        ms_was = dj;
+    }
+    for (b = 0; b < n; b += CTL) {
+        int32_t g0 = ms_g, g1 = 1 << 14;
+        if (cm) {                               /* the gain at this block's end, from the level so far */
+            int32_t ex = (int32_t)(65536u * 5u * cm / (127u + 5u * cm));   /* Q16: the ratio's 1 - 1/r, 0 .. 0.83 */
+            int32_t thr = -(int32_t)((508u + 20u * cm) * 857u / 10u);      /* log2 Q16 of -4 .. -24 dB */
+            int32_t lv = log2_q16((uint32_t)(ms_env >> 8) + 1u) - (15 << 16);   /* the level, log2 of full scale */
+            int32_t gl = (int32_t)(((int64_t)(-thr) * ex * 29491) >> 32);  /* make-up: (1/thr)^(0.45 ex) */
+            if (lv > thr) gl -= (int32_t)(((int64_t)(lv - thr) * ex) >> 16);
+            g1 = exp2_q14(gl);
+        }
+        ms_g = g1;
+        ms_gr = g1;
+        for (i = b; i < b + CTL && i < n; i++) {
+            int32_t l = out[2u * i], r = out[2u * i + 1u], g = g0 + (((g1 - g0) * (int32_t)(i - b)) >> 4);
+            if (mode) {                         /* (at a quarter: the band-pass state stays linear up to ~1.5 x full
+                                                 * scale, Helios's voice past its knee) */
+                int32_t lp, bp, hp;
+                svf_step(&ms_c, &ms_fl, l >> 2, &lp, &bp, &hp); l = (mode == 1 ? lp : hp) << 2;
+                svf_step(&ms_c, &ms_fr, r >> 2, &lp, &bp, &hp); r = (mode == 1 ? lp : hp) << 2;
+            }
+            if (cm) {                           /* the level follower: 3 ms up, 150 ms down */
+                int32_t al = l < 0 ? -l : l, ar = r < 0 ? -r : r, e = clampi(al > ar ? al : ar, 0, 65535) << 8;
+                ms_env += e > ms_env ? (int32_t)(((int64_t)(e - ms_env) * 495) >> 16) : (int32_t)(((int64_t)(e - ms_env) * 10) >> 16);
+                l = (int32_t)(((int64_t)l * g) >> 14); r = (int32_t)(((int64_t)r * g) >> 14);
+            }
+            out[2u * i] = l; out[2u * i + 1u] = r;
+        }
+    }
+}
