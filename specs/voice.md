@@ -39,9 +39,7 @@ Implemented in `firmware/src/helios_notes.h` (the stack, a ring from the main lo
 
 ## Oscillators
 
-PolyBLEP saw and pulse (OberVave's), each oscillator OFF, SAW, PULSE or BOTH (saw + pulse). One pulse width for both (WIDTH, EDIT). Footage 32′ 16′ 8′ 4′ on PRESETS (OSC1) and ALGORITHM (OSC2). OSC2: DETUNE ±50 cents (CHARACTER), hard sync to OSC1 (SEQ), the noise on its side of the mix, SWEEP (the filter envelope on its pitch). X-MOD: OSC2 modulates OSC1's frequency (linear FM). VINTAGE: each oscillator's slow drift and fixed offset, and a small cutoff offset; and every note struck from silence is a little different, as on an analog synth whose parts never sit still: its own draw of up to ±4 cents on each oscillator, ±1 semitone on the cutoff and ±10 % on the envelopes' times, all scaled by VINTAGE (at 0 none, bit for bit as before). A legato note keeps the draw. The draws come from a generator of their own, so the noise and the drifts are not moved by them, and a render on the host repeats exactly.
-
-**SWEEP** (FILTER ENVELOPE, K4; it took the chorus's retired MODE byte): the filter envelope raises OSC2's pitch, up only, by up to 48 semitones at the envelope's peak at 127, the depth squared so the low turn is fine (64: ~12). With SYNC on, OSC1 keeps the pitch and the sweep moves only the timbre: the hard-sync lead's scream at the start of a note that settles as the envelope decays (OberVave's ENV>O2, after the Prophet-5's POLY MOD). With SYNC off, OSC2's pitch cries up and falls back. HOME's OSC2 planet rises with it. BLEND: 0 OSC1 alone, 64 both at full level, 127 OSC2 alone. HOME's PITCH bends both by up to ±12 semitones (64 steps, eased over ~45 ms), added to MIDI's bend and the SMK-37's wheel; it is not part of a preset.
+PolyBLEP saw and pulse (OberVave's), each oscillator OFF, SAW, PULSE or BOTH (saw + pulse). One pulse width for both (WIDTH, EDIT). Footage 32′ 16′ 8′ 4′ on PRESETS (OSC1) and ALGORITHM (OSC2). OSC2: DETUNE ±50 cents (CHARACTER), hard sync to OSC1 (SEQ), the noise on its side of the mix. X-MOD: OSC2 modulates OSC1's frequency (linear FM). VINTAGE: each oscillator's slow drift and fixed offset, and a small cutoff offset; and every note struck from silence is a little different, as on an analog synth whose parts never sit still: its own draw of up to ±4 cents on each oscillator, ±1 semitone on the cutoff and ±10 % on the envelopes' times, all scaled by VINTAGE (at 0 none, bit for bit as before). A legato note keeps the draw. The draws come from a generator of their own, so the noise and the drifts are not moved by them, and a render on the host repeats exactly. BLEND: 0 OSC1 alone, 64 both at full level, 127 OSC2 alone. HOME's PITCH bends both by up to ±12 semitones (64 steps, eased over ~45 ms), added to MIDI's bend and the SMK-37's wheel; it is not part of a preset.
 
 ## Drive stage
 
@@ -110,7 +108,7 @@ Implemented in `firmware/src/helios_arp.h` (pure C, run by `cv_block` in the aud
 | Block | Parameters |
 | --- | --- |
 | OSC1 | Wave (off, saw, pulse, both), pulse width, footage 32′ 16′ 8′ 4′ |
-| OSC2 | Wave, footage, detune ±50 cents, hard sync to OSC1, X-MOD into OSC1, SWEEP (the filter envelope on its pitch) |
+| OSC2 | Wave, footage, detune ±50 cents, hard sync to OSC1, X-MOD into OSC1 |
 | Both | Glide |
 | Mixer | Blend, noise, VINTAGE |
 | Drive (HARMONICS) | Drive ×1–×16, bias |

@@ -10,8 +10,6 @@ own history is in Dinghy's changelog.
 
 **The voice**
 
-- SWEEP (FILTER ENVELOPE, K4): the filter envelope raises OSC2's pitch, up to +48 semitones. With SYNC on, the
-  screaming sync lead; with it off, OSC2 cries up and falls back.
 - The factory SYNC LEAD is out: its OSC2, synced at 4′, squealed like a ring modulator on high notes. CROSS MOD,
   DRONE and THROW LEAD move up to 04–06; a bank that stored SYNC LEAD keeps it.
 - LFO DLY (GLIDE NOISE, K3): on a note from silence the LFO waits, then fades in (up to 3 s), as a singer's vibrato.
@@ -22,6 +20,8 @@ own history is in Dinghy's changelog.
 - FILTER (CHARACTER) has a third type, HP: the 12 dB filter's high-pass.
 - MASTER, FX's third page: a DJ filter (low-pass left, high-pass right, off in the middle) and a compressor on the whole
   output. Settings, not a preset's (settings version 8).
+  Its page is a prism: the output's spectrum fanned out into rays, the filter darkening the ones it cuts, the
+  compressor narrowing the slit the light comes through.
 - The hall runs on the chip's second core (OberVave's, after X0X and Melodee), leaving the first more room for the
   voice and its effects; GLOBAL shows its time. It sounds the same: the block it runs late is taken off its
   pre-delay. If the second core does not start, the first does the work as before.

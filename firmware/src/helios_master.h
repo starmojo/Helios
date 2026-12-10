@@ -80,3 +80,35 @@ static void fx_master(int32_t *out, uint32_t n)
         }
     }
 }
+
+/* the page's prism (helios.c stage_master): the output split into MS_NB bands, ten band-passes 3/4 of an octave
+ * apart (82 Hz .. 8.9 kHz), at half rate on the sum of the sides; each band's peak since the screen last took it.
+ * Only while the page is up: nothing runs otherwise */
+#define MS_NB 10
+#define MS_N0 40                                /* the lowest band's note (82 Hz); MS_NS semitones apart */
+#define MS_NS 9
+static volatile uint32_t ms_ana_on;             /* (main loop) the page is up */
+static volatile uint32_t ms_band[MS_NB];        /* (ISR -> screen) each band's peak, the band-pass's output */
+static svf_coef_t ms_bc[MS_NB];
+static svf_state_t ms_bs[MS_NB];
+static void ms_analyse(const int32_t *out, uint32_t n)
+{
+    static uint32_t ready;
+    uint32_t i, k, pk[MS_NB] = {0};
+    if (!ms_ana_on) return;
+    if (!ready) {                               /* (at half rate a note is 12 semitones higher at full rate) */
+        for (k = 0; k < MS_NB; k++) svf_coef(&ms_bc[k], (MS_N0 + (int32_t)k * MS_NS + 12) << 8, 2200);   /* (Q ~1.9) */
+        ready = 1;
+    }
+    for (i = 0; i + 1u < n; i += 2u) {
+        int32_t x = (out[2u * i] + out[2u * i + 1u] + out[2u * i + 2u] + out[2u * i + 3u]) >> 5, lp, bp, hp, a;   /* (a
+                                                 * pair's mean, at an eighth: the band-pass's state stays linear) */
+        for (k = 0; k < MS_NB; k++) {
+            svf_step(&ms_bc[k], &ms_bs[k], x, &lp, &bp, &hp);
+            a = bp < 0 ? -bp : bp;
+            if ((uint32_t)a > pk[k]) pk[k] = (uint32_t)a;
+        }
+    }
+    for (k = 0; k < MS_NB; k++)
+        if (pk[k] > ms_band[k]) ms_band[k] = pk[k];
+}

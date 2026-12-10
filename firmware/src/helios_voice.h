@@ -44,9 +44,9 @@ enum {
     CP_VEL_AMP, CP_VEL_FLT, CP_VINTAGE, CP_VOLUME,
     CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX,   /* the echo (helios_fx.h) */
     CP_REV_SIZE, CP_REV_CHAR, CP_REV_MIX,       /* the hall (helios_hall.h); CHAR: its damping and its sway together */
-    CP_ENV_O2, CP_OLD_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* SWEEP: the filter envelope up OSC2's pitch (the chorus's
-                                                 * MODE's byte: its 0..2 is next to none); the phaser (helios_mod.h);
-                                                 * (the chorus's AMOUNT was here: its four buttons, CP_CHO_1..4) */
+    CP_OLD_ENV_O2, CP_OLD_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* (the chorus's MODE, then SWEEP, the filter
+                                                 * envelope on OSC2's pitch: out, the author; and the chorus's AMOUNT
+                                                 * was here: its four buttons, CP_CHO_1..4); the phaser (helios_mod.h) */
     CP_CHO_3,
     CP_TRM_RATE, CP_TRM_DEPTH, CP_TRM_SHAPE, CP_TRM_HARM,   /* the tremolo (helios_mod.h); HARM: SPREAD's byte, 1 on */
     CP_OLD_ROT_SPREAD, CP_PHS_SCRIPT, CP_OLD_ROT_REFL,   /* (the chorus's and phaser's MIX's bytes the rotary's;
@@ -93,7 +93,6 @@ static const cv_patch_t CV_HELIOS = {{
     [CP_PHS_SCRIPT] = 1, [CP_PHS_TYPE] = CPT_90, [CP_ROT_SPEED] = 13, [CP_ROT_AMT] = 0,   /* (13: 0.67 Hz, setBfree's slow) */
     [CP_ROT_DRIVE] = 0, [CP_ROT_BAL] = 64,
     [CP_BIAS] = 0,                              /* (the drive stage as it was: symmetric) */
-    [CP_ENV_O2] = 0,
 }, "HeliOS"};
 
 /* the oscillators' levels from MIX (OberVave's LEVEL 108 each at the centre: two saws peak just under the input
@@ -248,7 +247,7 @@ static void cv_block(void)
 {
     const uint8_t *pv = cv_p->v;
     uint32_t n, lo = 0, hi = 0, old, dest;
-    int32_t d, fenv, lfo, lfo_to, ld, p1, p2, kp, cut, vint = pv[CP_VINTAGE], a, velg, sus_f, sus_a, reso_k, vt, sw;
+    int32_t d, fenv, lfo, lfo_to, ld, p1, p2, kp, cut, vint = pv[CP_VINTAGE], a, velg, sus_f, sus_a, reso_k, vt;
 
     /* the notes: the first key starts the envelopes, more keys only move the oscillators (legato). KILL: silent
      * within this control block (the amp ramps to 0 over its 16 frames). ARP on: the voice plays its step instead */
@@ -324,15 +323,12 @@ static void cv_block(void)
     ld = (int32_t)pv[CP_LFO_DEPTH] * (int32_t)pv[CP_LFO_DEPTH] >> 7;   /* the depth, squared (fine where it is little) */
     dest = pv[CP_LFO_DEST];
     lfo_to = dest == CD_PITCH || dest == CD_PITCH2 ? (lfo * ld * 24) >> 15 : 0;
-    sw = (int32_t)pv[CP_ENV_O2] * (int32_t)pv[CP_ENV_O2] >> 7;   /* SWEEP, squared: up to +48 semitones at the
-                                                 * envelope's top (OberVave's ENV>O2, one way: a synced OSC2 howls up
-                                                 * and settles; unsynced, its pitch cries out at each note) */
     p1 = (cv.pitch16[0] >> 8) + d + CV_FOOT_SEMI[pv[CP_O1_FOOT] & 3u] * 256
        + ((CV_VINT_TUNE8[0] * vint) >> 7) + ((cv.drift[0] * vint) >> 10) + ((cv.nv_tune[0] * vint) >> 7)
        + (dest == CD_PITCH ? lfo_to : 0);
     p2 = (cv.pitch16[1] >> 8) + d + CV_FOOT_SEMI[pv[CP_O2_FOOT] & 3u] * 256 + ((int32_t)pv[CP_O2_FINE] - 64) * 2
        + ((CV_VINT_TUNE8[1] * vint) >> 7) + ((cv.drift[1] * vint) >> 10) + ((cv.nv_tune[1] * vint) >> 7)
-       + lfo_to + ((fenv * sw * 97) >> 15);
+       + lfo_to;
     cv.inc1 = pitch_inc(p1);
     cv.inc2 = pitch_inc(p2);
     {                                           /* (the screen's travel) */

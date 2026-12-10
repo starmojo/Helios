@@ -98,7 +98,6 @@ synth. The pages and their knobs, in the order of the signal:
 | | ENV AMT | Envelope amount: how far the filter envelope moves the cutoff, ±63. Up, each note opens and closes the filter (brighter attacks); down, it closes it (darker attacks); 0, the envelope does nothing. On the sun, the moon's corona grows wider and brighter with it. |
 | | PITCH | A bend of both oscillators, ±12 semitones; it stays where you leave it. |
 | FILTER ENVELOPE (ENV) | ATK, DEC, SUS | The filter envelope's shape. Its release is the amp's: a release of its own was not heard under the amp's. |
-| | SWEEP | The filter envelope also raises OSC2's pitch, up to +48 semitones. With SYNC (SEQ) on it is the screaming sync lead: the tone tears open at the start of each note and settles; with SYNC off, OSC2 cries up and falls back. |
 | FILTER MOD (ENV) | ENV AMT, KEY TRK | What moves the cutoff: the envelope amount (the same as HOME's K3); key tracking, how far the cutoff follows the keys (higher notes brighter). On the SMK-37 also VEL CUT and VEL AMP: velocity to the cutoff and to the level. |
 | AMP ENVELOPE (ENV) | ATK, DEC, SUS, REL | The level's envelope; REL is the filter's release too. Both envelopes start on the first key and run on while any key is down. |
 | LFO | RATE, SHAPE | 0.05–30 Hz; TRI, SAW, RAMP, SQR, S+H, RND. |

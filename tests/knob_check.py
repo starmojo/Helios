@@ -12,7 +12,7 @@ A choice (a wave, a shape, the slope): any two of its options 1.5 dB or more apa
 EXEMPT says why a knob skips SPREAD: the envelopes' times act within the meter's 46 ms frames over most of their turn
 (0.5 ms .. ~50 ms: heard as a click or a softness, not seen in a band's level), so their spread is the meter's, not
 theirs. A report: python3 tests/knob_check.py -v prints every knob's numbers; knob names after it check just those
-(python3 tests/knob_check.py -v SWEEP "LFO DELAY")."""
+(python3 tests/knob_check.py -v VINTAGE "LFO DELAY")."""
 import concurrent.futures
 import os
 import subprocess
@@ -38,7 +38,6 @@ P = {
     "FILTER ATTACK": (ENV, 2, 1, 0, [(HOME, 0, 3, 110)]),   # (the filter's envelope as far as ENV AMT lets it go)
     "FILTER DECAY": (ENV, 2, 2, 0, [(ENV, 2, 3, 0)]),
     "FILTER SUSTAIN": (ENV, 2, 3, 0, []),
-    "SWEEP": (ENV, 2, 4, 0, []),
     "KEY TRK": (ENV, 3, 2, 0, []),
     "FILTER": (EDIT, 2, 1, 3, []),
     "X-MOD": (EDIT, 2, 2, 0, []),

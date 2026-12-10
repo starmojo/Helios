@@ -21,8 +21,8 @@
  *              flashing with the left and the right level (the author: the whole sun dipping and leaning at a fast
  *              rate made one seasick)
  *   modulation the LFO moves what its destinations are: PITCH bobs the sun up and down, CUT moves the moon, PWM
- *              swings the pulse planets' lit part, PITCH 2 bobs OSC2's planet; SWEEP lifts OSC2's planet with the
- *              filter envelope. CHORUS sways the fine rays, PHASER sweeps two
+ *              swings the pulse planets' lit part, PITCH 2 bobs OSC2's planet.
+ *              CHORUS sways the fine rays, PHASER sweeps two
  *              dark notches round the corona, ROTARY turns a beacon: the long rays lit and longer on the drum's open
  *              side, turning with it (an eighth of its speed: calm even FAST); each by its depth
  *   REC        while REC throws (the echo, the tremolo or the rotary), the sun glows ember red, and cools back
@@ -378,9 +378,7 @@ static void sun_frame(uint32_t hold)
             sun.halo_n = 1 + (amt > 40 ? 5 : amt * 5 / 40);
         }
         sun.m_pw = dest == CD_PWM ? lfo * ld / 127 * 60 / 128 : 0;
-        sun.m_dy2 = (dest == CD_PITCH2 ? lfo * ld / 127 * 7 / 128 : 0)   /* (PITCH 2: OSC2's planet bobs, +-7 px; SWEEP
-                                                 * lifts it with the filter envelope, up to 8 px) */
-                  - (cv.fe.level >> 9) * ((int32_t)pv[CP_ENV_O2] * (int32_t)pv[CP_ENV_O2] >> 7) / (32768 * 126 / 8);
+        sun.m_dy2 = dest == CD_PITCH2 ? lfo * ld / 127 * 7 / 128 : 0;   /* (PITCH 2: OSC2's planet bobs, +-7 px) */
         sun.m_tl = 32767 - wl * td / 127;       /* (the pulsar's beams: each side's level) */
         sun.m_tr = 32767 - wr * td / 127;
         rt = cv_fx_throw || cv_trm_throw || cv_rot_throw ? 16 << 8 : 0;   /* REC: the ember, in fast, out slower */

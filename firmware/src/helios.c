@@ -16,7 +16,7 @@
  *   ARP        the arpeggiator on and its page (MODE, RATE, OCTAVES, GATE); on its page, ARP off again
  *   HOME GLO   the pages: HOME the sun, GLO the settings (GLOBAL, BACKLIGHT, OUTPUT)
  *   FX         ECHO, HALL REVERB, MASTER (the DJ filter and the compressor), a page a press (SELECT too)
- *   ENV        AMP ENVELOPE, FILTER ENVELOPE (and SWEEP), FILTER MOD
+ *   ENV        AMP ENVELOPE, FILTER ENVELOPE, FILTER MOD
  *   LFO        LFO (rate, shape, target, depth), CHORUS, PHASER, TREMOLO, ROTARY
  *   EDIT       OSCILLATORS, CHARACTER, GLIDE NOISE (and LFO DELAY), HARMONICS (the drive stage)
  *   MASTER     the volume (platform.c); MIDI CC 7 too
@@ -122,6 +122,7 @@ static void app_audio(int32_t *out, uint32_t n)
     if (cv_mono)                                /* OUTPUT MONO: both sides the sum (one cable, either jack) */
         for (i = 0; i < n; i++) out[2u * i] = out[2u * i + 1u] = (out[2u * i] + out[2u * i + 1u]) >> 1;
     fx_master(out, n);                          /* MASTER: the DJ filter and the compressor, over everything */
+    ms_analyse(out, n);                         /* (its page's prism: only while it is up) */
     vol = midi_vol_q15();
     for (i = 0; i < 2u * n; i++)                /* the output stage: CC 7, then a gentle tanh, never a hard clip */
         out[i] = softclip((int32_t)(((int64_t)clampi(out[i], -262144, 262143) * vol) >> 15));
@@ -444,7 +445,7 @@ static const uint8_t KP[NPG][4] = {
     [PG_ECHO] = {CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX},
     [PG_HALL] = {CP_REV_SIZE, CP_REV_CHAR, NCP, CP_REV_MIX},   /* (the author: the mix is always K4) */
     [PG_MAST] = {KV_MFILT, NCP, NCP, KV_MCOMP},   /* (how much: K4) */
-    [PG_AENV] = {CP_AA, CP_AD, CP_AS, CP_AR}, [PG_FENV] = {CP_FA, CP_FD, CP_FS, CP_ENV_O2},   /* (its release: AMP's) */
+    [PG_AENV] = {CP_AA, CP_AD, CP_AS, CP_AR}, [PG_FENV] = {CP_FA, CP_FD, CP_FS, NCP},   /* (its release: AMP's) */
 #if BOARD_SMK37
     [PG_DEPTH] = {CP_FENV_AMT, CP_KEYTRK, CP_VEL_FLT, CP_VEL_AMP},
 #else                                           /* (the FM-1's keys have no velocity: VEL F and VEL A hidden, the author;
@@ -761,9 +762,6 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t
     case CP_O1_PW: put_u(s, (2u * v + 1u) * 100u / 256u); break;   /* the duty, % */
     case CP_SYNC: put(s, v ? "ON" : "OFF"); break;
     case CP_FTYPE: put(s, FTYPE_NAME[v % 3u]); break;   /* (the slope: two poles or four; or the high-pass) */
-    case CP_ENV_O2:                             /* SWEEP: how far up OSC2 goes at the envelope's top, semitones */
-        if (v) put(put_u(put(s, "+"), ((v * v) >> 7) * 97u / 256u), " ST"); else put(s, "OFF");
-        break;
     case CP_LFO_DELAY:                          /* LFO DELAY: the time before the LFO comes in (and as long to come up) */
         if (v) put_time(s, (v * v * LFO_DLY_MAX / 16129u) * 16000u / 441u * 10u); else put(s, "OFF");
         break;
@@ -1297,31 +1295,81 @@ static void stage_rot(void)
 /* GLIDE NOISE: above, GLIDE: a note's pitch on its way up to the next (the line over it), over 5 ms .. 5 s on a log
  * scale (ticks at 10 ms, 100 ms, 1 s), a gilt point where it lands (within 5 %); OFF a jump at the start. Below,
  * NOISE: the hiss, as tall and as bright as its level in the voice, flat at 0 */
-/* MASTER: FILTER's response over the audio band (20 Hz .. 18 kHz, left to right; flat and bronze when off, the cut
- * side falling 12 dB an octave in gold), and under it COMP's gain now: a gilt bar right of the middle for the level
- * made up, left for the level taken (up to 12 dB a side) */
+/* MASTER: a prism (the author's pick of three). From a small sun at the left a beam goes through a slit into a
+ * prism and fans out into the output's spectrum, MS_NB rays, the bass at the bottom and the highs at the top, each as
+ * bright as its band sounds now (helios_master.h ms_analyse), photons running out along the lit ones. FILTER: the
+ * rays its cut takes go dark (a dashed bronze line where nothing passes), a dotted gilt ray where it cuts. COMP: the
+ * slit narrows as the compressor takes the level (9 px open .. 2 px at 12 dB taken), the beam through it brighter;
+ * its gain in dB under it; open and bronze when COMP is off */
+#define PR_CY 84                                /* the beam's height; the prism's apex and base */
+static int32_t pr_face_x(int32_t y, int32_t side) { return 100 + side * (y - 34) * 34 / 100; }   /* (its faces) */
+static int32_t pr_end_y(int32_t f16) { return 152 - f16 * 15 / 16; }   /* (ray f16 / 16's end, at the right) */
 static void stage_master(void)
 {
-    int32_t f = (int32_t)set.m_filt, dj = f - 64, ad = dj < 0 ? -dj : dj, on = ad >= 2, x, y, px = 0, py = 0, top = 34;
-    int32_t n = dj < 0 ? 34099 - ad * 395 : 3968 + ad * 395, gdb, w;   /* (the break, Q8 notes: helios_master.h) */
+    static int32_t ray[MS_NB];                  /* each ray's brightness, 0 .. 16 x 16 (up fast, down slower) */
+    int32_t dj = (int32_t)set.m_filt - 64, ad = dj < 0 ? -dj : dj, on = ad >= 2, k, j, x, y, w, gr, lit;
+    int32_t n = dj < 0 ? 34099 - ad * 395 : 3968 + ad * 395;   /* (the cut, Q8 notes: helios_master.h) */
+    int32_t gdb = (log2_q16((uint32_t)ms_gr) - (14 << 16)) * 6 / 65536, sum = 0;   /* (the gain now, dB) */
+    uint32_t t = fm1_ms;
     char s[20];
-    g_axis(top);                                /* (0 dB) */
-    for (x = 0; x <= G_W; x += 2) {
-        int32_t nx = 3968 + x * (34099 - 3968) / G_W, d = (nx - n) / 256, db = 0;   /* (semitones from the break) */
-        if (on) db = dj < 0 ? (d > 0 ? -d : 0) : (d < 0 ? d : 0);   /* (12 dB an octave: a dB a semitone) */
-        y = clampi(top - db, top, top + 60);
-        if (x) g_line(G_X0 + px, py, G_X0 + x, y, on ? C_GOLD : C_BRONZE);
-        px = x; py = y;
+    for (k = 0; k < MS_NB; k++) {               /* the bands: 6 dB a step of 1 / 16 over 60 dB, from the analyser */
+        uint32_t pk = ms_band[k];
+        int32_t b = pk ? clampi((log2_q16(pk) - (14 << 16) + (10 << 16)) * 16 / (10 << 16), 0, 16) * 16 : 0;
+        ms_band[k] = 0;
+        ray[k] = b > ray[k] ? b : ray[k] - (ray[k] + 7) / 8;
+        sum += ray[k];
     }
-    if (on) g_bead(G_X0 + (n - 3968) * G_W / (34099 - 3968), top);
-    cv_text(G_X0, top + 64, &FONT_S, "20HZ", C_BRONZE);
-    cv_text(G_X0 + G_W - text_w(&FONT_S, "18K"), top + 64, &FONT_S, "18K", C_BRONZE);
-    gdb = (log2_q16((uint32_t)ms_gr) - (14 << 16)) * 6 / 65536;   /* (the gain now, dB) */
-    cv_rect(G_X0 + G_W / 2, top + 94, 1, 14, C_HATCH);
-    w = clampi(gdb, -12, 12) * (G_W / 2) / 12;
-    if (set.m_comp && w) cv_rect(w > 0 ? G_X0 + G_W / 2 : G_X0 + G_W / 2 + w, top + 97, w > 0 ? w : -w, 8, C_GILT);
-    if (set.m_comp) put(put_i(s, gdb), " DB"); else put(s, "COMP OFF");
-    cv_text(120 - text_w(&FONT_S, s) / 2, top + 112, &FONT_S, s, set.m_comp ? C_SAND : C_BRONZE);
+    lit = clampi(sum / (MS_NB * 16), 0, 16);
+    gr = set.m_comp ? clampi(-gdb, 0, 12) : 0;
+    w = 9 - gr * 7 / 12;                        /* the slit, px */
+    /* the sun and the beam to the prism's left face, through the slit at x 46 */
+    for (y = -w / 2; y <= w / 2; y++) {
+        int32_t yy = PR_CY + y;
+        uint16_t c = mix565(C_GROUND, mix565(C_GOLD, C_GILT, (uint32_t)gr), (uint32_t)clampi(5 + lit * 11 / 16 + gr / 2, 0, 16));
+        cv_line(22, yy, pr_face_x(yy, -1), yy, c);
+    }
+    disc(16, PR_CY, 7, C_GILT, C_GOLD);
+    cv_rect(45, PR_CY - 30, 3, 30 - w / 2 - 1, set.m_comp ? C_GOLD : C_HATCH);   /* the slit's jaws */
+    cv_rect(45, PR_CY + w / 2 + 2, 3, 30 - w / 2 - 1, set.m_comp ? C_GOLD : C_HATCH);
+    if (set.m_comp) {
+        put(put_i(s, gdb), " DB");
+        cv_text(46 - text_w(&FONT_S, s) / 2, PR_CY + 36, &FONT_S, s, C_SAND);
+    }
+    /* the rays, inside the glass a little apart, then fanned out */
+    for (k = 0; k < MS_NB; k++) {
+        int32_t oy = PR_CY + (MS_NB - 1 - 2 * k) * 3 / 2, ox = pr_face_x(oy, 1), ey = pr_end_y(k * 16), ex = 236;
+        int32_t nk = (MS_N0 + k * MS_NS) << 8, d = (nk - n) / 256, att = 0, b = ray[k] / 16;
+        uint32_t tone = (uint32_t)k * 16u / (MS_NB - 1u);
+        uint16_t col = mix565(mix565(C_GOLD, C_BRONZE, 7u), C_GILT, tone);
+        if (on) att = dj < 0 ? (d > 0 ? d : 0) : (d < 0 ? -d : 0);   /* (12 dB an octave: a dB a semitone) */
+        cv_line(pr_face_x(PR_CY, -1), PR_CY, ox, oy, mix565(C_GROUND, col, 3u + (uint32_t)b / 2u));
+        if (att >= 18) {                        /* (all but gone: the glass only, dashed) */
+            for (j = 0; j < 16; j += 2)
+                cv_line(ox + (ex - ox) * j / 16, oy + (ey - oy) * j / 16, ox + (ex - ox) * (j + 1) / 16,
+                        oy + (ey - oy) * (j + 1) / 16, C_HATCH);
+        } else {
+            uint16_t c = mix565(C_GROUND, col, (uint32_t)clampi(3 + b * 13 / 16 - att / 2, 2, 16));
+            cv_line(ox, oy, ex, ey, c);
+            if (b > 8) cv_line(ox, oy + 1, ex, ey + 1, c);   /* (a loud band: a broader ray, a spark where it lands) */
+            if (b > 4) cv_rect(ex - 2, ey - 1, 3, 3, mix565(C_GROUND, C_GILT, (uint32_t)b));
+        }
+        if (b > 3 && att < 18) for (j = 0; j < 3; j++) {   /* photons, quicker for the highs */
+            uint32_t ph = (t * (40u + (uint32_t)k * 6u) / 64u + (uint32_t)j * 341u + (uint32_t)k * 97u) % 1024u;
+            x = ox + (ex - ox) * (int32_t)ph / 1024;
+            y = oy + (ey - oy) * (int32_t)ph / 1024;
+            cv_rect(x - 1, y - 1, 2, 2, mix565(C_GROUND, C_GILT, (uint32_t)clampi(b, 0, 16)));
+        }
+    }
+    /* the prism over them: its three edges, gold, and a faint inner edge */
+    cv_line(100, 34, 66, 134, C_GOLD); cv_line(100, 34, 134, 134, C_GOLD); cv_line(66, 134, 134, 134, C_GOLD);
+    cv_line(100, 44, 73, 128, C_HATCH); cv_line(73, 128, 127, 128, C_HATCH);
+    if (on) {                                   /* where FILTER cuts: a dotted gilt ray */
+        int32_t f16 = clampi((n - (MS_N0 << 8)) * 16 / (MS_NS << 8), 0, (MS_NB - 1) * 16);
+        int32_t oy = PR_CY + ((MS_NB - 1) * 16 - 2 * f16) * 3 / 32, ox = pr_face_x(oy, 1), ey = pr_end_y(f16);
+        for (j = 2; j < 32; j += 2)
+            cv_rect(ox + (236 - ox) * j / 32, oy + (ey - oy) * j / 32, 2, 2, C_GILT);
+        g_bead(234, ey);
+    }
 }
 static void stage_glide(void)
 {
@@ -1761,6 +1809,7 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
         cv_blit(0, 0);
         return;
     }
+    ms_ana_on = page == PG_MAST;                /* (MASTER's prism: the analyser runs only while it is up) */
     switch (page) {
     case PG_HOME: sun_frame(hold); stage_overlay(foot_lit); break;
     case PG_ECHO: stage_echo(); break;
@@ -1803,7 +1852,7 @@ static void draw_strip(uint32_t page, uint32_t browse, uint32_t cpu_show)
 {
     static const char *const LAB[NPG][4] = {   /* (whole words, the author: a column is 58 px, 7 letters) */
         {"CUTOFF", "RESO", "ENV AMT", "PITCH"}, {"CHANNEL", "SYNC", "TEMPO", ""}, {"TIME", "REPEATS", "TONE", "MIX"},
-        {"SIZE", "AIR", "", "MIX"}, {"FILTER", "", "", "COMP"}, {"ATK", "DEC", "SUS", "REL"}, {"ATK", "DEC", "SUS", "SWEEP"},
+        {"SIZE", "AIR", "", "MIX"}, {"FILTER", "", "", "COMP"}, {"ATK", "DEC", "SUS", "REL"}, {"ATK", "DEC", "SUS", ""},
         {"ENV AMT", "KEY TRK", BOARD_SMK37 ? "VEL CUT" : "", BOARD_SMK37 ? "VEL AMP" : ""},
         {"RATE", "SHAPE", "TARGET", "DEPTH"}, {"MODE 1", "MODE 2", "MODE 3", "MODE 4"},
         {"RATE", "TYPE", "SCRIPT", "AMOUNT"},
