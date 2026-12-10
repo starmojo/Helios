@@ -6,39 +6,60 @@
 /* Helios: chorus, phaser, tremolo and rotary, after the voice and before the echo (specs/voice.md). They make the
  * mono voice stereo.
  *
- *   CHORUS   a string ensemble's BBD chorus (the Boss CE-1's line, as the Juno's I, II and I+II buttons have it): two
- *            taps around 3.5 ms swept by one triangle in antiphase, left and right, each through a BBD's dark filter.
- *            MODE I 0.51 Hz and II 0.86 Hz sweeping 1.7 .. 5.3 ms, I+II 9.75 Hz sweeping 3.3 .. 3.7 ms (a fast
- *            shimmer); AMOUNT the wet (0 .. a half on top of the dry, full at 64) and the sweep (a quarter .. all)
+ *   CHORUS   a dimension chorus, as the TC Electronic 3rd Dimension has it (after the Boss DC-2 Dimension C, itself
+ *            the Roland SDD-320 Dimension D's): four buttons, 1 just a bit .. 4 the most, any of them together (the
+ *            author: four switches, simple). Two taps swept by one triangle in antiphase, left and right, each a BBD
+ *            (an 80 Hz high-pass in, a dark filter out), mixed with the dry: L = dry + A, R = dry + B, so the sweep
+ *            never moves the middle (the Dimension's "motionless" chorus). The buttons are the SDD-320's modes
+ *            (Florian Anwander's table, florian-anwander.de/roland_string_choruses): 1 10 ms +-2.0 ms at 0.25 Hz,
+ *            2 7.5 +-2.5 ms 0.25 Hz, 3 7.5 +-1.5 ms 0.5 Hz, 4 as 3 with the dry 10 dB down on its own side (-3.6 dB of
+ *            a mono voice's); together: the delays' and rates' mean, the swings added as powers (two buttons more
+ *            than either, all four +-3.8 ms: TC's "quite substantial"). None: off
  *   PHASER   after the MXR Phase 95: TYPE 45 (two all-pass stages: one notch) or 90 (four: two); SCRIPT on, the early
  *            script-logo pedal: no feedback, smooth; off, the block-logo one: feedback 0.45, the notches deeper and the
  *            peaks between them ringing. RATE (the LFO's scale, 0.05 .. 30 Hz); AMOUNT the blend (dry .. (dry +
  *            all-passed) / 2, full at 64) and the sweep's width (none .. all of 150 Hz .. 4.8 kHz) together
  *
- *   TREMOLO  RATE 0.5 .. 20 Hz; DEPTH how far the level dips (to silence at 127); SHAPE SINE or CHOP (a hard
- *            square: on, off); SPREAD the right side's phase: 0 with the left (a tremolo), 127 against it (an
- *            auto-pan). REC held, when REC is set to the tremolo, dips by cv_trm_thr instead (DEPTH stays)
+ *   TREMOLO  RATE 0.5 .. 20 Hz; DEPTH how far the level dips (to silence at 127); SHAPE SINE, CHOP (a hard
+ *            square: on, off) or SAW (the level falls through each cycle and jumps back up); HARMONIC on: the brownface amps' harmonic tremolo (as JHS's pedals have it): the sound
+ *            split at 600 Hz (one pole, the two halves summing back to the whole), the lows dipping while the highs
+ *            swell and the other way round, so the tone moves more than the level. REC held, when REC is set to the
+ *            tremolo, dips by cv_trm_thr instead (DEPTH stays)
  *
  *   ROTARY   setBfree's Leslie, horn and drum (below fx_rot's comment)
  *
- * AMOUNT or DEPTH 0: nothing runs (bit for bit the dry voice); one step up is a breath of it, not the whole effect
+ * AMOUNT or DEPTH 0, the chorus's buttons all off: nothing runs (bit for bit the dry voice); one step up is a breath of it, not the whole effect
  * (DEPTH was a switch: 48 % of the phaser's change came on its first step). A mix glides (~6 ms); from 0 the state
  * starts from rest. */
 #pragma once
 
-static volatile uint32_t cv_mono;              /* (main loop) GLOBAL's OUTPUT is MONO: the rotary's mics together, the
-                                                 * tremolo not panning; the output stage sums the sides */
+static volatile uint32_t cv_mono;              /* (main loop) GLOBAL's OUTPUT is MONO: the rotary's mics together; the
+                                                 * output stage sums the sides */
 
-#define CHO_N 512u                              /* the chorus's line: 11.6 ms */
-#define CHO_C 154                               /* its taps' middle: 3.5 ms */
+#define CHO_N 1024u                             /* the chorus's line: 23 ms (its taps reach 12 ms) */
 #define PH_ST 4u                                /* all-pass stages a side at most: two notches */
 static int16_t cho_mem[CHO_N] __attribute__((section(".pool")));
 static line_t cho = {cho_mem, CHO_N, 0};
 static uint32_t cho_ph, ph_ph;                  /* the sweeps' phases (the screen reads them) */
 static int32_t cho_w, ph_w;                     /* the wet shares now, Q15 */
-static int32_t ph_x[2][PH_ST], ph_y[2][PH_ST], ph_fb[2], cho_lp[2];
-static const uint16_t CHO_HZ100[3] = {51, 86, 975};   /* MODE I, II, I+II: the sweep's rate, Hz x 100 */
-static const uint8_t CHO_SW[3] = {82, 82, 9};   /* and its swing, samples either side of CHO_C */
+static int32_t ph_x[2][PH_ST], ph_y[2][PH_ST], ph_fb[2], cho_lp[2], cho_hp;
+static int32_t cho_c, cho_sw, cho_gd = 32767;   /* the taps' middle and swing now (Q16 samples, glide), the dry's gain */
+static uint32_t cho_inc;                        /* the sweep's step now */
+/* the buttons' sets, by their bits (1 = button 1 .. 8 = button 4; the comment at the top: means and powers, worked out
+ * from the SDD-320's modes): the taps' middle and swing in 1/16 sample, the sweep's phase step (2^32 Hz / 44100) */
+static const uint16_t CHO_MID[16] = {0, 7056, 5292, 6174, 5292, 6174, 5292, 5880, 5292, 6174, 5292, 5880, 5292, 5880, 5292, 5733};
+static const uint16_t CHO_SWG[16] = {0, 1411, 1764, 2259, 1058, 1764, 2057, 2495, 1058, 1764, 2057, 2495, 1497, 2057, 2313, 2710};
+static const uint16_t CHO_INC[16] = {0, 24348, 24348, 24348, 48696, 36522, 36522, 32464, 48696, 36522, 36522, 32464, 48696, 40580, 40580, 36522};
+static inline uint32_t cp_on(uint32_t v) { return v == 1u; }   /* a switch's byte (an older preset's other value: off) */
+static uint32_t cho_bits(const uint8_t *pv)     /* the chorus's buttons down */
+{
+    return cp_on(pv[CP_CHO_1]) | cp_on(pv[CP_CHO_2]) << 1 | cp_on(pv[CP_CHO_3]) << 2 | cp_on(pv[CP_CHO_4]) << 3;
+}
+static uint32_t cho_vis(const uint8_t *pv)      /* how much chorus, 0 .. 127, for the screen (by its swing) */
+{
+    uint32_t b = cho_bits(pv);
+    return b ? 40u + CHO_SWG[b] * 87u / 2710u : 0u;
+}
 
 /* the stages' coefficient a (Q14) for a break of 150 Hz * 2^(5 i / 32): a = (g - 1) / (g + 1), g = tan(pi f / fs) */
 static const int16_t PH_A[33] = {
@@ -90,26 +111,42 @@ static inline int32_t ph_side(uint32_t c, int32_t x, int32_t a, int32_t fbk, uin
 static void fx_mod(int32_t *out, uint32_t n)
 {
     const uint8_t *pv = cv_p->v;
-    uint32_t i, ca = pv[CP_CHO_AMT], pa = pv[CP_PHS_AMT];
-    int32_t cw_t = ca >= 64u ? 16512 : (int32_t)ca * 258, pw_t = ph_wet(pa);   /* the wet shares, Q15 (the chorus's
-                                                 * full at 64: a half on top of the dry) */
-    uint32_t md = pv[CP_CHO_MODE] <= CC_I_II ? pv[CP_CHO_MODE] : CC_I, inc = CHO_HZ100[md] * 974u;   /* (2^32 / 44100 /
-                                                 * 100) */
+    uint32_t i, cb = cho_bits(pv), pa = pv[CP_PHS_AMT];
+    int32_t cw_t = cb ? 23170 : 0, gd_t = cb & 8u ? 15467 : 23170, pw_t = ph_wet(pa);   /* the wet shares, Q15 (the
+                                                 * chorus's dry and wet -3 dB each: the level of the dry alone; button
+                                                 * 4: the dry -3.6 dB more) */
+    if (cb) cho_inc = CHO_INC[cb];
     if (cw_t || cho_w) {
-        int32_t dk = (int32_t)CHO_SW[md] * (32 + (int32_t)ca * 96 / 127) / 4;   /* x the triangle's +-2048: Q16 samples */
-        if (!cho_w) { memset(cho_mem, 0, sizeof cho_mem); cho.w = 0; cho_lp[0] = cho_lp[1] = 0; }
+        int32_t c_t = cb ? (int32_t)CHO_MID[cb] << 12 : cho_c, s_t = cb ? (int32_t)CHO_SWG[cb] << 12 : cho_sw;
+        if (!cho_w) {                           /* (from rest: the line full of the first sample, so the taps read on
+                                                 * from it without a step) */
+            int16_t v0 = (int16_t)clampi(out[0] >> 1, -32768, 32767);
+            for (i = 0; i < CHO_N; i++) cho_mem[i] = v0;
+            cho.w = 0; cho_hp = 0; cho_lp[0] = cho_lp[1] = v0; cho_c = c_t; cho_sw = s_t; cho_gd = 32767;
+        }
+        if (!cw_t) gd_t = 32767;
         for (i = 0; i < n; i++) {
-            int32_t x = out[2u * i], bl = (CHO_C << 16) + tri_q(cho_ph) * dk, br = (CHO_C << 16) + tri_q(cho_ph + 0x80000000u) * dk;
+            int32_t x = out[2u * i], t = tri_q(cho_ph), bl, br, y;
+            cho_c += (c_t - cho_c) >> 14;       /* (a button: the taps glide there, ~0.4 s, a tape's slur
+                                                 * of a few cents, no click) */
+            cho_sw += (s_t - cho_sw) >> 14;
+            bl = cho_c + (int32_t)(((int64_t)t * cho_sw) >> 11);
+            br = cho_c - (int32_t)(((int64_t)t * cho_sw) >> 11);
             cho_w += (cw_t - cho_w) >> 8;
             if (cw_t - cho_w < 256 && cho_w - cw_t < 256) cho_w = cw_t;
-            cho_ph += inc;
-            line_write(&cho, x >> 1);           /* (at a half: headroom in 16 bits) */
+            cho_gd += (gd_t - cho_gd) >> 8;
+            if (gd_t - cho_gd < 256 && cho_gd - gd_t < 256) cho_gd = gd_t;
+            cho_ph += cho_inc;
+            cho_hp += ((x >> 1) - cho_hp) * 373 >> 15;   /* (the 80 Hz high-pass into the BBDs) */
+            line_write(&cho, (x >> 1) - cho_hp);   /* (at a half: headroom in 16 bits) */
             cho_lp[0] += ((cho_read_h(bl) - cho_lp[0]) * 22300) >> 15;   /* (the BBD's filter: ~8 kHz) */
             cho_lp[1] += ((cho_read_h(br) - cho_lp[1]) * 22300) >> 15;
-            out[2u * i] += ((cho_lp[0] << 1) * (cho_w >> 7)) >> 8;
-            out[2u * i + 1u] += ((cho_lp[1] << 1) * (cho_w >> 7)) >> 8;
+            y = (int32_t)(((int64_t)x * cho_gd) >> 15);
+            out[2u * i] = y + (((cho_lp[0] << 1) * (cho_w >> 7)) >> 8);
+            out[2u * i + 1u] = y + (((cho_lp[1] << 1) * (cho_w >> 7)) >> 8);
         }
-    } else cho_ph += inc * n;
+        if (!cho_w) cho_gd = 32767;
+    } else cho_ph += cho_inc * n;
     if (pw_t || ph_w) {
         uint32_t q = ph_ph + (n >> 1) * (LFO_INC[pv[CP_PHS_RATE] & 127u] / CTL);   /* (a block at a time, at its middle) */
         int32_t a0 = ph_coef(ph_place(q, pa)), a1 = ph_coef(ph_place(q - 0x40000000u, pa)), fbk = ph_fbk(pv);
@@ -128,13 +165,15 @@ static void fx_mod(int32_t *out, uint32_t n)
 
 /* ---- the tremolo: the level dipped by a wave, each side by its own phase; after the chorus and the phaser */
 static uint32_t trm_ph;                         /* its phase (the screen reads it) */
-static int32_t trm_d, trm_gl = 32767, trm_gr = 32767;   /* the depth now (glides), the two gains now (Q15) */
+static int32_t trm_d, trm_gl = 32767, trm_gh = 32767, trm_lo[2];   /* the depth now (glides); the lows' and the highs'
+                                                 * gains now (Q15; one, HARMONIC off); the split's low-passes */
 static volatile uint32_t cv_trm_throw;          /* (main loop) REC held, set to the tremolo */
 static volatile uint32_t cv_trm_thr = 127;      /* (main loop) the depth while REC holds it, 0..127 */
 static uint32_t mod_trm_hz100(uint32_t v) { return 50u + v * v * 1950u / 16129u; }   /* RATE -> Hz x 100: 0.5 .. 20 */
 static int32_t trm_dip(uint32_t ph, uint32_t sh)   /* how far the wave dips the level now, 0..32767 */
 {
     int32_t s;
+    if (sh == CM_SAW) return (int32_t)(ph >> 17);   /* (the jump back: the gains' slew rounds it) */
     s = sine(ph);
     if (sh == CM_CHOP) s = clampi(s * 64, -32767, 32767);   /* (the gains' slew, ~0.7 ms, rounds its edges: no click) */
     return (32767 - s) >> 1;
@@ -142,24 +181,29 @@ static int32_t trm_dip(uint32_t ph, uint32_t sh)   /* how far the wave dips the 
 static void fx_trem(int32_t *out, uint32_t n)
 {
     const uint8_t *pv = cv_p->v;
-    uint32_t i, sh = pv[CP_TRM_SHAPE], inc = mod_trm_hz100(pv[CP_TRM_RATE]) * 974u;   /* (2^32 / 44100 / 100) */
-    int32_t d_t = (int32_t)(cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH]) * 258, sp = cv_mono ? 0 : pv[CP_TRM_SPREAD];   /* (MONO: no pan) */
-    if (!d_t && !trm_d && trm_gl == 32767 && trm_gr == 32767) { trm_ph += inc * n; return; }   /* (off: the dry) */
+    uint32_t i, c, sh = pv[CP_TRM_SHAPE], inc = mod_trm_hz100(pv[CP_TRM_RATE]) * 974u, harm = cp_on(pv[CP_TRM_HARM]);   /* (2^32 /
+                                                 * 44100 / 100) */
+    int32_t d_t = (int32_t)(cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH]) * 258;
+    if (!d_t && !trm_d && trm_gl == 32767 && trm_gh == 32767) { trm_ph += inc * n; return; }   /* (off: the dry) */
     for (i = 0; i < n; i++) {
-        int32_t wl, wr, gl, gr;
+        int32_t w, gl, gh;
         trm_d += (d_t - trm_d) >> 8;
         if (d_t - trm_d < 256 && trm_d - d_t < 256) trm_d = d_t;
         trm_ph += inc;
-        wl = trm_dip(trm_ph, sh);
-        wr = wl + (((trm_dip(trm_ph + 0x80000000u, sh) - wl) * sp) >> 7);
-        gl = 32767 - ((wl * trm_d) >> 15);
-        gr = 32767 - ((wr * trm_d) >> 15);
+        w = trm_dip(trm_ph, sh);
+        gl = 32767 - ((w * trm_d) >> 15);
+        gh = harm ? 32767 - (((32767 - w) * trm_d) >> 15) : gl;   /* (HARMONIC: the highs against the lows) */
         trm_gl += (gl - trm_gl) >> 5;           /* (~0.7 ms: a square or a saw's edge without a click) */
-        trm_gr += (gr - trm_gr) >> 5;
+        trm_gh += (gh - trm_gh) >> 5;
         if (gl - trm_gl < 32 && trm_gl - gl < 32) trm_gl = gl;
-        if (gr - trm_gr < 32 && trm_gr - gr < 32) trm_gr = gr;
-        out[2u * i] += (out[2u * i] * ((trm_gl - 32767) >> 3)) >> 12;   /* (at 32767: the dry exactly) */
-        out[2u * i + 1u] += (out[2u * i + 1u] * ((trm_gr - 32767) >> 3)) >> 12;
+        if (gh - trm_gh < 32 && trm_gh - gh < 32) trm_gh = gh;
+        for (c = 0; c < 2u; c++) {
+            int32_t x = out[2u * i + c], lo;
+            trm_lo[c] += ((x - trm_lo[c]) >> 4) * 2797 >> 11;   /* (the split: one pole at 600 Hz, 0.0855) */
+            lo = trm_lo[c];
+            out[2u * i + c] = x + ((lo * ((trm_gl - 32767) >> 3)) >> 12) + (((x - lo) * ((trm_gh - 32767) >> 3)) >> 12);   /* (at
+                                                 * 32767: the dry exactly) */
+        }
     }
 }
 

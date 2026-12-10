@@ -3,15 +3,17 @@
 # dry: both off
 200 keys 0x80
 1700 keys 0
-# LFO twice: the CHORUS page; K4 AMOUNT up to 90
+# LFO twice: the CHORUS page; buttons 2 and 3 on (K2, K3)
 2000 btn 5
 2100 btn 5
-2200 enc 5 90
+2200 enc 3 1
+2250 enc 4 1
 2400 keys 0x80
 3300 shot
 3900 keys 0
-# the chorus's AMOUNT back to 0; LFO again: the PHASER page, K4 AMOUNT up to 100, K1 its rate up (~1 Hz)
-4200 enc 5 -90
+# the chorus's buttons off; LFO again: the PHASER page, K4 AMOUNT up to 100, K1 its rate up (~1 Hz)
+4200 enc 3 -1
+4210 enc 4 -1
 4250 btn 5
 4300 enc 5 100
 4350 enc 2 25

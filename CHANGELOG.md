@@ -23,9 +23,10 @@ and a later release may not read this one's presets.
   curve, so an interval grows its root below the chord, over the whole turn at any drive).
 - CHARACTER (EDIT's second page, after OSCILLATORS): the filter's slope; X-MOD, OSC2 modulating OSC1's frequency, the clangy, growling
   side of the voice; VINTAGE, the oscillators' slow drift; DETUNE, OSC2's.
-- An LFO (six shapes) with one DEPTH to one TARGET: pitch, cutoff, pulse width or the amp; a string ensemble's
-  chorus (the CE-1's line with the Juno's I, II and I+II); a phaser after the MXR Phase 95 (45 or 90, SCRIPT); each
-  with one AMOUNT that grows from a breath to the whole effect; a tremolo (SINE or CHOP); a Leslie, setBfree's as R-Jeb's setBfree-fm1
+- An LFO (six shapes) with one DEPTH to one TARGET: pitch, cutoff, pulse width or the amp; a dimension chorus
+  with four switches, as TC Electronic's 3rd Dimension has them (the Roland Dimension D's modes, any together); a phaser
+  after the MXR Phase 95 (45 or 90, SCRIPT, one AMOUNT that grows from a breath to the whole effect); a tremolo (SINE,
+  CHOP or SAW; HARMONIC, the lows and the highs pulsing against each other); a Leslie, setBfree's as R-Jeb's setBfree-fm1
   runs it on this chip (horn and drum, their Doppler, the horn's beam, the cabinet's reflections), on one page: SPEED
   (0.5–8 Hz, spinning up and down to it), BALANCE (EVEN in the middle), the amp's DRIVE, AMOUNT; a lo-fi echo whose time
   moves like a tape motor; a warm hall (SIZE 0.9–9.4 s, AIR from dark and still to bright and alive, MIX).
@@ -59,7 +60,7 @@ and a later release may not read this one's presets.
 - MIDI over USB and the TRS jack: notes, pitch bend, mod wheel (vibrato), sustain pedal, CC 7 volume, CC 74 cutoff,
   CC 71 resonance, CC 5 glide, and the MIDI clock. The FM-1 is also a USB audio input.
 - GLO: MIDI channel, clock sync, tempo, click; again the panel's backlight; again OUTPUT, STEREO or MONO (the sum on
-  both jacks, for one cable: the rotary's mics together, the tremolo not panning). OCT− and OCT+ together: a scale guide that
+  both jacks, for one cable: the rotary's mics together). OCT− and OCT+ together: a scale guide that
   lights a scale's keys.
 
 **The screen**

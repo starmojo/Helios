@@ -181,7 +181,7 @@ static void fx_stars(void)
         ellipse(216, 40, h, h, mix565(C_GROUND, C_BRONZE, 10u), 0, 1);
         star(216, 40, star_len(m), 0, star_c(m));
     }
-    if ((m = pv[CP_CHO_AMT]) != 0u) {   /* CHORUS: twins, swaying apart at its rate */
+    if ((m = cho_vis(pv)) != 0u) {   /* CHORUS: twins, swaying apart at its rate */
         int32_t d = 3 + sn(cho_ph, 1 + (int32_t)m * 3 / 127);
         star(24 - d, 132, star_len(m) - 1, 0, star_c(m));
         star(24 + d, 132, star_len(m) - 1, 0, star_c(m));
@@ -232,7 +232,7 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
     const uint8_t *pv = cv_live.v;
     uint32_t i, w = ray_wave();
     int32_t cx = SUN_X, cy = SUN_Y + sun.m_dy, r = 27 + g * 3 / 256 + sun.m_r;
-    uint32_t ca = pv[CP_CHO_AMT], pa = pv[CP_PHS_AMT], ra = pv[CP_ROT_AMT], red = (uint32_t)sun.red * 11u >> 12;
+    uint32_t ca = cho_vis(pv), pa = pv[CP_PHS_AMT], ra = pv[CP_ROT_AMT], red = (uint32_t)sun.red * 11u >> 12;
     uint32_t beacon = rot_vis >> 1;             /* (ROTARY: the drum's opening, at an eighth of its speed) */
     uint32_t nw = pa ? 0x05555555u + pa * 0x00155555u : 0u;   /* the phaser's notches: half as wide as 1/48 .. 1/16 turn */
     int32_t fine = (int32_t)pv[CP_O2_FINE] - 64, beat = fine < 0 ? -fine : fine, moff;
@@ -357,8 +357,8 @@ static void sun_frame(uint32_t hold)
     g = clampi(sun.glow / 96, 0, 256);
     {                                           /* the modulation: the LFO by its destinations' depths, the tremolo */
         int32_t lfo = cv_lfo_shape(cv.lfo_ph, pv[CP_LFO_SHAPE]) / 256, td = (int32_t)(cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH]);
-        int32_t wl = trm_dip(trm_ph, pv[CP_TRM_SHAPE]), wr = trm_dip(trm_ph + 0x80000000u, pv[CP_TRM_SHAPE]), rt;
-        wr = wl + (((wr - wl) * (int32_t)pv[CP_TRM_SPREAD]) >> 7);
+        int32_t wl = trm_dip(trm_ph, pv[CP_TRM_SHAPE]), wr = cp_on(pv[CP_TRM_HARM]) ? 32767 - wl : wl, rt;   /* (HARMONIC: the
+                                                 * lows' beam and the highs') */
         int32_t ld = (int32_t)pv[CP_LFO_DEPTH], dest = pv[CP_LFO_DEST];   /* (the LFO's one destination) */
         sun.m_dy = dest == CD_PITCH ? lfo * ld / 127 * 7 / 128 : 0;   /* (up to +-7 px) */
         sun.m_moon = (((cv.fe.level >> 9) * ((int32_t)pv[CP_FENV_AMT] - 64) * 390) >> 23)   /* the envelope and */

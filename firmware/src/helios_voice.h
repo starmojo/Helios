@@ -36,25 +36,26 @@ enum {
     CP_FTYPE, CP_CUTOFF, CP_RESO, CP_FENV_AMT, CP_KEYTRK,
     CP_FA, CP_FD, CP_FS, CP_OLD_ROT_DOPPLER,         /* (the filter's release was here: it is the amp's, CP_AR) */
     CP_AA, CP_AD, CP_AS, CP_AR,
-    CP_GLIDE, CP_OLD_GLIDE2,
-    CP_LFO_SHAPE, CP_LFO_RATE, CP_LFO_DEPTH, CP_LFO_PITCH_TO, CP_LFO_DEST, CP_ROT_BAL, CP_OLD_ROT_INERT,   /* the LFO (its PWM and AMP depths' bytes the rotary's):
+    CP_GLIDE, CP_CHO_1,                         /* (the chorus's buttons in old bytes: an old preset's value
+                                                 * there is not 1, so off) */
+    CP_LFO_SHAPE, CP_LFO_RATE, CP_LFO_DEPTH, CP_LFO_PITCH_TO, CP_LFO_DEST, CP_ROT_BAL, CP_CHO_4,   /* the LFO (its PWM and AMP depths' bytes the rotary's):
                                                  * one DEPTH to one DEST (four depths, one shown at a time, confused:
                                                  * the author heard a depth set on another target) */
     CP_VEL_AMP, CP_VEL_FLT, CP_VINTAGE, CP_VOLUME,
     CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX,   /* the echo (helios_fx.h) */
     CP_REV_SIZE, CP_REV_CHAR, CP_REV_MIX,       /* the hall (helios_hall.h); CHAR: its damping and its sway together */
-    CP_CHO_MODE, CP_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* the chorus and the phaser (helios_mod.h); MODE: its RATE's
-                                                 * byte (I, II, I+II: rate and sweep together, the author) */
-    CP_OLD_REV_MOD,
-    CP_TRM_RATE, CP_TRM_DEPTH, CP_TRM_SHAPE, CP_TRM_SPREAD,   /* the tremolo (helios_mod.h) */
-    CP_OLD_ROT_SPREAD, CP_PHS_SCRIPT, CP_OLD_ROT_REFL,   /* (the chorus's and phaser's MIX's bytes the rotary's; CHO_AMT,
+    CP_OLD_CHO_MODE, CP_OLD_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* the phaser (helios_mod.h); (the chorus's MODE and
+                                                 * AMOUNT were here: its four buttons, CP_CHO_1..4, the author) */
+    CP_CHO_3,
+    CP_TRM_RATE, CP_TRM_DEPTH, CP_TRM_SHAPE, CP_TRM_HARM,   /* the tremolo (helios_mod.h); HARM: SPREAD's byte, 1 on */
+    CP_OLD_ROT_SPREAD, CP_PHS_SCRIPT, CP_OLD_ROT_REFL,   /* (the chorus's and phaser's MIX's bytes the rotary's;
                                                  * PHS_AMT: AMOUNT, the wet and the sweep together; SCRIPT: COLOR's
                                                  * byte, no feedback when on) */
-    CP_BIAS, CP_OLD_SAG,                        /* the drive stage's asymmetry */
+    CP_BIAS, CP_CHO_2,                          /* the drive stage's asymmetry */
     CP_PHS_TYPE,                                /* the phaser's stages: 45 (two) or 90 (four) */
     CP_ROT_SPEED, CP_ROT_AMT,                   /* the rotary (helios_mod.h): its speed (0.5 .. 8 Hz), AMOUNT; */
     CP_OLD_ROT_RATE, CP_ROT_DRIVE,              /* its amp's overdrive (the 64 bytes of a
-                                                 * preset are full now: the next parameter takes a CP_OLD_* byte (eight
+                                                 * preset are full now: the next parameter takes a CP_OLD_* byte (six
                                                  * are free) or a new bank format) */
     NCP
 };
@@ -64,8 +65,8 @@ enum { CFT_32, CFT_16, CFT_8, CFT_4 };          /* footage: 32' 16' 8' 4' = -24 
 enum { CL_TRI, CL_SAW, CL_RAMP, CL_SQR, CL_SH, CL_RND };
 enum { CT_O1, CT_O2, CT_BOTH };
 enum { CD_PITCH, CD_CUT, CD_PWM, CD_AMP };      /* the LFO's destinations */
-enum { CM_SINE, CM_CHOP };                      /* the tremolo's shapes: smooth, a hard square */
-enum { CC_I, CC_II, CC_I_II };                  /* the chorus's modes */
+enum { CM_SINE, CM_CHOP, CM_SAW };              /* the tremolo's shapes: smooth, a hard square, a ramp (the level falls
+                                                 * through the cycle and jumps back up: a pulse of attacks) */
 enum { CPT_45, CPT_90 };                        /* the phaser's types */
 
 typedef struct { uint8_t v[NCP]; char name[11]; } cv_patch_t;
@@ -85,8 +86,8 @@ static const cv_patch_t CV_HELIOS = {{
     [CP_VEL_AMP] = 40, [CP_VEL_FLT] = 20, [CP_VINTAGE] = 30, [CP_VOLUME] = 112,
     [CP_DLY_TIME] = 91, [CP_DLY_FB] = 50, [CP_DLY_TONE] = 91, [CP_DLY_MIX] = 32,
     [CP_REV_SIZE] = 62, [CP_REV_CHAR] = 64, [CP_REV_MIX] = 36,
-    [CP_CHO_MODE] = CC_I, [CP_CHO_AMT] = 0, [CP_PHS_RATE] = 30, [CP_PHS_AMT] = 0,
-    [CP_TRM_RATE] = 67, [CP_TRM_DEPTH] = 0, [CP_TRM_SHAPE] = 0, [CP_TRM_SPREAD] = 0,
+    [CP_PHS_RATE] = 30, [CP_PHS_AMT] = 0,
+    [CP_TRM_RATE] = 67, [CP_TRM_DEPTH] = 0, [CP_TRM_SHAPE] = 0, [CP_TRM_HARM] = 0,
     [CP_PHS_SCRIPT] = 1, [CP_PHS_TYPE] = CPT_90, [CP_ROT_SPEED] = 13, [CP_ROT_AMT] = 0,   /* (13: 0.67 Hz, setBfree's slow) */
     [CP_ROT_DRIVE] = 0, [CP_ROT_BAL] = 64,
     [CP_BIAS] = 0,                              /* (the drive stage as it was: symmetric) */

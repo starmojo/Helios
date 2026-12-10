@@ -73,19 +73,19 @@
 6700 keys 0x80
 6900 shot
 7000 keys 0
-# LFO twice: the chorus, AMOUNT 80; again: the phaser, AMOUNT 90; HOME, MIX back to both, OSC1 a pulse: the stars, a
+# LFO twice: the chorus, button 4; again: the phaser, AMOUNT 90; HOME, MIX back to both, OSC1 a pulse: the stars, a
 # half-lit planet
 7100 btn 5
 7110 btn 5
-7120 enc 5 80
+7120 enc 5 1
 7180 shot
 7190 btn 5
 7200 enc 5 90
 7260 shot
-# LFO a fourth time: the tremolo, DEPTH 90, SPREAD all the way (an auto-pan)
+# LFO a fourth time: the tremolo, DEPTH 90, HARMONIC on
 7265 btn 5
 7270 enc 5 90
-7280 enc 4 127
+7280 enc 4 1
 7340 shot
 7360 btn 8
 7370 enc 4 -60

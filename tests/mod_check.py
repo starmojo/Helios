@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Helios's chorus and phaser (firmware/src/helios_mod.h) on the host: runs tests/scripts/mod.txt (the voice alone,
 MOD's CHORUS and PHASER pages) and checks, on a held C4:
-  - with both AMOUNTs at 0 the output is mono bit for bit (left == right), before and after they were used;
-  - the chorus's AMOUNT 90 and the phaser's AMOUNT 100 each make it stereo (left / right correlation under 0.98) at about the dry level
+  - with the chorus's buttons off and the phaser's AMOUNT at 0 the output is mono bit for bit (left == right), before and after they were used;
+  - the chorus's buttons 2 and 3 and the phaser's AMOUNT 100 each make it stereo (left / right correlation under 0.98) at about the dry level
     (within -6 .. +4 dB);
   - nothing clipped."""
 import math
