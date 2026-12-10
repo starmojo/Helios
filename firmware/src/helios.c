@@ -1298,18 +1298,17 @@ static void stage_rot(void)
 /* MASTER: a prism (the author's pick of three). From a small sun at the left a beam goes through a slit into a
  * prism and fans out into the output's spectrum, MS_NB rays, the bass at the bottom and the highs at the top, each as
  * bright as its band sounds now (helios_master.h ms_analyse), photons running out along the lit ones. FILTER: the
- * rays its cut takes go dark (a dashed bronze line where nothing passes), a dotted gilt ray where it cuts. COMP: the
- * slit narrows as the compressor takes the level (9 px open .. 2 px at 12 dB taken), the beam through it brighter;
- * its gain in dB under it; open and bronze when COMP is off */
+ * rays its cut takes go dark (a dashed bronze line where nothing passes), a dotted gilt ray where it cuts. COMP: two
+ * shutters close on the beam at every hit, the light they stop splashing off them (below) */
 #define PR_CY 84                                /* the beam's height; the prism's apex and base */
 static int32_t pr_face_x(int32_t y, int32_t side) { return 100 + side * (y - 34) * 34 / 100; }   /* (its faces) */
 static int32_t pr_end_y(int32_t f16) { return 152 - f16 * 15 / 16; }   /* (ray f16 / 16's end, at the right) */
 static void stage_master(void)
 {
     static int32_t ray[MS_NB];                  /* each ray's brightness, 0 .. 16 x 16 (up fast, down slower) */
-    int32_t dj = (int32_t)set.m_filt - 64, ad = dj < 0 ? -dj : dj, on = ad >= 2, k, j, x, y, w, gr, lit;
+    int32_t dj = (int32_t)set.m_filt - 64, ad = dj < 0 ? -dj : dj, on = ad >= 2, k, j, x, y, gr, lit;
     int32_t n = dj < 0 ? 34099 - ad * 395 : 3968 + ad * 395;   /* (the cut, Q8 notes: helios_master.h) */
-    int32_t gdb = (log2_q16((uint32_t)ms_gr) - (14 << 16)) * 6 / 65536, sum = 0;   /* (the gain now, dB) */
+    int32_t sum = 0;
     uint32_t t = fm1_ms;
     char s[20];
     for (k = 0; k < MS_NB; k++) {               /* the bands: 6 dB a step of 1 / 16 over 60 dB, from the analyser */
@@ -1320,20 +1319,52 @@ static void stage_master(void)
         sum += ray[k];
     }
     lit = clampi(sum / (MS_NB * 16), 0, 16);
-    gr = set.m_comp ? clampi(-gdb, 0, 12) : 0;
-    w = 9 - gr * 7 / 12;                        /* the slit, px */
-    /* the sun and the beam to the prism's left face, through the slit at x 46 */
-    for (y = -w / 2; y <= w / 2; y++) {
-        int32_t yy = PR_CY + y;
-        uint16_t c = mix565(C_GROUND, mix565(C_GOLD, C_GILT, (uint32_t)gr), (uint32_t)clampi(5 + lit * 11 / 16 + gr / 2, 0, 16));
-        cv_line(22, yy, pr_face_x(yy, -1), yy, c);
-    }
-    disc(16, PR_CY, 7, C_GILT, C_GOLD);
-    cv_rect(45, PR_CY - 30, 3, 30 - w / 2 - 1, set.m_comp ? C_GOLD : C_HATCH);   /* the slit's jaws */
-    cv_rect(45, PR_CY + w / 2 + 2, 3, 30 - w / 2 - 1, set.m_comp ? C_GOLD : C_HATCH);
-    if (set.m_comp) {
-        put(put_i(s, gdb), " DB");
-        cv_text(46 - text_w(&FONT_S, s) / 2, PR_CY + 36, &FONT_S, s, C_SAND);
+    {   /* COMP: shutters. The beam from the sun is as thick as the output's level before the compressor (its level
+         * after it plus what it took); two shutters close on it at every hit and open again as the compressor lets
+         * go (a hold on the screen's side: the lowest gain since the last frame, back up ~12 dB a second); the light
+         * they stop splashes back off them in sparks, as many as dB taken; after them the beam is as thick as what
+         * passed. Open, bronze and still at OFF */
+        static int32_t grs, op_s;                /* the shown dB taken x 16; the output's level, 1 / 16 steps */
+        int32_t lo = ms_gr_lo, g, ti, to, op, yy, sh;
+        uint32_t pk = ms_out_pk;
+        ms_gr_lo = 1 << 14;
+        ms_out_pk = 0;
+        g = set.m_comp ? clampi(-(log2_q16((uint32_t)lo) - (14 << 16)) * 6 * 16 / 65536, 0, 12 * 16) : 0;
+        grs = g > grs ? g : grs - (grs > 10 ? 10 : grs);
+        op = pk ? clampi((log2_q16(pk) - (15 << 16) + (6 << 16)) * 16 / (6 << 16) * 16, 0, 256) : 0;   /* (36 dB) */
+        op_s = op > op_s ? op : op_s - (op_s + 7) / 8;
+        gr = grs / 16;
+        ti = 3 + clampi(op_s + grs * 16 / 36, 0, 256) * 22 / 256;   /* (the input: up to 25 px) */
+        to = clampi(ti - grs * ti / (14 * 16), 2, ti);                /* (what passes) */
+        for (y = -ti / 2; y <= ti / 2; y++) {   /* the beam in, to the shutters */
+            uint16_t c = mix565(C_GROUND, C_GOLD, (uint32_t)clampi(6 + lit * 10 / 16, 0, 16));
+            cv_line(22, PR_CY + y, 52, PR_CY + y, y > -to / 2 - 1 && y <= to / 2 ? c : mix565(C_GROUND, c, 9u));
+        }
+        for (y = -to / 2; y <= to / 2; y++) {   /* what passes, to the prism's face */
+            yy = PR_CY + y;
+            cv_line(53, yy, pr_face_x(yy, -1), yy, mix565(C_GROUND, C_GILT, (uint32_t)clampi(7 + lit * 9 / 16, 0, 16)));
+        }
+        disc(16, PR_CY, 7, C_GILT, C_GOLD);
+        sh = 36;                                /* the shutters: their reach above and below the beam */
+        cv_rect(53, PR_CY - sh, 6, sh - to / 2 - 1, set.m_comp ? C_GOLD : C_HATCH);
+        cv_rect(53, PR_CY + to / 2 + 2, 6, sh - to / 2 - 1, set.m_comp ? C_GOLD : C_HATCH);
+        if (gr) {                               /* their lit edges, and the sparks off them */
+            cv_rect(52, PR_CY - to / 2 - 2, 1, 2, C_GILT);
+            cv_rect(52, PR_CY + to / 2 + 1, 1, 2, C_GILT);
+            for (j = 0; j < gr * 2; j++) {
+                uint32_t hh = hash32((uint32_t)j * 2654435761u), life = 300u + hh % 200u;
+                uint32_t a = (t + hh) % life, side = hh >> 31;
+                int32_t sy = (to / 2 + 1 + (int32_t)(hh >> 8) % (ti / 2 - to / 2 + 1)) * (side ? 1 : -1);
+                int32_t dx = (int32_t)(a * (8u + (hh >> 4) % 18u) / life), dy = (int32_t)(a * ((hh >> 12) % 14u) / life);
+                x = 51 - dx;
+                y = PR_CY + sy + (side ? dy : -dy);
+                cv_rect(x, y, 2, 2, mix565(C_GROUND, C_GILT, 16u - a * 14u / life));
+            }
+        }
+        if (set.m_comp) {
+            put(put_i(s, -gr), " DB");
+            cv_text(36 - text_w(&FONT_S, s) / 2, PR_CY + sh + 6, &FONT_S, s, gr ? C_SAND : C_BRONZE);
+        }
     }
     /* the rays, inside the glass a little apart, then fanned out */
     for (k = 0; k < MS_NB; k++) {

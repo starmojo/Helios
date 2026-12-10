@@ -16,6 +16,7 @@
 
 static volatile uint32_t ms_filt = 64, ms_comp; /* (main loop) the settings */
 static volatile int32_t ms_gr;                  /* (ISR -> screen) the compressor's gain now, Q14 (16384: none) */
+static volatile int32_t ms_gr_lo = 1 << 14;     /* (ISR -> screen) its lowest since the screen took it: every hit */
 static svf_coef_t ms_c;
 static svf_state_t ms_fl, ms_fr;
 static int32_t ms_was = 0x7FFF, ms_env, ms_g = 1 << 14;   /* the filter's last setting; the level follower (Q23), the gain (Q14) */
@@ -63,6 +64,7 @@ static void fx_master(int32_t *out, uint32_t n)
         }
         ms_g = g1;
         ms_gr = g1;
+        if (g1 < ms_gr_lo) ms_gr_lo = g1;
         for (i = b; i < b + CTL && i < n; i++) {
             int32_t l = out[2u * i], r = out[2u * i + 1u], g = g0 + (((g1 - g0) * (int32_t)(i - b)) >> 4);
             if (mode) {                         /* (at a quarter: the band-pass state stays linear up to ~1.5 x full
@@ -89,12 +91,13 @@ static void fx_master(int32_t *out, uint32_t n)
 #define MS_NS 9
 static volatile uint32_t ms_ana_on;             /* (main loop) the page is up */
 static volatile uint32_t ms_band[MS_NB];        /* (ISR -> screen) each band's peak, the band-pass's output */
+static volatile uint32_t ms_out_pk;             /* (ISR -> screen) the output's peak (Q15), since the screen took it */
 static svf_coef_t ms_bc[MS_NB];
 static svf_state_t ms_bs[MS_NB];
 static void ms_analyse(const int32_t *out, uint32_t n)
 {
     static uint32_t ready;
-    uint32_t i, k, pk[MS_NB] = {0};
+    uint32_t i, k, pk[MS_NB] = {0}, op = 0;
     if (!ms_ana_on) return;
     if (!ready) {                               /* (at half rate a note is 12 semitones higher at full rate) */
         for (k = 0; k < MS_NB; k++) svf_coef(&ms_bc[k], (MS_N0 + (int32_t)k * MS_NS + 12) << 8, 2200);   /* (Q ~1.9) */
@@ -108,7 +111,10 @@ static void ms_analyse(const int32_t *out, uint32_t n)
             a = bp < 0 ? -bp : bp;
             if ((uint32_t)a > pk[k]) pk[k] = (uint32_t)a;
         }
+        x = out[2u * i] < 0 ? -out[2u * i] : out[2u * i];
+        if ((uint32_t)x > op) op = (uint32_t)x;
     }
+    if (op > ms_out_pk) ms_out_pk = op;
     for (k = 0; k < MS_NB; k++)
         if (pk[k] > ms_band[k]) ms_band[k] = pk[k];
 }

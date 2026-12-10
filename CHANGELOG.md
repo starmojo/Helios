@@ -21,7 +21,7 @@ own history is in Dinghy's changelog.
 - MASTER, FX's third page: a DJ filter (low-pass left, high-pass right, off in the middle) and a compressor on the whole
   output. Settings, not a preset's (settings version 8).
   Its page is a prism: the output's spectrum fanned out into rays, the filter darkening the ones it cuts, the
-  compressor narrowing the slit the light comes through.
+  compressor closing shutters on the beam at every hit, the light it stops splashing off them in sparks.
 - The hall runs on the chip's second core (OberVave's, after X0X and Melodee), leaving the first more room for the
   voice and its effects; GLOBAL shows its time. It sounds the same: the block it runs late is taken off its
   pre-delay. If the second core does not start, the first does the work as before.
