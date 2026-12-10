@@ -586,7 +586,7 @@ static void pre_store(pre_t *r, const cv_patch_t *c)
     if (!r->name[0]) memcpy(r->name, "HeliOS", 7);   /* (a name: an empty one means an empty preset) */
 }
 /* the factory sounds after HeliOS (specs/presets.md), each HeliOS with these bytes changed (a list ends at NCP) */
-#define FAC_N 6u
+#define FAC_N 5u
 static const struct { char name[11]; uint8_t e[22][2]; } FACTORY[FAC_N] = {
     {"FAT BASS", {{CP_O1_FOOT, CFT_16}, {CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_16}, {CP_O2_FINE, 70}, {CP_MIX, 64},
                   {CP_DRIVE, 60}, {CP_CUTOFF, 50}, {CP_RESO, 20}, {CP_FENV_AMT, 96}, {CP_FD, 50}, {CP_FS, 20},
@@ -595,10 +595,6 @@ static const struct { char name[11]; uint8_t e[22][2]; } FACTORY[FAC_N] = {
     {"GLIDE BASS", {{CP_O1_FOOT, CFT_16}, {CP_O2_FOOT, CFT_32}, {CP_GLIDE, 50}, {CP_DRIVE, 50},
                     {CP_CUTOFF, 46}, {CP_RESO, 52}, {CP_FENV_AMT, 100}, {CP_FD, 45}, {CP_FS, 10}, {CP_DLY_MIX, 10},
                     {CP_REV_MIX, 10}, {NCP, 0}}},
-    {"SYNC LEAD", {{CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_4}, {CP_SYNC, 1}, {CP_MIX, 100}, {CP_CUTOFF, 90}, {CP_RESO, 20},
-                   {CP_FENV_AMT, 80}, {CP_FD, 70}, {CP_FS, 60}, {CP_GLIDE, 30}, {CP_DLY_TIME, 80}, {CP_DLY_MIX, 40},
-                   {CP_REV_MIX, 30}, {CP_ENV_O2, 70}, {CP_LFO_DEPTH, 30}, {CP_LFO_RATE, 75}, {CP_LFO_DELAY, 60},
-                   {NCP, 0}}},
     {"CROSS MOD", {{CP_O2_FOOT, CFT_4}, {CP_XMOD, 70}, {CP_CUTOFF, 75}, {CP_RESO, 35}, {CP_FENV_AMT, 90}, {CP_FD, 60},
                    {CP_FS, 30}, {CP_DLY_MIX, 35}, {CP_REV_MIX, 40}, {NCP, 0}}},
     {"DRONE", {{CP_O1_FOOT, CFT_16}, {CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_16}, {CP_O2_FINE, 70}, {CP_XMOD, 30},
@@ -609,7 +605,7 @@ static const struct { char name[11]; uint8_t e[22][2]; } FACTORY[FAC_N] = {
                     {CP_GLIDE, 20}, {CP_DLY_TIME, 100}, {CP_DLY_FB, 70}, {CP_DLY_TONE, 71},
                     {CP_DLY_MIX, 50}, {CP_REV_MIX, 30}, {NCP, 0}}},
 };
-static void bank_factory(void)                  /* an empty preset 02..07 gets its factory sound (RAM: stored with the
+static void bank_factory(void)                  /* an empty preset 02..06 gets its factory sound (RAM: stored with the
                                                  * next SAVE); one the player stored is never touched */
 {
     uint32_t i, k;

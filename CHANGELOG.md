@@ -11,7 +11,9 @@ own history is in Dinghy's changelog.
 **The voice**
 
 - SWEEP (FILTER ENVELOPE, K4): the filter envelope raises OSC2's pitch, up to +48 semitones. With SYNC on, the
-  screaming sync lead; with it off, OSC2 cries up and falls back. SYNC LEAD uses it, with a vibrato that comes in late.
+  screaming sync lead; with it off, OSC2 cries up and falls back.
+- The factory SYNC LEAD is out: its OSC2, synced at 4′, squealed like a ring modulator on high notes. CROSS MOD,
+  DRONE and THROW LEAD move up to 04–06; a bank that stored SYNC LEAD keeps it.
 - LFO DLY (GLIDE NOISE, K3): on a note from silence the LFO waits, then fades in (up to 3 s), as a singer's vibrato.
 - The LFO's TARGET AMP is now PITCH 2, OSC2 alone (AMP was the tremolo again). An older preset with the LFO on AMP
   moves OSC2's pitch instead.
