@@ -21,9 +21,9 @@
 3000 enc 2 30
 3200 midi 0xC0 0 0
 3300 shot
-# SEL + PRESETS to 05 (empty): nothing loads
+# SEL + PRESETS to 20 (empty: the factory sounds fill 02..08): nothing loads
 6000 btndown 3
-6100 enc 6 4
+6100 enc 6 19
 6300 btnup 3
 # power cycle: preset 01 at CUTOFF 50
 7000 boot

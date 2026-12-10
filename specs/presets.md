@@ -6,8 +6,8 @@ A preset is a whole sound: every voice parameter (the footages, the K1–K4 valu
 
 | Gesture | Result |
 | --- | --- |
-| SEL held | The stage shows the bank: five presets, the one PRESETS points at in the middle, the loaded one marked. PRESETS no longer moves OSC1's footage while SEL is held. |
-| SEL held + PRESETS | Picks a preset, 01–32. |
+| SEL held | The stage shows the bank: seven presets, the one PRESETS points at in the middle, the loaded one marked. PRESETS no longer moves OSC1's footage while SEL is held. |
+| SEL held + SELECT or PRESETS | Picks a preset, 01–32. |
 | SEL let go after PRESETS turned | Loads the picked preset. An empty one (`---`) loads nothing and says EMPTY. |
 | SEL held + SAVE | Stores the live sound into the picked preset; letting go of SEL then loads nothing. |
 | SAVE | Opens the name page (below); SAVE again goes back without storing. |
@@ -19,7 +19,7 @@ The strip's last line confirms each action for 1.5 s: `SAVED 03 HeliOS`, `LOADED
 
 Loading changes the sound under held notes; nothing is cut. Saving erases one flash sector (~50 ms): the audio may stall that long, which a SAVE press accepts (the settings, in contrast, wait for silence).
 
-The preset loaded or saved last is a setting (settings version 4), loaded again at power-on. Live edits that were not saved are lost at power-off, as on most synths. An empty or missing bank starts with HeliOS in 01 and the rest empty.
+The preset loaded or saved last is a setting (settings version 4), loaded again at power-on. Live edits that were not saved are lost at power-off, as on most synths. An empty or missing bank starts with HeliOS in 01. The factory sounds fill 02–07 whenever one of those presets is empty (at every start, in RAM until a SAVE writes the bank, so a device that already has a bank gets them too; a preset the player stored is never touched): 02 FAT BASS (two saws at 16′, drive, short filter decay), 03 GLIDE BASS (16′ and 32′, both glides, resonant), 04 SYNC LEAD (OSC2 at 4′ synced, filter envelope, echo), 05 CROSS MOD (X-MOD 70, OSC2 at 4′), 06 DRONE (slow attack, LFO on the cutoff, X-MOD, chorus, a long hall), 07 THROW LEAD (a long echo set up for DELAY THROW). (PLUCK was 05 before 0.1; the author took it out. A bank stored with it keeps it until it is overwritten.) Each is HeliOS with a few bytes changed (`FACTORY` in `helios.c`).
 
 Names: a stored preset takes the live sound's name, so a sound stored into another preset keeps its name. The name page (`SAVE  NAME`) shows the name, ten letters, with the letter under edit underlined: K1 moves along it, K2 turns the letter (space, A–Z, a–z, 0–9, `- . ' # + /`), K3 picks the preset to store into. A renamed sound counts as edited (`*`). The name is drawn in the small font, which has lower case.
 

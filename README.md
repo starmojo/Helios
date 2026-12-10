@@ -9,12 +9,12 @@ own pitch and hard sync go through one resonant filter: one key plays both, two 
 throw into self-oscillation, a hall, a chorus, a phaser and a tremolo are always under your fingers. On the screen a gold sun
 moves with the sound: the oscillators are planets on their octaves' orbits and the effects are stars.
 
-<p align="center"><img src="docs/helios.png" width="240" alt="Helios's HOME screen: a gold sun with fine rays, two planets on their orbits, two stars for the echo and the hall, the knobs CUT RES MIX FINE below (an older screen: K3 is PITCH now)"></p>
+<p align="center"><img src="docs/helios.png" width="240" alt="Helios's HOME screen: a gold sun with its corona, the filter's moon over it, two planets on their orbits, two stars for the echo and the hall, the knobs CUT RES PITCH FINE below"></p>
 
-> **Status: in development, not yet run on a physical FM-1.** Everything below works on the host and in the browser
-> emulator, and the packages build and pass every check. The first install on a device is the next step
-> ([roadmap](specs/roadmap.md)). Installing firmware is at your own risk; the way back is always open (see
-> [Install](#install)).
+> **Status: beta (0.1).** Helios runs on the FM-1. The SMK-37 packages are built and checked on the host but not yet
+> tried on a keyboard. The sound and the controls may still change, and a later release may not read this one's
+> presets ([CHANGELOG](CHANGELOG.md), [roadmap](specs/roadmap.md)). Installing firmware is at your own risk; the way
+> back is always open (see [Install](#install)).
 
 ## Play
 
@@ -24,18 +24,18 @@ moves with the sound: the oscillators are planets on their octaves' orbits and t
 | K1–K4 on HOME | Cutoff, resonance, PITCH (a bend of up to ±12 semitones that stays where it is turned; HOME again: back to none), OSC2's detune. |
 | PRESETS / ALGORITHM | OSC1's / OSC2's footage: 32′ 16′ 8′ 4′. |
 | OCT− / OCT+ | Octave ±3 (on release); both together: the scale guide's page (again: HOME; on the SMK-37: the octave back to 0). |
-| ENV | The amp's ADSR; again: the filter's ADSR; again: envelope depth, key tracking, velocity to filter and amp. |
+| ENV | The amp's envelope (attack, decay, sustain, release); again: the filter's; again: envelope amount, key tracking (and velocity on the SMK-37); again: CHARACTER, the filter's slope (24 or 12 dB), X-MOD (OSC2 modulating OSC1's frequency) and VINTAGE (the oscillators' drift). |
 | LFO | Rate, shape, depth and destination; again: chorus (rate, depth, mix); again: phaser (rate, depth, feedback, mix); again: tremolo (rate, depth, shape, spread). |
 | FX | Echo: time, feedback, tone, mix; again: hall size, tone, mix, mod. |
 | EDIT | Waves (saw, pulse, both, off), pulse width, the oscillators' mix; again: both glides, noise, drive. (Sync: SEQ.) |
-| SELECT | Between a mode's pages. On HOME: a quick panel, K1–K4 become the amp envelope, the echo, the tremolo and so on, the sun staying; HOME again: back to CUT RES PITCH FINE. |
-| GLO | MIDI channel, clock sync, tempo, click; again: the panel's backlight; again: the scale guide (lights the keys of a scale; every key still plays). |
+| SELECT | Between a mode's pages. On HOME: a quick panel, K1–K4 become the amp or filter envelope, the character, the oscillators, the echo or the hall, the sun staying (seven moons show where); HOME again: back to CUTOFF RESO PITCH DETUNE. With SEL held: the presets. |
+| GLO | The settings, as a list with tabs: GLOBAL (MIDI channel, clock sync, tempo, click); again, or SELECT: BACKLIGHT. The scale guide (lights the keys of a scale; every key still plays) is OCT− + OCT+. |
 | PLAY | HOLD: the notes ring on after you let go. |
-| REC (held) | DELAY THROW: the echo opens fully and runs away into oscillation; on HOME, K3 and K4 then set its feedback and time. Let go: the tail dies away. Or the tremolo, full depth while held (K3 its depth, K4 its rate). |
-| SEL + REC | REC's job: the echo's throw or the tremolo (kept). |
+| REC (held) | DELAY THROW: the echo opens fully and its feedback climbs, repeat by repeat, into oscillation; on HOME, K3 and K4 then set its repeats and time. Let go: the tail dies away. Or the tremolo, full depth while held (K3 its depth, K4 its rate). |
+| FX + REC | REC's job: the echo's throw or the tremolo (kept). |
 | SEQ | SYNC: OSC2 hard-synced to OSC1. |
 | ARP | KILL: everything stops at once. |
-| SEL held + PRESETS | Pick a preset (32); let go of SEL to load it, or press SAVE meanwhile to store the sound there. |
+| SEL held + SELECT or PRESETS | Pick a preset (32; 01–07 come with sounds); let go of SEL to load it, or press SAVE meanwhile to store the sound there. |
 | SAVE | Name the sound (K1 letter, K2 which, K3 into which preset); hold SAVE to store it, by default into its own preset. |
 
 MIDI over USB and the TRS jack: notes, pitch bend, mod wheel, sustain, CC 7 volume, CC 74 cutoff, CC 71 resonance,
@@ -57,17 +57,24 @@ python3 -m http.server -d build/emu 8790                          # http://local
 
 ## Install
 
+Take `helios-X.Y.fwsc` from the [releases](https://github.com/starmojo/Helios/releases) and install it with the
+[FM-1 Firmware Hub](https://thefirmwarehub.com) in Chrome or Edge, or with Python over USB:
+
 ```sh
-python3 tools/fm1_install.py build/helios.fwsc   # over USB; asks before it writes, restarts into Helios
+python3 tools/fm1_install.py helios-0.1.fwsc     # asks before it writes, restarts into Helios
 python3 tools/fm1_install.py --info              # what runs on the connected FM-1
 ```
 
-Back to the official firmware, or to another one, with the [FM-1 Firmware Hub](https://thefirmwarehub.com) in Chrome
-or Edge. If Helios does not start, hold **OCT−** while switching on: the USB rescue, no sound, only the updater.
+Back to the official firmware, or to another one, with the Firmware Hub. If Helios does not start, hold **OCT−**
+while switching on: the USB rescue, no sound, only the updater.
 
-Packages: `helios.fwsc` for the FM-1 (identity `FM-1_96N`), `helios-smk37.fwsc` (and `-elite`, `-mke`) for the
-M-Vave SMK-37 family. Helios keeps its data under its own tag in flash: it does not read what other firmwares saved,
-and they do not read its presets.
+Packages: `helios-X.Y.fwsc` for the FM-1 (identity `FM-1_96XY`, so 0.1 is `FM-1_9601`; a build of your own is
+`helios.fwsc`, `FM-1_9600`), `helios-X.Y-smk37.fwsc` (and `-elite`, `-mke`) for the M-Vave SMK-37 family.
+
+**Your data:** Helios keeps its presets and settings under its own tag in flash. It does not read what other firmwares
+saved, and they do not read its presets; another firmware may overwrite them. Back up what you made on the firmware
+you are on before you switch to Helios. There is no backup page for Helios's presets yet: write down a sound you want
+to keep before you switch away.
 
 ## Build
 

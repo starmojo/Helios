@@ -44,6 +44,7 @@ static int16_t hv_mem[HV_MEM] __attribute__((section(".pool")));
 static line_t hv[HV_N];
 static int32_t hv_bw, hv_lpl, hv_lpr, hl_hp, hl_x, hl_ol, hl_or, hl_gsize = -1, hv_dec;
 static uint32_t hv_ph1, hv_ph2, hv_ph3, hl_odd, hl_active;
+static int32_t hl_e1, hl_e2;                    /* the sways now (1/256 samples): a line to the block end's */
 static volatile uint32_t cv_ui_hall;            /* (ISR -> screen) the hall's level this block, peak */
 
 static inline int32_t tz(int32_t m, uint32_t sh) { return (m + ((m >> 31) & ((1 << sh) - 1))) >> sh; }   /* towards 0 */
@@ -149,11 +150,19 @@ static void fx_hall(int32_t *out, uint32_t n)
     const uint8_t *pv = cv_p->v;
     int32_t m = pv[CP_REV_MIX], mixq = m * m * 32767 / 16129, dry = 32767 - mixq, wetk = mixq >> 4;
     int32_t kd = 4800 + (int32_t)pv[CP_REV_TONE] * 90, exc = (int32_t)pv[CP_REV_MOD] * (int32_t)(HV_EXC * 256u) / 127;
-    int32_t pk = 0;
+    int32_t pk = 0, de1, de2;
     uint32_t i;
     if (!hv[0].len) hl_init();
     if (hl_gsize != pv[CP_REV_SIZE]) { hl_gsize = pv[CP_REV_SIZE]; hl_gains(hl_gsize); }
     if (!mixq) { hl_active = 0; cv_ui_hall = 0; return; }   /* (off: its tail stops; it starts silent again) */
+    {   /* the sways: 0.61 Hz and 0.83 Hz, a 0.23 Hz wander under both; their sines once a block, a line between (the
+         * steps' sines were a tenth of the hall's time) */
+        int32_t s3, ns = n > 1u ? (int32_t)(n >> 1) : 1;
+        hv_ph1 += 118887u * (n >> 1), hv_ph2 += 161674u * (n >> 1), hv_ph3 += 44800u * (n >> 1);
+        s3 = sine(hv_ph3);
+        de1 = ((((sine(hv_ph1) * 3 + s3) >> 2) * exc >> 15) - hl_e1) / ns;
+        de2 = ((((sine(hv_ph2) * 3 - s3) >> 2) * exc >> 15) - hl_e2) / ns;
+    }
     for (i = 0; i < n; i++) {
         int32_t l = out[2u * i], r = out[2u * i + 1u], in, wl, wr, y;
         in = tz(l + r, 1u);
@@ -163,11 +172,8 @@ static void fx_hall(int32_t *out, uint32_t n)
         else if (hl_active) hl_active--;
         if (!hl_active) { hl_ol = hl_or = 0; continue; }   /* (asleep: the input has been silent 25 s) */
         if ((hl_odd ^= 1u) != 0u) {             /* every other sample: the two in, one step, the half way out */
-            int32_t s3 = sine(hv_ph3), e1, e2;  /* the sways: 0.61 Hz and 0.83 Hz, a 0.23 Hz wander under both */
-            hv_ph1 += 118887u, hv_ph2 += 161674u, hv_ph3 += 44800u;
-            e1 = ((sine(hv_ph1) * 3 + s3) >> 2) * exc >> 15;
-            e2 = ((sine(hv_ph2) * 3 - s3) >> 2) * exc >> 15;
-            hl_step((hl_x + in) >> 1, kd, e1, e2, &wl, &wr);
+            hl_e1 += de1, hl_e2 += de2;
+            hl_step((hl_x + in) >> 1, kd, hl_e1, hl_e2, &wl, &wr);
             y = wl, wl = tz(hl_ol + wl, 1u), hl_ol = y;
             y = wr, wr = tz(hl_or + wr, 1u), hl_or = y;
         } else {

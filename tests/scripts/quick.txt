@@ -1,6 +1,6 @@
 # HOME's quick panel (tests/quick_check.py). FM-1 ids: encoders SELECT 0, KNOB1..4 2..5. On HOME, SELECT steps K1..K4
-# through HOME, AMP, FILTER, DEPTH, ECHO, HALL, LFO, CHORUS, PHASER, TREMOLO, OSC, GLIDE, round both ways; the page
-# stays HOME. SELECT back past HOME: GLIDE, K2 GLD2 +2; HOME pressed on HOME: HOME's own again, K1 cutoff +3
+# through HOME, AMP, FILTER, CHARACTER, OSC, ECHO, HALL, round both ways; the page stays HOME. SELECT back past HOME:
+# HALL, K2 TONE +2; HOME pressed on HOME: HOME's own again, K1 cutoff +3
 200 enc 0 -1
 230 enc 3 2
 260 btn 8
@@ -9,21 +9,18 @@
 400 enc 0 1
 500 enc 2 5
 600 shot
-# SELECT +3 more: ECHO, K1 time +10
+# SELECT +4 more (FILTER, CHARACTER, OSC): ECHO, K1 time +10
 700 enc 0 1
 750 enc 0 1
 800 enc 0 1
+850 enc 0 1
 900 enc 2 10
 1000 shot
-# SELECT +5 more: TREMOLO, K1 rate +7
-1100 enc 0 1
-1150 enc 0 1
-1200 enc 0 1
-1250 enc 0 1
-1300 enc 0 1
-1400 enc 2 7
+# SELECT -1: OSC, K4 blend +7
+1100 enc 0 -1
+1400 enc 5 7
 1500 shot
-# on past GLIDE, round: HOME's own again, K1 cutoff -1
+# on past HALL (ECHO, HALL), round: HOME's own again, K1 cutoff -1
 1600 enc 0 1
 1650 enc 0 1
 1700 enc 0 1

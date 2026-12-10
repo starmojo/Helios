@@ -218,8 +218,8 @@ static void host_report(void)                   /* (this computer's time, not th
     printf("audio  block %u us average, %u us worst over %u blocks (host clock; the chip's budget is 5800, aim < 2900)\n",
            cpu_n ? cpu_sum / cpu_n : 0u, cpu_max, cpu_n);
     printf("lights buttons %#x keys %#x ns %u\n", host_bg_buttons, host_bg_keys, host_bg_ns);   /* (tests/lights_check.py) */
-    printf("params cutoff %u time %u attack %u trem %u reso %u glide %u bend %u\n", cv_live.v[CP_CUTOFF], cv_live.v[CP_DLY_TIME],
-           cv_live.v[CP_AA], cv_live.v[CP_TRM_RATE], cv_live.v[CP_RESO], cv_live.v[CP_GLIDE2],
+    printf("params cutoff %u time %u attack %u blend %u reso %u hall tone %u bend %u\n", cv_live.v[CP_CUTOFF], cv_live.v[CP_DLY_TIME],
+           cv_live.v[CP_AA], cv_live.v[CP_MIX], cv_live.v[CP_RESO], cv_live.v[CP_REV_TONE],
            knob_bend);                          /* (tests/quick_check.py) */
 }
 static void host_trace_osc(void)                /* each change of the oscillators' notes: tests/phrase_check.py reads it */
@@ -298,8 +298,6 @@ static const char *const LIGHT_NAME[4] = {"ALL", "PAGES", "KEYS", "STAGE"};
 static const char *const ROOT_NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const MODE_NAME[11] = {"MAJOR", "NAT MINOR", "HARM MINOR", "MELO MINOR", "MAJ PENT", "MIN PENT",
                                           "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN", "LOCRIAN"};
-static const char *const MODE_SHORT[11] = {"MAJOR", "NAT MIN", "HRM MIN", "MEL MIN", "MAJ PNT", "MIN PNT",
-                                           "DORIAN", "PHRYG", "LYDIAN", "MIXOLYD", "LOCRIAN"};
 static const uint16_t SCALE_MASK[11] = {0xAB5, 0x5AD, 0x9AD, 0xAAD, 0x295, 0x4A9, 0x6AD, 0x5AB, 0xAD5, 0x6B5, 0x56B};
 static int in_scale(uint32_t pc)                /* pitch class pc (0 = C) in the chosen scale */
 {
@@ -377,13 +375,13 @@ static uint32_t exp_us(uint32_t base, uint32_t x)   /* base (us, < 65536) x 2^(x
 static const char *const FOOT_NAME[4] = {"32'", "16'", "8'", "4'"};
 
 /* the pages: HOME, GLOBAL, then each mode's first and second (its button again, or SELECT, goes between them) */
-enum { PG_HOME, PG_GLO, PG_ECHO, PG_HALL, PG_AENV, PG_FENV, PG_DEPTH, PG_LFO, PG_CHO, PG_PHS, PG_TREM, PG_OSC, PG_GLIDE,
+enum { PG_HOME, PG_GLO, PG_ECHO, PG_HALL, PG_AENV, PG_FENV, PG_DEPTH, PG_CHAR, PG_LFO, PG_CHO, PG_PHS, PG_TREM, PG_OSC, PG_GLIDE,
        PG_LIGHTS, PG_SCALE, PG_NAME, NPG };   /* (GLO's: GLOBAL, LIGHTS, SCALE; LIGHTS and SCALE the FM-1's only; NAME:
                                                  * SAVE's) */
-/* the modes: FX (ECHO, HALL), ENV (AMP, FILTER, DEPTH), LFO (LFO, CHORUS, PHASER, TREMOLO), EDIT (OSC, GLIDE) */
+/* the modes: FX (ECHO, HALL), ENV (AMP, FILTER, DEPTH, CHARACTER), LFO (LFO, CHORUS, PHASER, TREMOLO), EDIT (OSC, GLIDE) */
 #define MODE_PAGE(p) ((p) >= PG_ECHO && (p) <= PG_GLIDE)
 static uint32_t mode_first(uint32_t p) { return p >= PG_OSC ? PG_OSC : p >= PG_LFO ? PG_LFO : p >= PG_AENV ? PG_AENV : PG_ECHO; }
-static uint32_t mode_last(uint32_t p) { return p >= PG_OSC ? PG_GLIDE : p >= PG_LFO ? PG_TREM : p >= PG_AENV ? PG_DEPTH : PG_HALL; }
+static uint32_t mode_last(uint32_t p) { return p >= PG_OSC ? PG_GLIDE : p >= PG_LFO ? PG_TREM : p >= PG_AENV ? PG_CHAR : PG_HALL; }
 static uint32_t mode_press(uint32_t page, uint32_t first)   /* a mode's button: its first page, again the next, round */
 {
     if (MODE_PAGE(page) && mode_first(page) == first) return page == mode_last(page) ? first : page + 1u;
@@ -408,6 +406,7 @@ static const uint8_t KP[NPG][4] = {
                                                  * a preset's values still act on MIDI notes) */
     [PG_DEPTH] = {CP_FENV_AMT, CP_KEYTRK, NCP, NCP},
 #endif
+    [PG_CHAR] = {CP_FTYPE, CP_XMOD, CP_VINTAGE, NCP},   /* (the author: the Erebus's character is its cross-modulation) */
     [PG_LFO] = {CP_LFO_RATE, CP_LFO_SHAPE, KV_DEPTH, KV_DEST}, [PG_CHO] = {CP_CHO_RATE, CP_CHO_AMT, CP_CHO_MIX, NCP},
     [PG_PHS] = {CP_PHS_RATE, CP_PHS_AMT, CP_PHS_FB, CP_PHS_MIX},
     [PG_TREM] = {CP_TRM_RATE, CP_TRM_DEPTH, CP_TRM_SHAPE, CP_TRM_SPREAD},
@@ -419,12 +418,19 @@ static const char *const LFO_TO_NAME[4] = {"PITCH", "CUT", "PWM", "AMP"};
 static uint32_t lfo_to;
 /* HOME's quick panel (the author: from HOME, SELECT should bring other knobs under the hands, the sun staying):
  * SELECT turned on HOME steps K1..K4 through these pages' knobs, HOME's own first, round both ways; HOME pressed on HOME
- * goes back to HOME's own; the strip says which. In RAM only: every start is on HOME's own */
-static const uint8_t QUICK[] = {PG_HOME, PG_AENV, PG_FENV, PG_DEPTH, PG_ECHO, PG_HALL, PG_LFO, PG_CHO, PG_PHS, PG_TREM,
-                                PG_OSC, PG_GLIDE};
+ * goes back to HOME's own; the moons say which. Seven, not every page (the author: thirteen moons were too many); the
+ * rest are a mode button away. In RAM only: every start is on HOME's own */
+static const uint8_t QUICK[] = {PG_HOME, PG_AENV, PG_FENV, PG_CHAR, PG_OSC, PG_ECHO, PG_HALL};
 #define NQUICK (sizeof QUICK)
 static uint32_t home_q;                         /* (main loop) the quick panel's place in QUICK */
-#define QR_X (232 - 13 * ((int32_t)NQUICK - 1))   /* the strip's SELECT moons: the first one's centre */
+/* the pages' names on the strip, in words (the author: friendlier than ENV  AMP) */
+static const char *const PAGE_NAME[NPG] = {"HOME", "GLOBAL", "ECHO", "HALL REVERB", "AMP ENVELOPE", "FILTER ENVELOPE",
+                                           "ENVELOPE DEPTH", "CHARACTER", "LFO", "CHORUS", "PHASER", "TREMOLO", "OSCILLATORS",
+                                           "GLIDE  NOISE  DRIVE", "BACKLIGHT", "SCALE GUIDE", "SAVE AND NAME"};
+#define QR_DX 16                                /* HOME's SELECT moons, centred over the knobs, under the sun (the author): their spacing, */
+#define QR_X ((240 - QR_DX * ((int32_t)NQUICK - 1)) / 2)   /* the first one's centre, */
+#define QR_Y (STAGE_H - 10)                     /* their line, the stage's last, just over the knobs (the author) */
+#define MARK_Y (STAGE_H - 38)                   /* HOME's marks (HOLD, SYNC, THROW; USB, CLOCK) over the moons */
 static uint32_t kpage(uint32_t page)            /* whose knobs K1..K4 are on this page */
 {
     return page == PG_HOME ? QUICK[home_q] : page;
@@ -439,7 +445,7 @@ static uint32_t kparam(uint32_t page, uint32_t k)   /* the sound's parameter K k
 }
 static uint32_t cp_max(uint32_t p)              /* a parameter's top: most are 0..127, a choice its count - 1 */
 {
-    return p == CP_O1_WAVE || p == CP_O2_WAVE ? CW_BOTH : p == CP_SYNC ? 1u : p == CP_LFO_SHAPE ? CL_RND
+    return p == CP_O1_WAVE || p == CP_O2_WAVE ? CW_BOTH : p == CP_SYNC ? 1u : p == CP_FTYPE ? CF_LP12 : p == CP_LFO_SHAPE ? CL_RND
          : p == CP_TRM_SHAPE ? CM_SAW : 127u;
 }
 static uint32_t kval(uint32_t page, uint32_t k) /* what K k stands at */
@@ -482,7 +488,7 @@ static void lfo_pick(void)                      /* opening LFO: K4 at the first 
     for (k = 0; k < 4u; k++) if (cv_live.v[LFO_TO[k]]) { lfo_to = k; return; }
 }
 
-/* K k's value as text, and its bar (0..127) */
+/* K k's value as text, and where it stands (0..its top) */
 static void put_hz(char *s, uint32_t c)        /* Hz x 100 -> "0.23HZ", "5.9HZ", "12HZ" */
 {
     s = put_u(s, c / 100u);
@@ -523,14 +529,54 @@ static void pre_store(pre_t *r, const cv_patch_t *c)
     memcpy(r->name, c->name, sizeof c->name);
     if (!r->name[0]) memcpy(r->name, "HeliOS", 7);   /* (a name: an empty one means an empty preset) */
 }
-static void bank_load(void)                     /* the bank from flash, or a new one: HeliOS first, the rest empty */
+/* the factory sounds after HeliOS (specs/presets.md), each HeliOS with these bytes changed (a list ends at NCP) */
+#define FAC_N 6u
+static const struct { char name[11]; uint8_t e[22][2]; } FACTORY[FAC_N] = {
+    {"FAT BASS", {{CP_O1_FOOT, CFT_16}, {CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_16}, {CP_O2_FINE, 70}, {CP_MIX, 64},
+                  {CP_DRIVE, 60}, {CP_CUTOFF, 50}, {CP_RESO, 30}, {CP_FENV_AMT, 96}, {CP_FD, 50}, {CP_FS, 20}, {CP_FR, 40},
+                  {CP_AA, 0}, {CP_AD, 60}, {CP_AS, 100}, {CP_AR, 30}, {CP_DLY_MIX, 0}, {CP_REV_MIX, 12}, {CP_VINTAGE, 40},
+                  {NCP, 0}}},
+    {"GLIDE BASS", {{CP_O1_FOOT, CFT_16}, {CP_O2_FOOT, CFT_32}, {CP_GLIDE1, 50}, {CP_GLIDE2, 50}, {CP_DRIVE, 50},
+                    {CP_CUTOFF, 46}, {CP_RESO, 70}, {CP_FENV_AMT, 100}, {CP_FD, 45}, {CP_FS, 10}, {CP_DLY_MIX, 10},
+                    {CP_REV_MIX, 10}, {NCP, 0}}},
+    {"SYNC LEAD", {{CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_4}, {CP_SYNC, 1}, {CP_MIX, 100}, {CP_CUTOFF, 90}, {CP_RESO, 30},
+                   {CP_FENV_AMT, 80}, {CP_FD, 70}, {CP_FS, 60}, {CP_GLIDE2, 30}, {CP_DLY_TIME, 80}, {CP_DLY_MIX, 40},
+                   {CP_REV_MIX, 30}, {NCP, 0}}},
+    {"CROSS MOD", {{CP_O2_FOOT, CFT_4}, {CP_XMOD, 70}, {CP_CUTOFF, 75}, {CP_RESO, 50}, {CP_FENV_AMT, 90}, {CP_FD, 60},
+                   {CP_FS, 30}, {CP_DLY_MIX, 35}, {CP_REV_MIX, 40}, {NCP, 0}}},
+    {"DRONE", {{CP_O1_FOOT, CFT_16}, {CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_16}, {CP_O2_FINE, 70}, {CP_XMOD, 30},
+               {CP_AA, 90}, {CP_AS, 127}, {CP_AR, 100}, {CP_CUTOFF, 55}, {CP_RESO, 60}, {CP_FENV_AMT, 64},
+               {CP_LFO_RATE, 20}, {CP_LFO_FLT, 50}, {CP_REV_SIZE, 110}, {CP_REV_MIX, 80}, {CP_CHO_AMT, 60}, {CP_VINTAGE, 70},
+               {CP_DLY_MIX, 20}, {NCP, 0}}},
+    {"THROW LEAD", {{CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_8}, {CP_O2_FINE, 72}, {CP_CUTOFF, 85}, {CP_RESO, 40},
+                    {CP_GLIDE1, 20}, {CP_GLIDE2, 20}, {CP_DLY_TIME, 100}, {CP_DLY_FB, 70}, {CP_DLY_TONE, 55},
+                    {CP_DLY_MIX, 50}, {CP_REV_MIX, 30}, {NCP, 0}}},
+};
+static void bank_factory(void)                  /* an empty preset 02..07 gets its factory sound (RAM: stored with the
+                                                 * next SAVE); one the player stored is never touched */
 {
-    if (!blob_load(0, &bank, sizeof bank) && bank.magic == PRE_MAGIC && bank.nv == PRE_NV && bank.n == NPRE) return;
+    uint32_t i, k;
+    for (i = 0; i < FAC_N; i++) {
+        cv_patch_t c = CV_HELIOS;
+        if (bank.p[1u + i].name[0]) continue;
+        for (k = 0; k < 22u && FACTORY[i].e[k][0] < NCP; k++) c.v[FACTORY[i].e[k][0]] = FACTORY[i].e[k][1];
+        memcpy(c.name, FACTORY[i].name, sizeof c.name);
+        pre_store(&bank.p[1u + i], &c);
+    }
+}
+static void bank_load(void)                     /* the bank from flash, or a new one: HeliOS first, then the factory
+                                                 * sounds, the rest empty */
+{
+    if (!blob_load(0, &bank, sizeof bank) && bank.magic == PRE_MAGIC && bank.nv == PRE_NV && bank.n == NPRE) {
+        bank_factory();
+        return;
+    }
     memset(&bank, 0, sizeof bank);
     bank.magic = PRE_MAGIC;
     bank.nv = PRE_NV;
     bank.n = NPRE;
     pre_store(&bank.p[0], &CV_HELIOS);
+    bank_factory();
 }
 static int pre_load(uint32_t i)                 /* preset i onto the live sound; -1: empty */
 {
@@ -586,27 +632,27 @@ static void name_set(uint32_t i, uint32_t ch)   /* the letter at i; the name kee
     cv_live.name[NAME_LEN] = 0;
 }
 
-static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *bar)
+static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t *top)
 {
     static const char *const WAVE[4] = {"OFF", "SAW", "PULSE", "BOTH"};
     static const char *const SHAPE[6] = {"TRI", "SAW", "RAMP", "SQR", "S+H", "RND"};
     static const char *const TSHAPE[3] = {"SINE", "SQR", "SAW"};
     uint32_t q = kparam(page, k), v = kval(page, k), ms;
     *s = 0;
-    *bar = 0;
-    if (q == KV_DEST) { put(s, LFO_TO_NAME[v & 3u]); *bar = v * 127u / 3u; return; }
-    if (q == KV_TFB) { put(put_u(s, (uint32_t)throw_fb_q15(v) * 100u >> 15), "%"); *bar = v; return; }
-    if (q == KV_TDEP) { put_u(s, v); *bar = v; return; }
+    *at = v;
+    *top = 127u;
+    if (q == KV_DEST) { put(s, LFO_TO_NAME[v & 3u]); *top = 3u; return; }
+    if (q == KV_TFB) { put(put_u(s, (uint32_t)throw_fb_q15(v) * 100u >> 15), "%"); return; }
+    if (q == KV_TDEP) { put_u(s, v); return; }
     if (q == KV_BEND) {                         /* semitones, a tenth: "+7.3" (64 steps = 12) */
         int32_t t = ((int32_t)v - 64) * 120 / 64, a = t < 0 ? -t : t;
         *s++ = t < 0 ? '-' : t ? '+' : ' ';
         s = put_u(s, (uint32_t)a / 10u);
         *s++ = '.'; *s++ = (char)('0' + a % 10); *s = 0;
-        *bar = v;
         return;
     }
-    if (q >= NCP) return;
-    *bar = v * 127u / cp_max(q);
+    if (q >= NCP) { *at = 0; return; }
+    *top = cp_max(q);
     switch (q) {
     case CP_O2_FINE: put_i(s, ((int32_t)v - 64) * 200 / 256); break;   /* cents: a step is 2/256 semitone */
     case CP_FENV_AMT: put_i(s, (int32_t)v - 64); break;
@@ -630,14 +676,15 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *bar)
     case CP_O1_WAVE: case CP_O2_WAVE: put(s, WAVE[v & 3u]); break;
     case CP_O1_PW: put_u(s, (2u * v + 1u) * 100u / 256u); break;   /* the duty, % */
     case CP_SYNC: put(s, v ? "ON" : "OFF"); break;
+    case CP_FTYPE: put(s, v == CF_LP12 ? "12 DB" : "24 DB"); break;   /* (the slope: two poles or four) */
     default: put_u(s, v);
     }
 }
 
-static int32_t mark(int32_t x, const char *t)  /* a mark at the bottom left, on black */
+static int32_t mark(int32_t x, const char *t)  /* a mark at the lower left, over the moons, on black */
 {
-    cv_rect(x - 2, STAGE_H - 20, text_w(&FONT_S, t) + 4, 18, C_GROUND);
-    return cv_text(x, STAGE_H - 19, &FONT_S, t, C_GILT) + 8;
+    cv_rect(x - 2, MARK_Y - 1, text_w(&FONT_S, t) + 4, 18, C_GROUND);
+    return cv_text(x, MARK_Y, &FONT_S, t, C_GILT) + 8;
 }
 /* HOME's overlay on the sun: the sound's name, the footages, HOLD / SYNC / THROW */
 static void stage_overlay(uint32_t foot_lit)
@@ -663,11 +710,11 @@ static void stage_overlay(uint32_t foot_lit)
     if (cv_live.v[CP_SYNC]) w = mark(w, "SYNC");
     if (cv_fx_throw) mark(w, "THROW");
     if (cv_trm_throw) mark(w, "TREM");
-    s[0] = 0; p = s;                            /* the MIDI source and an external clock, at the bottom right (on the
-                                                 * other pages they are on the strip's title line) */
+    s[0] = 0; p = s;                            /* the MIDI source and an external clock, at the lower right (on the
+                                                 * other pages they are on the stage's top line) */
     if (midi_src) p = put(p, midi_src == 2u ? "TRS" : "USB");
     if (clk_ext()) put(p, p != s ? "  CLOCK" : "CLOCK");
-    if (s[0]) cv_text(236 - text_w(&FONT_S, s), STAGE_H - 19, &FONT_S, s, C_SAND);
+    if (s[0]) { cv_rect(232 - text_w(&FONT_S, s), MARK_Y - 1, text_w(&FONT_S, s) + 8, 18, C_GROUND); cv_text(236 - text_w(&FONT_S, s), MARK_Y, &FONT_S, s, C_SAND); }
 }
 
 /* the graphs, on black from x 14 to 226: gold curves, a bronze axis; a gilt point shows what runs now */
@@ -946,7 +993,7 @@ static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_
     g_axis(G_B + 1);
     if (flt) {                                  /* the scale, the words, CUT's line */
         for (y = G_B - G_H; y <= G_B; y++) cv_rect(4, y, 3, 1, mix565(C_GROUND, C_GILT, (uint32_t)((G_B - y) * 16 / G_H)));
-        cv_text(12, 2, &FONT_S, "BRIGHT", C_SAND);
+        cv_text(12, 22, &FONT_S, "BRIGHT", C_SAND);   /* (under the top line) */
         cv_text(12, G_B + 3, &FONT_S, "DARK", C_BRONZE);
         for (x = G_X0; x < G_X0 + G_W; x += 5) cv_rect(x, yb, 3, 1, C_SAND);
         cv_text(G_X0 + G_W - text_w(&FONT_S, "CUT"), yb < 40 ? yb + 4 : yb - 17, &FONT_S, "CUT", C_SAND);
@@ -1107,39 +1154,237 @@ static void stage_osc(void)
     }
 }
 
-/* LIGHTS: what BRIGHT and AREA light, as words */
-static void stage_lights(void)
+/* CHARACTER: above, the filter's response around CUTOFF, both slopes (the one in use gilt, its resonance's peak);
+ * below, OSC1 as X-MOD bends it by OSC2 (linear FM), and behind it, dim, the same as VINTAGE detunes it */
+static void stage_char(void)
+{
+    const uint8_t *pv = cv_live.v;
+    int32_t s, x, px = 0, py = 0, y, pk = (int32_t)pv[CP_RESO] * 14 / 127;   /* (the peak, dB) */
+    uint32_t xq = (uint32_t)((pv[CP_XMOD] * pv[CP_XMOD]) >> 7), wv = pv[CP_O1_WAVE] & 3u, v;
+    int32_t oct = (int32_t)(pv[CP_O2_FOOT] & 3u) - (int32_t)(pv[CP_O1_FOOT] & 3u);
+    g_axis(16);
+    cv_rect(G_X0 + G_W / 2, 12, 1, 58, C_HATCH);  /* (CUTOFF) */
+    for (s = 0; s < 2; s++) {                   /* 24 dB, then 12 dB; the one in use last, over the other */
+        uint32_t on = (uint32_t)s == (pv[CP_FTYPE] == CF_LP12 ? 1u : 0u);
+        int32_t slope = s ? 12 : 24;
+        if (on) continue;
+        for (x = 0; x <= G_W; x += 2) {
+            int32_t d = x - G_W / 2, db = d > 0 ? -slope * d / 26 : 0;   /* (26 px an octave) */
+            y = clampi(16 - db * 3 / 2, 16, 70);
+            if (x) cv_line(G_X0 + px, py, G_X0 + x, y, C_HATCH);
+            px = x; py = y;
+        }
+    }
+    for (x = 0; x <= G_W; x += 2) {
+        int32_t d = x - G_W / 2, slope = pv[CP_FTYPE] == CF_LP12 ? 12 : 24;
+        int32_t db = (d > 0 ? -slope * d / 26 : 0) + pk * 64 / (64 + d * d / 4);
+        y = clampi(16 - db * 3 / 2, 2, 70);
+        if (x) g_line(G_X0 + px, py, G_X0 + x, y, C_GOLD);
+        px = x; py = y;
+    }
+    cv_text(G_X0 + G_W - 40, 24, &FONT_S, pv[CP_FTYPE] == CF_LP12 ? "12 DB" : "24 DB", C_GILT);
+    g_axis(122);
+    if (!wv) wv = CW_SAW;                       /* (OSC1 off: its saw shows what X-MOD does) */
+    for (v = 0; v < 2u; v++) {                  /* the drifted one behind, dim; then OSC1 */
+        int32_t dr = v ? 0 : (int32_t)pv[CP_VINTAGE] * 5;   /* (a few degrees a cycle at 127) */
+        uint16_t c = v ? C_GOLD : C_HATCH;
+        if (!v && !pv[CP_VINTAGE]) continue;
+        for (x = 0; x <= G_W; x++) {
+            uint32_t ph1 = (uint32_t)x * 40518559u, ph2 = oct >= 0 ? ph1 << oct : ph1 >> -oct;   /* (two cycles) */
+            uint32_t ph = ph1 + ((uint32_t)(sine(ph2) * (int32_t)xq) << 10) + (uint32_t)(dr * x * 16384);   /* (X-MOD 127: half a
+                                                 * cycle's swing, as the voice's FM sounds; the drift exaggerated) */
+            y = 122 - osc_naive(ph, 1u << 31, wv) * 28 / (wv == CW_SAW ? 32768 : wv == CW_PLS ? 65536 : 98304);
+            if (x) { if (v) g_line(G_X0 + px, py, G_X0 + x, y, c); else cv_line(G_X0 + px, py, G_X0 + x, y, c); }
+            px = x; py = y;
+        }
+    }
+}
+
+/* ---- the stage's top line (the strip's title line moved here, the author: the strip's 72 px are the knobs'): the
+ * page's name in the middle, the MIDI source left, an external clock right; a message (say) stands for the name 1.5 s.
+ * On HOME only the message, over the sound's name, and the SELECT moons below it, always */
+static char msg[24];                            /* (main loop) a message at the top for 1.5 s, msg_t: since */
+static uint32_t msg_t;
+static void say(const char *a, uint32_t i)      /* "SAVED 07 HeliOS" and so on, 1.5 s */
+{
+    char *p = put(msg, a);
+    if (i < NPRE) { *p++ = ' '; put_pre(p, i); }
+    msg_t = fm1_ms | 1u;
+#if defined(DINGHY_HOST) && !defined(DINGHY_WEB)
+    printf("%6u ms  %s: preset %u cutoff %u\n", fm1_ms, msg, set.preset + 1u, cv_live.v[CP_CUTOFF]);   /* (presets_check.py) */
+#endif
+}
+static void top_band(const char *t, uint16_t c)   /* the top line cleared, t in the middle */
+{
+    cv_rect(0, 0, 240, 20, C_GROUND);
+    cv_text(120 - text_w(&FONT_S, t) / 2, 2, &FONT_S, t, c);
+}
+static void top_line(uint32_t page)
+{
+    top_band(msg_t ? msg : PAGE_NAME[page], msg_t ? C_GILT : C_GOLD);
+    if (msg_t) return;
+    if (midi_src) cv_text(4, 2, &FONT_S, midi_src == 2u ? "TRS" : "USB", C_SAND);   /* (the octave is not shown: the author) */
+    if (clk_ext()) cv_text(236 - text_w(&FONT_S, "SYNC"), 2, &FONT_S, "SYNC", C_SAND);
+}
+static void moon_phase(int32_t cx, int32_t cy, uint32_t ph, uint32_t on)   /* a moon of r 4 at phase ph (0 new, half
+                                                 * a turn full), lit gilt when on, dim gold else; its rim always */
+{
+    const int32_t r = 4;
+    int32_t dy, k = cs(ph, 256);                /* (the terminator: 256 at new, -256 at full) */
+    uint16_t lit = on ? C_GILT : mix565(C_GROUND, C_GOLD, 7u);
+    for (dy = -r; dy <= r; dy++) {
+        int32_t w = r, x0, x1;
+        while (w > 0 && w * w > r * r - dy * dy) w--;
+        if (ph < 0x80000000u) { x0 = w * k / 256; x1 = w; }   /* waxing: lit on the right */
+        else { x0 = -w; x1 = -w * k / 256; }    /* waning: on the left */
+        if (x1 > x0) cv_rect(cx + x0, cy + dy, x1 - x0 + 1, 1, lit);
+    }
+    ellipse(cx, cy, r, r, on ? C_GILT : mix565(C_GROUND, C_BRONZE, 10u), 0, 0);
+}
+static void home_moons(void)                    /* HOME's quick panel as the moon's phases (HOME's own the full moon, then
+                                                 * waning, new, waxing), the one SELECT is on gilt, on a dark band */
+{
+    uint32_t i;
+    cv_rect(QR_X - 9, QR_Y - 7, QR_DX * ((int32_t)NQUICK - 1) + 19, 15, C_GROUND);
+    for (i = 0; i < NQUICK; i++) moon_phase(QR_X + QR_DX * (int32_t)i, QR_Y, 0x80000000u + i * (0xFFFFFFFFu / NQUICK), i == home_q);
+}
+
+/* ---- a knob and a choice (the author's pictures: a knob where a value turns, cells where it is one of a few) */
+#define KNOB_SWEEP 0xC0000000u                  /* 270 degrees, from 7:30 round to 4:30 */
+static void knob_draw(int32_t cx, int32_t cy, int32_t r, uint32_t at, uint32_t top, uint32_t bip)
+{                                               /* the track r -1..+1, bronze, gold from its start (bip: from 12 o'clock,
+                                                 * a value either side of the middle) to the value; a disc, a gilt pointer */
+    uint32_t t, tv = KNOB_SWEEP / (top ? top : 1u) * (at < top ? at : top), t0 = bip ? KNOB_SWEEP / 2u : 0u;
+    uint32_t lo = tv < t0 ? tv : t0, hi = tv < t0 ? t0 : tv, ph;
+    int32_t d;
+    for (t = 0; t <= KNOB_SWEEP; t += KNOB_SWEEP / 96u) {
+        uint16_t c = t >= lo && t <= hi && (hi > lo || t == lo) ? C_GOLD : mix565(C_GROUND, C_BRONZE, 12u);
+        ph = 0xA0000000u + t;
+        for (d = r - 1; d <= r + 1; d++) cv_rect(cx + sn(ph, d), cy - cs(ph, d), 1, 1, c);
+    }
+    disc(cx, cy, r - 4, C_BRONZE, mix565(C_GROUND, C_BRONZE, 8u));   /* (the rim) */
+    disc(cx, cy, r - 5, mix565(C_GROUND, C_SAND, 6u), mix565(C_GROUND, C_SAND, 3u));
+    ph = 0xA0000000u + tv;
+    cv_line(cx + sn(ph, 2), cy - cs(ph, 2), cx + sn(ph, r - 6), cy - cs(ph, r - 6), C_GILT);
+    cv_line(cx + sn(ph, 2) + 1, cy - cs(ph, 2), cx + sn(ph, r - 6) + 1, cy - cs(ph, r - 6), C_GILT);
+}
+static void cells_draw(int32_t x0, int32_t w, int32_t cy, int32_t h, uint32_t at, uint32_t n)   /* n cells over w px,
+                                                 * the chosen one gilt */
+{
+    int32_t gap = n > 6u ? 2 : 3, cw = (w - gap * ((int32_t)n - 1)) / (int32_t)n, x, i;
+    x = x0 + (w - (cw * (int32_t)n + gap * ((int32_t)n - 1))) / 2;
+    for (i = 0; i < (int32_t)n; i++)
+        cv_rect(x + i * (cw + gap), cy - h / 2, cw, h, (uint32_t)i == at ? C_GILT : mix565(C_GROUND, C_GOLD, 5u));
+}
+
+/* ---- the settings (GLO's GLOBAL and BACKLIGHT, OCT- + OCT+'s SCALE GUIDE), the author: tabs at the top with their
+ * names, the settings in a column below, over the whole screen (the stage and the strip both draw it, the strip's canvas
+ * offset by STAGE_H), not on the strip. A row: K n and the name on the left; a number a small knob and its value, a
+ * choice of two its two words (the chosen one gold), a longer choice cells under the name, the chosen one's name right */
+#define SET_Y0 32                               /* the first row */
+#define SET_ROW 36                              /* a row's height */
+static void set_tab(int32_t x, int32_t w, const char *t, uint32_t on)
+{
+    if (on) cv_rect(x, 4, w, 22, C_GOLD);
+    else {
+        cv_rect(x, 4, w, 1, C_BRONZE); cv_rect(x, 4, 1, 22, C_BRONZE); cv_rect(x + w - 1, 4, 1, 22, C_BRONZE);
+    }
+    cv_text(x + w / 2 - text_w(&FONT_S, t) / 2, 7, &FONT_S, t, on ? C_GROUND : C_SAND);
+}
+static void set_tabs(const char *a, const char *b, uint32_t on_b)   /* b 0: one tab */
+{
+    cv_rect(0, 25, 240, 1, C_GOLD);
+    if (!b) { set_tab(40, 160, a, 1u); return; }
+    set_tab(6, 112, a, !on_b);
+    set_tab(122, 112, b, on_b);
+}
+static int32_t set_name(uint32_t k, const char *name, int32_t dy)   /* K n and the name; the row's top */
+{
+    char t[3] = {'K', (char)('1' + k), 0};
+    int32_t y = SET_Y0 + (int32_t)k * SET_ROW;
+    cv_text(8, y + dy, &FONT_S, t, C_BRONZE);
+    cv_text(34, y + dy, &FONT_S, name, C_SAND);
+    return y;
+}
+static void set_knob(uint32_t k, const char *name, uint32_t at, uint32_t top, const char *val)
+{
+    int32_t y = set_name(k, name, 10);
+    knob_draw(148, y + 17, 13, at, top, 0u);
+    cv_text(170, y + 10, &FONT_S, val, C_GILT);
+}
+static void set_two(uint32_t k, const char *name, const char *a, const char *b, uint32_t on_b)
+{
+    int32_t y = set_name(k, name, 10), i;
+    for (i = 0; i < 2; i++) {
+        const char *t = i ? b : a;
+        uint32_t on = (uint32_t)i == on_b;
+        int32_t x = 128 + i * 54;
+        if (on) cv_rect(x, y + 6, 50, 22, C_GOLD);
+        else { cv_rect(x, y + 6, 50, 1, C_BRONZE); cv_rect(x, y + 27, 50, 1, C_BRONZE); cv_rect(x, y + 6, 1, 22, C_BRONZE); cv_rect(x + 49, y + 6, 1, 22, C_BRONZE); }
+        cv_text(x + 25 - text_w(&FONT_S, t) / 2, y + 9, &FONT_S, t, on ? C_GROUND : C_BRONZE);
+    }
+}
+static void set_cells(uint32_t k, const char *name, uint32_t at, uint32_t n, const char *val)
+{
+    int32_t y = set_name(k, name, 2);
+    cv_text(232 - text_w(&FONT_S, val), y + 2, &FONT_S, val, C_GILT);
+    cells_draw(34, 198, y + 26, 9, at, n);
+}
+static void settings_draw(uint32_t page, uint32_t cpu_show)
 {
     static const char *const WHAT[4] = {"EVERY BUTTON AND KEY", "THE PAGE BUTTONS", "THE KEYS", "OCT AND THE LIVE ONES"};
-    const char *t = set.bright ? WHAT[set.area & 3u] : "THE BACKLIGHT OFF";
-    cv_text(120 - text_w(&FONT_S, t) / 2, 62, &FONT_S, t, C_GOLD);
-    t = "WHAT IS ON STAYS BRIGHT";
-    cv_text(120 - text_w(&FONT_S, t) / 2, 92, &FONT_S, t, C_SAND);
-}
-/* SCALE: the scale's name, and an octave from its root, its keys gold (the root gilt) */
-static void stage_scale(void)
-{
-    static const uint8_t WHITE_PC[7] = {0, 2, 4, 5, 7, 9, 11}, BLACK_PC[5] = {1, 3, 6, 8, 10}, BLACK_AT[5] = {0, 1, 3, 4, 5};
-    const char *t = MODE_NAME[set.mode % 11u];
-    uint32_t i;
-    char s[24], *p;
-    p = put(s, ROOT_NAME[set.root % 12u]);
-    p = put(p, " ");
-    put(p, t);
-    cv_text(120 - text_w(&FONT_S, s) / 2, 12, &FONT_S, s, set.scale ? C_GOLD : C_BRONZE);
-    for (i = 0; i < 7u; i++) {                  /* C .. B: the white keys, then the black over them */
-        uint32_t pc = WHITE_PC[i], on = in_scale(pc);
-        int32_t x = 36 + (int32_t)i * 24;
-        cv_rect(x, 42, 23, 92, on ? (pc == set.root ? C_GILT : C_GOLD) : mix565(C_GROUND, C_BRONZE, 8u));
+    char s[32], *p;
+    if (page == PG_SCALE) {                     /* the guide; an octave from C, the scale's keys gold (the root gilt) */
+        static const uint8_t WHITE_PC[7] = {0, 2, 4, 5, 7, 9, 11}, BLACK_PC[5] = {1, 3, 6, 8, 10}, BLACK_AT[5] = {0, 1, 3, 4, 5};
+        uint32_t i;
+        set_tabs(PAGE_NAME[PG_SCALE], 0, 0u);
+        set_two(0, "GUIDE", "OFF", "ON", set.scale != 0u);
+        set_cells(1, "ROOT", set.root % 12u, 12u, ROOT_NAME[set.root % 12u]);
+        set_cells(2, "MODE", set.mode % 11u, 11u, MODE_NAME[set.mode % 11u]);
+        for (i = 0; i < 7u; i++) {
+            uint32_t pc = WHITE_PC[i], on = in_scale(pc) && set.scale;
+            cv_rect(36 + (int32_t)i * 24, 146, 23, 86, on ? (pc == set.root ? C_GILT : C_GOLD) : mix565(C_GROUND, C_BRONZE, 8u));
+        }
+        for (i = 0; i < 5u; i++) {
+            uint32_t pc = BLACK_PC[i], on = in_scale(pc) && set.scale;
+            int32_t x = 36 + (int32_t)BLACK_AT[i] * 24 + 16;
+            cv_rect(x - 1, 145, 16, 53, C_GROUND);
+            cv_rect(x, 146, 14, 51, on ? (pc == set.root ? C_GILT : C_GOLD) : mix565(C_GROUND, C_BRONZE, 5u));
+        }
+        return;
     }
-    for (i = 0; i < 5u; i++) {
-        uint32_t pc = BLACK_PC[i], on = in_scale(pc);
-        int32_t x = 36 + (int32_t)BLACK_AT[i] * 24 + 16;
-        cv_rect(x - 1, 41, 16, 59, C_GROUND);
-        cv_rect(x, 42, 14, 57, on ? (pc == set.root ? C_GILT : C_GOLD) : mix565(C_GROUND, C_BRONZE, 5u));
+#if BOARD_SMK37
+    set_tabs(PAGE_NAME[PG_GLO], 0, 0u);
+#else
+    set_tabs(PAGE_NAME[PG_GLO], PAGE_NAME[PG_LIGHTS], page == PG_LIGHTS);
+#endif
+    if (page == PG_LIGHTS) {
+        const char *t = set.bright ? WHAT[set.area & 3u] : "THE BACKLIGHT OFF";
+        put(put_u(s, set.bright), "%");
+        set_knob(0, "BRIGHT", set.bright, 100u, s);
+        set_cells(1, "AREA", set.area & 3u, 4u, LIGHT_NAME[set.area & 3u]);
+        cv_text(120 - text_w(&FONT_S, t) / 2, 120, &FONT_S, t, C_GOLD);
+        t = "WHAT IS ON STAYS BRIGHT";
+        cv_text(120 - text_w(&FONT_S, t) / 2, 146, &FONT_S, t, C_SAND);
+        return;
     }
-    t = set.scale ? "EVERY KEY STILL PLAYS" : "THE GUIDE IS OFF";
-    cv_text(120 - text_w(&FONT_S, t) / 2, 146, &FONT_S, t, C_SAND);
+    if (set.ch) put_u(s, set.ch); else put(s, "OMNI");
+    set_knob(0, "CHANNEL", set.ch, 16u, s);
+    set_two(1, "SYNC", "AUTO", "INT", set.sync_int != 0u);
+    put(put_u(s, set.tempo), " BPM");
+    set_knob(2, "TEMPO", set.tempo - 40u, 200u, s);
+    set_two(3, "CLICK", "OFF", "ON", set.click != 0u);
+    cv_rect(8, 180, 224, 1, mix565(C_GROUND, C_BRONZE, 10u));
+    cv_text(8, 188, &FONT_S, "HELIOS v" APP_VER, C_SAND);
+    p = put(s, "AUDIO ");
+    p = put_u(p, cpu_show);
+    put(p, " US");
+    cv_text(232 - text_w(&FONT_S, s), 188, &FONT_S, s, cpu_show > 2900u ? RGB(255, 90, 60) : C_SAND);
+#if !BOARD_SMK37
+    p = put(s, "SEL: VIBE LINK ");
+    put(p, LINK_NAME[link_mode % 3u]);
+    cv_text(120 - text_w(&FONT_S, s) / 2, 212, &FONT_S, s, C_BRONZE);
+#endif
 }
 
 /* SEL held: the presets, the one PRESETS points at in the middle (gilt), the loaded one marked */
@@ -1149,15 +1394,14 @@ static void stage_presets(void)
     char s[20];
     int32_t k;
     cv_text(120 - text_w(&FONT_S, "PRESETS") / 2, 2, &FONT_S, "PRESETS", C_GOLD);
-    for (k = -2; k <= 2; k++) {
-        int32_t i = (int32_t)pick + k, y = 76 + k * 24;
+    for (k = -3; k <= 3; k++) {                /* (seven rows: the strip below shows no knobs meanwhile) */
+        int32_t i = (int32_t)pick + k, y = 90 + k * 20;
         if (i < 0 || i >= (int32_t)NPRE) continue;
         put_pre(s, (uint32_t)i);
         if (!k) cv_rect(30, y - 3, 180, 21, mix565(C_GROUND, C_BRONZE, 6u));
         cv_text(120 - text_w(&FONT_S, s) / 2, y, &FONT_S, s, !k ? C_GILT : (uint32_t)i == set.preset ? C_GOLD : C_BRONZE);
         if ((uint32_t)i == set.preset) cv_rect(34, y + 5, 5, 5, C_GOLD);
     }
-    cv_text(120 - text_w(&FONT_S, "LET GO: LOAD   SAVE: STORE") / 2, 146, &FONT_S, "LET GO: LOAD   SAVE: STORE", C_SAND);
 }
 
 /* SAVE: the name large, the letter K1 points at underlined; where it goes */
@@ -1186,7 +1430,12 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
 {
     const uint8_t *pv = cv_live.v;
     cv_begin(240, STAGE_H, C_GROUND);
-    if (browse) { stage_presets(); cv_blit(0, 0); return; }
+    if (browse) {
+        stage_presets();
+        if (msg_t) top_band(msg, C_GILT);
+        cv_blit(0, 0);
+        return;
+    }
     switch (page) {
     case PG_HOME: sun_frame(hold); stage_overlay(foot_lit); break;
     case PG_ECHO: stage_echo(); break;
@@ -1195,134 +1444,71 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
         stage_env(pv[CP_FA], pv[CP_FD], pv[CP_FS], pv[CP_FR], &cv.fe, pv[CP_CUTOFF], ((int32_t)pv[CP_FENV_AMT] - 64) * 390 / 256, 1u);
         break;
     case PG_AENV: stage_env(pv[CP_AA], pv[CP_AD], pv[CP_AS], pv[CP_AR], &cv.ae, 0, 127, 0u); break;
+    case PG_CHAR: stage_char(); break;
     case PG_LFO: stage_lfo(); break;
     case PG_CHO: stage_cho(); break;
     case PG_PHS: stage_phs(); break;
     case PG_TREM: stage_trem(); break;
     case PG_OSC: case PG_GLIDE: stage_osc(); break;
-    case PG_LIGHTS: stage_lights(); break;
-    case PG_SCALE: stage_scale(); break;
     case PG_NAME: stage_name(); break;
-    default: {                                  /* GLOBAL: the name, the version, the audio time */
-        char s[32], *p;
-        cv_text(120 - text_w(&FONT_L, "HELIOS") / 2, 40, &FONT_L, "HELIOS", C_GOLD);
-        cv_text(120 - text_w(&FONT_S, "v" APP_VER) / 2, 82, &FONT_S, "v" APP_VER, C_SAND);
-        p = put(s, "AUDIO ");
-        p = put_u(p, cpu_show);
-        put(p, " US");
-        cv_text(120 - text_w(&FONT_S, s) / 2, 104, &FONT_S, s, cpu_show > 2900u ? RGB(255, 90, 60) : C_SAND);
-#if !BOARD_SMK37
-        p = put(s, "SEL VIBE LINK ");
-        put(p, LINK_NAME[link_mode % 3u]);
-        cv_text(120 - text_w(&FONT_S, s) / 2, 124, &FONT_S, s, C_SAND);
-#endif
+    default: settings_draw(page, cpu_show);     /* (GLOBAL, BACKLIGHT, SCALE GUIDE) */
     }
-    }
+    if (page == PG_HOME) {                      /* the moons always; a message over the sound's name */
+        home_moons();
+        if (msg_t) top_band(msg, C_GILT);
+    } else if (!GLO_PAGE(page)) top_line(page);
+    else if (msg_t) top_band(msg, C_GILT);
     cv_blit(0, 0);
 }
 
-static void moon_phase(int32_t cx, int32_t cy, uint32_t ph, uint32_t on)   /* a moon of r 4 at phase ph (0 new, half
-                                                 * a turn full), lit gilt when on, dim gold else; its rim always */
+/* the strip, 72 px: K1..K4, each its name, its knob (or its cells: a choice), its value */
+static void draw_strip(uint32_t page, uint32_t browse, uint32_t cpu_show)
 {
-    const int32_t r = 4;
-    int32_t dy, k = cs(ph, 256);                /* (the terminator: 256 at new, -256 at full) */
-    uint16_t lit = on ? C_GILT : mix565(C_GROUND, C_GOLD, 7u);
-    for (dy = -r; dy <= r; dy++) {
-        int32_t w = r, x0, x1;
-        while (w > 0 && w * w > r * r - dy * dy) w--;
-        if (ph < 0x80000000u) { x0 = w * k / 256; x1 = w; }   /* waxing: lit on the right */
-        else { x0 = -w; x1 = -w * k / 256; }    /* waning: on the left */
-        if (x1 > x0) cv_rect(cx + x0, cy + dy, x1 - x0 + 1, 1, lit);
-    }
-    ellipse(cx, cy, r, r, on ? C_GILT : mix565(C_GROUND, C_BRONZE, 10u), 0, 0);
-}
-/* the strip, 72 px: the page's name (a message in its place for 1.5 s) with the MIDI source left and an external
- * clock right, then K1..K4 (label, value, bar) */
-static char msg[24];                            /* (main loop) a message on the strip's last line, msg_t: since */
-static uint32_t msg_t;
-static void say(const char *a, uint32_t i)      /* "SAVED 07 HeliOS" and so on, 1.5 s */
-{
-    char *p = put(msg, a);
-    if (i < NPRE) { *p++ = ' '; put_pre(p, i); }
-    msg_t = fm1_ms | 1u;
-#if defined(DINGHY_HOST) && !defined(DINGHY_WEB)
-    printf("%6u ms  %s: preset %u cutoff %u\n", fm1_ms, msg, set.preset + 1u, cv_live.v[CP_CUTOFF]);   /* (presets_check.py) */
-#endif
-}
-static void draw_strip(uint32_t page)
-{
-    static const char *const LAB[NPG][4] = {
-        {"CUT", "RES", "PITCH", "FINE"}, {"MIDI", "SYNC", "TEMPO", "CLICK"}, {"TIME", "FB", "TONE", "MIX"},
-        {"SIZE", "TONE", "MIX", "MOD"}, {"ATK", "DEC", "SUS", "REL"}, {"ATK", "DEC", "SUS", "REL"},
-        {"DEPTH", "KEY", BOARD_SMK37 ? "VEL F" : "", BOARD_SMK37 ? "VEL A" : ""}, {"RATE", "SHAPE", "DEPTH", "TO"}, {"RATE", "DEPTH", "MIX", ""},
-        {"RATE", "DEPTH", "FDBK", "MIX"},
-        {"RATE", "DEPTH", "SHAPE", "SPREAD"}, {"OSC1", "OSC2", "PW", "MIX"},
-        {"GLD1", "GLD2", "NOISE", "DRIVE"}, {"BRIGHT", "AREA", "", ""}, {"GUIDE", "ROOT", "MODE", ""}, {"POS", "LETTER", "INTO", ""}};
-    static const char *const NAME[NPG] = {"HOME", "GLOBAL", "SPACE  ECHO", "SPACE  HALL", "ENV  AMP", "ENV  FILTER",
-                                          "ENV  DEPTH", "MOD  LFO", "MOD  CHORUS", "MOD  PHASER", "MOD  TREMOLO", "EDIT  OSC",
-                                          "EDIT  GLIDE", "GLOBAL  LIGHTS", "GLOBAL  SCALE", "SAVE  NAME"};
+    static const char *const LAB[NPG][4] = {   /* (whole words, the author: a column is 58 px, 7 letters) */
+        {"CUTOFF", "RESO", "PITCH", "DETUNE"}, {"CHANNEL", "SYNC", "TEMPO", "CLICK"}, {"TIME", "REPEATS", "TONE", "MIX"},
+        {"SIZE", "TONE", "MIX", "MOTION"}, {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}, {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"},
+        {"AMOUNT", "KEY TRK", BOARD_SMK37 ? "VEL CUT" : "", BOARD_SMK37 ? "VEL AMP" : ""}, {"FILTER", "X-MOD", "VINTAGE", ""},
+        {"RATE", "SHAPE", "DEPTH", "TARGET"}, {"RATE", "DEPTH", "MIX", ""},
+        {"RATE", "DEPTH", "RESO", "MIX"},
+        {"RATE", "DEPTH", "SHAPE", "SPREAD"}, {"WAVE 1", "WAVE 2", "WIDTH", "BLEND"},
+        {"GLIDE 1", "GLIDE 2", "NOISE", "DRIVE"}, {"BRIGHT", "AREA", "", ""}, {"GUIDE", "ROOT", "MODE", ""}, {"PLACE", "LETTER", "SLOT", ""}};
     char v[4][10];
-    uint32_t bar[4], k;
-    if (page == PG_GLO) {
-        if (set.ch) put_u(v[0], set.ch); else put(v[0], "OMNI");
-        bar[0] = set.ch * 127u / 16u;
-        put(v[1], set.sync_int ? "INT" : "AUTO"); bar[1] = set.sync_int ? 127u : 0u;
-        put_u(v[2], set.tempo); bar[2] = (set.tempo - 40u) * 127u / 200u;
-        put(v[3], set.click ? "ON" : "OFF"); bar[3] = set.click ? 127u : 0u;
-    } else if (page == PG_LIGHTS) {
-        put(put_u(v[0], set.bright), "%"); bar[0] = set.bright * 127u / 100u;
-        put(v[1], LIGHT_NAME[set.area & 3u]); bar[1] = set.area * 127u / 3u;
-        v[2][0] = v[3][0] = 0; bar[2] = bar[3] = 0;
-    } else if (page == PG_NAME) {
-        uint32_t c = name_ch(name_pos);
-        put_u(v[0], name_pos + 1u); bar[0] = name_pos * 127u / (NAME_LEN - 1u);
-        v[1][0] = c ? NAME_CH[c] : '_'; v[1][1] = 0; bar[1] = c * 127u / (sizeof NAME_CH - 2u);
-        v[2][0] = (char)('0' + (name_to + 1u) / 10u); v[2][1] = (char)('0' + (name_to + 1u) % 10u); v[2][2] = 0;
-        bar[2] = name_to * 127u / (NPRE - 1u);
-        v[3][0] = 0; bar[3] = 0;
-    } else if (page == PG_SCALE) {
-        put(v[0], set.scale ? "ON" : "OFF"); bar[0] = set.scale ? 127u : 0u;
-        put(v[1], ROOT_NAME[set.root % 12u]); bar[1] = set.root * 127u / 11u;
-        put(v[2], MODE_SHORT[set.mode % 11u]); bar[2] = set.mode * 127u / 10u;
-        v[3][0] = 0; bar[3] = 0;
-    } else
-        for (k = 0; k < 4u; k++) kval_text(v[k], page, k, &bar[k]);
-    cv_begin(240, 240 - STAGE_H, C_GROUND);     /* (72 px: the name line, then K1..K4) */
-    if (msg_t) cv_text(120 - text_w(&FONT_S, msg) / 2, 3, &FONT_S, msg, C_GILT);   /* (a message stands for the name) */
-    else {
-        char t[24], *p = t;
-        const char *n = NAME[kpage(page)];
-        if (page == PG_HOME && home_q) {        /* (the quick panel: the knobs' page's own name, "ECHO"; the sun
-                                                 * and the moons say it is HOME) */
-            const char *q = n;
-            while (*q && !(q[0] == ' ' && q[1] == ' ')) q++;
-            put(p, *q ? q + 2 : n);
-            n = t;
-        }
-        if (page == PG_HOME) {                  /* HOME: the title at the left, and at the right SELECT's place as
-                                                 * the moon's phases, one small moon a quick panel (HOME's own the
-                                                 * full moon, then waning, new, waxing), the one SELECT is on gilt
-                                                 * (the author: moons, not a ruler); the MIDI source and the clock go
-                                                 * on the stage (stage_overlay) */
-            uint32_t i;
-            cv_text(4, 3, &FONT_S, n, home_q ? C_GILT : C_GOLD);
-            for (i = 0; i < NQUICK; i++) moon_phase(QR_X + 13 * (int32_t)i, 11, 0x80000000u + i * (0xFFFFFFFFu / NQUICK), i == home_q);
-        } else {
-            cv_text(120 - text_w(&FONT_S, n) / 2, 3, &FONT_S, n, C_GOLD);
-            if (midi_src) cv_text(4, 3, &FONT_S, midi_src == 2u ? "TRS" : "USB", C_SAND);   /* (the octave is not shown: the author) */
-            if (clk_ext()) cv_text(236 - text_w(&FONT_S, "SYNC"), 3, &FONT_S, "SYNC", C_SAND);
-        }
+    uint32_t at[4], top[4], k;
+    cv_begin(240, 240 - STAGE_H, C_GROUND);
+    if (browse) {                               /* SEL held: no knobs (the author: room for the presets), the hint */
+        cv_text(120 - text_w(&FONT_S, "SELECT: CHOOSE") / 2, 6, &FONT_S, "SELECT: CHOOSE", C_SAND);
+        cv_text(120 - text_w(&FONT_S, "LET GO: LOAD") / 2, 28, &FONT_S, "LET GO: LOAD", C_SAND);
+        cv_text(120 - text_w(&FONT_S, "SAVE: STORE HERE") / 2, 50, &FONT_S, "SAVE: STORE HERE", C_SAND);
+        cv_blit(0, STAGE_H);
+        return;
     }
+    if (GLO_PAGE(page)) {                       /* the settings' lower part (settings_draw: the whole screen) */
+        cv_oy = -(int32_t)STAGE_H;
+        settings_draw(page, cpu_show);
+        cv_oy = 0;
+        cv_blit(0, STAGE_H);
+        return;
+    }
+    if (page == PG_NAME) {
+        uint32_t c = name_ch(name_pos);
+        put_u(v[0], name_pos + 1u); at[0] = name_pos; top[0] = NAME_LEN - 1u;
+        v[1][0] = c ? NAME_CH[c] : '_'; v[1][1] = 0; at[1] = c; top[1] = sizeof NAME_CH - 2u;
+        v[2][0] = (char)('0' + (name_to + 1u) / 10u); v[2][1] = (char)('0' + (name_to + 1u) % 10u); v[2][2] = 0;
+        at[2] = name_to; top[2] = NPRE - 1u;
+        v[3][0] = 0; at[3] = 0; top[3] = 127u;
+    } else
+        for (k = 0; k < 4u; k++) kval_text(v[k], page, k, &at[k], &top[k]);
     for (k = 0; k < 4u; k++) {
-        int32_t x = 4 + (int32_t)k * 58, w;
+        int32_t x = 3 + (int32_t)k * 60, cx = x + 27;   /* (60 px apart: whole words, SUSTAIN RELEASE, stay apart) */
         uint32_t thr = page == PG_HOME && k >= 2u && (cv_fx_throw || cv_trm_throw);   /* (REC held: its two, gilt) */
-        const char *lab = !thr ? LAB[kpage(page)][k] : cv_fx_throw ? (k == 2u ? "THR FB" : "TIME") : (k == 2u ? "DEPTH" : "RATE");
+        uint32_t q = page == PG_NAME ? NCP : kparam(page, k);
+        const char *lab = !thr ? LAB[kpage(page)][k] : cv_fx_throw ? (k == 2u ? "REPEATS" : "TIME") : (k == 2u ? "DEPTH" : "RATE");
         if (!lab[0]) continue;                  /* (a knob with nothing on this page) */
-        cv_text(x + 28 - text_w(&FONT_S, lab) / 2, 24, &FONT_S, lab, thr ? C_GILT : C_SAND);
-        cv_text(x + 28 - text_w(&FONT_S, v[k]) / 2, 41, &FONT_S, v[k], C_GILT);
-        cv_rect(x + 2, 64, 53, 1, C_BRONZE);
-        w = (int32_t)(bar[k] * 53u / 127u);
-        if (w) cv_rect(x + 2, 62, w, 3, C_GOLD);
+        cv_text(cx - text_w(&FONT_S, lab) / 2, 1, &FONT_S, lab, thr ? C_GILT : C_SAND);
+        if (top[k] && top[k] <= 11u) cells_draw(x + 1, 52, 36, 12, at[k], top[k] + 1u);   /* (a choice: its cells) */
+        else knob_draw(cx, 36, 15, at[k], top[k], q == CP_O2_FINE || q == CP_FENV_AMT || q == KV_BEND);   /* (these
+                                                 * either side of the middle) */
+        cv_text(cx - text_w(&FONT_S, v[k]) / 2, 55, &FONT_S, v[k], C_GILT);
     }
     cv_blit(0, STAGE_H);
 }
@@ -1341,9 +1527,9 @@ static void foot_step(uint32_t p, int32_t e)    /* a footage register up or down
 
 /* the main loop's state between passes */
 static uint32_t prev, t_change, dirty, page, frame_t, full = 1, cpu_t, cpu_show, foot_t, oct_dn, oct_used;
-static uint32_t sel_turned, sel_saved, save_t, save_again, browse, rec_set;   /* SEL + PRESETS: turned, SAVE pressed; SAVE held
+static uint32_t sel_turned, sel_saved, save_t, save_again, browse, rec_set, fx_used;   /* SEL + PRESETS: turned, SAVE pressed; SAVE held
                                                  * since; pressed on its own page */
-static uint8_t strip_drawn[20];                 /* what the strip shows now */
+static uint8_t strip_drawn[22];                 /* what the strip shows now */
 static uint8_t held[27];                        /* the note each key plays */
 #if BOARD_SMK37
 static const uint8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};   /* white key -> key */
@@ -1508,9 +1694,10 @@ static void app_loop(void)
     if (b & (1u << BTN_PLAY)) hold_set(!hold);
     if (b & (1u << BTN_ARP)) kill();
     if (b & (1u << BTN_SEQ)) cv_live.v[CP_SYNC] ^= 1u;
-    if (b & (1u << BTN_REC) && fm1_in.buttons >> BTN_SEL & 1u) {   /* SEL + REC: what REC does, the echo's throw
-                                                 * or the tremolo (kept); nothing thrown until REC is let go */
-        set.rec ^= 1u; rec_set = 1; sel_saved = 1; dirty = 1; t_change = fm1_ms;
+    if (b & (1u << BTN_REC) && fm1_in.buttons >> BTN_FX & 1u) {   /* FX + REC: what REC does, the echo's throw
+                                                 * or the tremolo (kept); nothing thrown until REC is let go, and FX
+                                                 * then turns no page (the author: FX + REC, not SEL + REC) */
+        set.rec ^= 1u; rec_set = 1; fx_used = 1; dirty = 1; t_change = fm1_ms;
         say(set.rec ? "REC  TREMOLO" : "REC  ECHO THROW", NPRE);
     }
     if (!(fm1_in.buttons >> BTN_REC & 1u)) rec_set = 0;
@@ -1520,27 +1707,34 @@ static void app_loop(void)
 #if BOARD_SMK37
     if (b & (1u << BTN_GLO)) page = page == PG_GLO ? PG_HOME : PG_GLO;
 #else
-    if (b & (1u << BTN_GLO))                /* GLOBAL, again LIGHTS, again SCALE, again GLOBAL */
-        page = page == PG_GLO ? PG_LIGHTS : page == PG_LIGHTS ? PG_SCALE : PG_GLO;
+    if (b & (1u << BTN_GLO))                /* GLOBAL, again LIGHTS, again GLOBAL (the scale guide: OCT- + OCT+ only,
+                                             * the author: no scales under GLO) */
+        page = page == PG_GLO ? PG_LIGHTS : PG_GLO;
 #endif
-    if (b & (1u << BTN_FX)) page = mode_press(page, PG_ECHO);   /* a mode: its first page, again the next */
+    if (rel & (1u << BTN_FX)) {             /* a mode: its first page, again the next (FX on release: FX + REC) */
+        if (!fx_used) page = mode_press(page, PG_ECHO);
+        fx_used = 0;
+    }
     if (b & (1u << BTN_ENV)) page = mode_press(page, PG_AENV);
     if (b & (1u << BTN_LFO)) { page = mode_press(page, PG_LFO); if (page == PG_LFO) lfo_pick(); }
     if (b & (1u << BTN_EDIT)) page = mode_press(page, PG_OSC);
     if (b & (1u << BTN_HOME)) {             /* HOME; on HOME again: back to its own knobs (the quick panel's first),
                                              * PITCH to none */
-        if (page == PG_HOME) { home_q = 0; knob_bend = 64; }   /* (and PITCH back to none) */
+        if (page == PG_HOME) { home_q = 0; knob_bend = 64; say(PAGE_NAME[PG_HOME], NPRE); }   /* (and PITCH back to none) */
         page = PG_HOME;
     }
-    if ((e = link_enc_take(ENC_SELECT)) != 0) {   /* SELECT: within the mode */
+    if ((e = link_enc_take(ENC_SELECT)) != 0) {   /* SELECT: within the mode; SEL held, the presets (as PRESETS: the
+                                             * author browses with SELECT) */
+        if (fm1_in.buttons >> BTN_SEL & 1u) { pick = (uint32_t)clampi((int32_t)pick + e, 0, (int32_t)NPRE - 1); sel_turned = 1; }
+        else
 #if !BOARD_SMK37
-        if (GLO_PAGE(page))
-            page = e > 0 ? (page == PG_GLO ? PG_LIGHTS : PG_SCALE) : (page == PG_SCALE ? PG_LIGHTS : PG_GLO);
+        if (page == PG_GLO || page == PG_LIGHTS) page = e > 0 ? PG_LIGHTS : PG_GLO;   /* (the tabs) */
+        else if (page == PG_SCALE) {}
         else
 #endif
         if (page == PG_HOME) {              /* the quick panel: the next or the previous page's knobs, round */
             home_q = (home_q + (e > 0 ? 1u : NQUICK - 1u)) % NQUICK;   /* (round: past the last, the first) */
-            if (QUICK[home_q] == PG_LFO) lfo_pick();
+            say(PAGE_NAME[QUICK[home_q]], NPRE);   /* (its name, 1.5 s, at the top in the middle; the moons stay) */
         } else
         if (MODE_PAGE(page)) page = e > 0 ? (page < mode_last(page) ? page + 1u : page) : (page > mode_first(page) ? page - 1u : page);
     }
@@ -1621,21 +1815,24 @@ static void app_loop(void)
         if (sig != lsig) { lsig = sig; lights_apply(); }
     }
     idle_ok = 1;                            /* the drawing below may read MIDI meanwhile (LCD_IDLE) */
-    if (full || fm1_ms - frame_t >= 50u) {  /* the stage, 20 frames a second (GLOBAL's frame: twice a second) */
-        if (full || page != PG_GLO || fm1_ms - frame_t >= 500u) {
-            frame_t = fm1_ms;
-            if (foot_t && (int32_t)(fm1_ms - foot_t) > 1200) foot_t = 0;   /* a changed footage glows 1.2 s */
-            draw_stage(page, foot_t != 0u, cpu_show, browse);
-        }
+    if ((full || fm1_ms - frame_t >= 50u) && (full || browse || !GLO_PAGE(page))) {   /* the stage, 20 frames a second
+                                             * (the settings stand still: below, when what they show changes) */
+        frame_t = fm1_ms;
+        if (foot_t && (int32_t)(fm1_ms - foot_t) > 1200) foot_t = 0;   /* a changed footage glows 1.2 s */
+        draw_stage(page, foot_t != 0u, cpu_show, browse);
     }
     {
-        uint8_t now[20] = {(uint8_t)page, 0, 0, 0, 0, (uint8_t)home_q, 0, set.ch, set.tempo,
+        uint8_t now[22] = {(uint8_t)page, 0, 0, 0, 0, (uint8_t)home_q, 0, set.ch, set.tempo,
                            (uint8_t)(set.sync_int | set.click << 1 | clk_ext() << 2), (uint8_t)midi_src, (uint8_t)(1u + lfo_to),
                            set.bright, set.area, set.scale, (uint8_t)(set.root | set.mode << 4), (uint8_t)((msg_t != 0u) | (cv_fx_throw | cv_trm_throw) << 1),
-                           (uint8_t)name_pos, (uint8_t)name_to, (uint8_t)name_ch(name_pos)};
+                           (uint8_t)name_pos, (uint8_t)name_to, (uint8_t)name_ch(name_pos), (uint8_t)(page == PG_GLO ? cpu_show >> 3 : 0u), (uint8_t)link_mode};
         for (k = 0; k < 4u; k++)                /* the values the K's show on this page */
             now[1u + k] = (uint8_t)kval(page, k);
-        if (full || memcmp(now, strip_drawn, sizeof now)) { memcpy(strip_drawn, now, sizeof now); draw_strip(page); }
+        if (full || memcmp(now, strip_drawn, sizeof now)) {
+            memcpy(strip_drawn, now, sizeof now);
+            draw_strip(page, browse, cpu_show);
+            if (GLO_PAGE(page) && !browse && !full) draw_stage(page, 0u, cpu_show, 0u);   /* (the settings' upper part) */
+        }
     }
     full = 0;
     idle_ok = 0;

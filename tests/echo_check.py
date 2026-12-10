@@ -4,7 +4,9 @@
 into the echo at FEEDBACK 100, MIX 100) and checks its repeats, one echo time apart:
   - they are mono: the left and the right sample for sample the same (the author plays Helios into one input);
   - each is quieter, darker (less of its energy in the treble) and thinner (less of it in the bass, the loop's
-    high-pass) than the one before;
+    high-pass) than the one before; once the loop's band has shaped the repeats (the chip's low-pass, darker with a
+    longer time, gets there in a few passes, as a BBD's echo does), a repeat may keep the treble share of the one
+    before (within 2 %) but never brightens, and stays darker than the first;
   - nothing clipped, and the tail ends in silence (exact zeros, not a hum of the last bits) well before the throw;
   - DELAY THROW (REC held 4 s, its feedback past 1): the echo keeps itself going (the last second as loud as the one
     before, or louder), never clips, and after REC is let go it dies away to silence before the end."""
@@ -60,7 +62,7 @@ def main():
         ok = mono
         if k > 1:
             p = reps[k - 2]
-            ok = ok and db < p[1] and hi < p[2] and lo < p[3]
+            ok = ok and db < p[1] and hi <= p[2] * 1.02 and hi < reps[0][2] and lo < p[3]
         fail |= not ok
         print(f"repeat {k} {'mono' if mono else 'L != R'}: {db:6.1f} dBFS, treble {hi:.4f}, bass {lo:.4f} {'ok' if ok else 'FAIL'}")
     clipped = sum(1 for v in lr if abs(v) >= 32767)

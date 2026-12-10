@@ -1,10 +1,125 @@
 # Changelog
 
-Every Dinghy release. The packages and their build attestations are on the
-[releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
-([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
+Every Helios release, then the development before the first one, then Dinghy's releases (the platform Helios is built
+on). Helios's packages and their build attestations are on the
+[releases page](https://github.com/starmojo/Helios/releases); the Firmware Hub installs them
+([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_96XY (SMK-37 Pro_96XY, SMK-37 Elite_96XY,
+MKE-P37_96XY) for release X.Y.
 
-## Helios – Unreleased
+## Helios 0.1 – 2026-12-09
+
+The first release of Helios: a live synth for the M-VAVE FM-1, one fat paraphonic voice in the spirit of a
+two-oscillator Erebus, played with the hands. Built on Dinghy 0.6.1. A beta: the sound and the controls may still change,
+and a later release may not read this one's presets.
+
+**The voice**
+
+- Two oscillators (saw, pulse, both, or off) with their own footage (32′ 16′ 8′ 4′ on PRESETS and ALGORITHM), OSC2's
+  detune, hard sync (SEQ), noise and drive. One key plays both; two keys split them, OSC1 the lower, OSC2 the higher.
+- One resonant filter, a four-pole ladder (24 dB) or a two-pole (12 dB), with its own ADSR, envelope depth and key
+  tracking; the amp's ADSR; a glide for each oscillator.
+- CHARACTER (ENV's fourth page): X-MOD, OSC2 modulating OSC1's frequency, the clangy, growling side of the voice; VINTAGE,
+  the oscillators' slow drift; the filter's slope.
+- An LFO (six shapes) to pitch, cutoff, pulse width or the amp; a chorus, a phaser and a tremolo; a lo-fi echo whose
+  time moves like a tape motor; a warm hall.
+- The sound at power-on is HeliOS: saw and square, an octave apart. Six more come with it: FAT BASS, GLIDE BASS,
+  SYNC LEAD, CROSS MOD, DRONE and THROW LEAD (presets 02–07).
+
+**Playing**
+
+- HOME: K1 cutoff, K2 resonance, K3 PITCH (a bend of up to ±12 semitones that stays where it is turned; HOME again
+  resets it), K4 OSC2's detune. SELECT on HOME brings another page's four knobs under K1–K4 (the envelopes, the
+  character, the oscillators, the echo, the hall) while the sun stays on screen; seven moons show which.
+- The knobs speed up when turned fast.
+- PLAY is HOLD (the last two notes struck ring on), REC held is DELAY THROW (the echo's feedback climbs repeat by repeat
+  into self-oscillation, as a pedal's knob turned up; K3 and K4 set its repeats and time) or a tremolo at full depth
+  (FX + REC chooses which), ARP is KILL, SEQ is SYNC.
+- 32 presets with names: SEL held and SELECT (or PRESETS) to pick (the list takes the whole screen), SAVE to store;
+  MIDI program change loads them.
+- Every knob and page is named in whole words: ATTACK, DECAY, SUSTAIN, RELEASE; AMP ENVELOPE, FILTER ENVELOPE.
+- MIDI over USB and the TRS jack: notes, pitch bend, mod wheel (vibrato), sustain pedal, CC 7 volume, CC 74 cutoff,
+  CC 71 resonance, CC 5 glide, and the MIDI clock. The FM-1 is also a USB audio input.
+- GLO: MIDI channel, clock sync, tempo, click; again the panel's backlight. OCT− and OCT+ together: a scale guide that
+  lights a scale's keys.
+
+**The screen**
+
+- An engraving in gold on black. HOME is a sun: the filter is a moon sliding over it, the resonance its corona, the
+  oscillators planets on their octaves' orbits, the echo and the hall stars.
+- Every other page draws what it sets: the envelopes, the LFO's wave, the echo's repeats, the hall, the chorus and
+  phaser, the oscillators' waves.
+- K1–K4 are knobs on the screen, a gold arc to the value; a choice (a wave, a shape, the filter's slope) is a row of
+  cells. The settings are a list with tabs, one row a knob.
+
+**Installing**
+
+- `helios-0.1.fwsc` for the FM-1 (identity `FM-1_9601`); `helios-0.1-smk37.fwsc`, `-smk37-elite`, `-smk37-mke` for
+  the SMK-37 family (built and checked on the host only, not yet tried on a keyboard).
+- Helios keeps its presets and settings under its own tag: it does not read what other firmwares saved, and they do
+  not read its presets. Back up before you switch.
+- The way back is always open: install another firmware from the Firmware Hub; if Helios does not start, hold OCT−
+  while switching on (the USB rescue).
+
+## Helios development, before 0.1
+
+**Ready for the Firmware Hub** (2026-12-09).
+
+- **Knobs and cells on the strip** (the author's pictures): each K is a knob, a 270° bronze track filled gold to the value
+  (DETUNE, AMOUNT and PITCH from the middle), a disc with a gilt pointer, its name above and value below; a choice of a
+  few (waves, LFO shape and target, the filter's slope, the tremolo's shape, the name's place) is a row of cells, the
+  chosen one gilt. The value bars are gone. The strip's title line moved to the top of the stage (the page's name, USB
+  or TRS, SYNC, the 1.5 s messages), so the knobs have the strip's 72 px.
+- **The settings are a list** (the author: tabs on top, the settings in a column, not on the strip): GLOBAL and
+  BACKLIGHT are two tabs (GLO or SELECT between them), SCALE GUIDE one; each row is K n, the name, and a small knob with
+  its value, two words for a choice of two (AUTO | INT, OFF | ON), or cells with the chosen one's name (AREA, ROOT,
+  MODE). GLOBAL keeps the version, the audio time and VIBE LINK below. The settings draw only when they change.
+- **No scales under GLO** (the author): GLO steps GLOBAL and BACKLIGHT; the scale guide is OCT− + OCT+.
+- **SEL held: SELECT browses the presets** (the author), as PRESETS does; it turns no page meanwhile.
+- **Seven moons, not thirteen** (the author: too many): the quick panel is HOME, AMP, FILTER, CHARACTER, OSCILLATORS,
+  ECHO, HALL; the rest are a mode button away. The moons stay on the stage, always, on its last line just over the knobs,
+  the HOLD, SYNC, THROW, USB and CLOCK marks a line above them (the author); turning SELECT says the panel's name at the top in the middle for 1.5 s. `tests/scripts/quick.txt`
+  steps the new order.
+- **DELAY THROW howls like a pedal** (the author, `helios_fx.h`): while REC is held a tape's hiss goes onto the line,
+  so the echo self-oscillates with nothing played; the throw's feedback goes to 2.0 (~1.7 at first, was 1.23), so it
+  builds to full in a few seconds (a 378 ms echo from silence in ~5 s, a 100 ms one in ~1.5 s). TIME now glides like a
+  BBD's clock: over one new echo's length, so the oscillation's pitch moves by old / new time and stays there (half
+  the time: an octave up). The echo flutters too (6.3 Hz, a few cents, over its slow wow) and reads between samples with
+  a cubic, not a straight line, so a gliding TIME stays clear (after the delays the author pointed to).
+- **The echo is a BBD's** (the author: highs go, some frequencies take over, a fast TIME turn howls): a low-pass for
+  the chip's bandwidth, lower with a longer time (378 ms: ~2.2 kHz, 100 ms: ~8 kHz), so long echoes are darker and a
+  held oscillation settles into a band; the loop's high-pass ~70 Hz (was 55); TIME may bend two octaves a pass (was
+  one). `tests/echo_check.py`: a repeat may keep the one before's treble share (2 %) once the band has shaped them.
+- **PLUCK is out of the factory sounds** (the author): six, 02–07. A bank already stored with PLUCK keeps it until it is
+  overwritten.
+
+- **FX + REC** chooses REC's job (the echo's throw or the tremolo), not SEL + REC (the author); FX steps its pages on
+  release, so the chord turns no page.
+- **The preset browser takes the screen** (the author: the knobs took room): while SEL is held the strip shows no knobs,
+  only what letting go and SAVE do, and the stage lists seven presets.
+- **DELAY THROW builds** (`helios_fx.h`, the author: like a pedal's feedback turned up, slower with a longer TIME): the
+  feedback climbs a quarter a repeat to the throw's, from FEEDBACK 50 past 1 after about three repeats; it falls back
+  over ~6 ms as before.
+- **The hall's sways** are computed once a block, a line between (`helios_hall.h`): their three sines per step were a
+  tenth of the hall's time (host, two notes thrown with the hall: ~6 % less for the hall). GLOBAL's 1468 µs is a
+  quarter of the 5.8 ms block, under the half the roadmap allows.
+- **HOME's moons centred, no title** (the author: HOME's label was in the way): turning SELECT says the panel's name for
+  1.5 s.
+- **CHARACTER, ENV's fourth page** (the author: the Erebus's character is its cross-modulation): FILTER (24 or 12 dB),
+  X-MOD, VINTAGE; it is on the quick panel too. Its stage: the filter's response with both slopes and the resonance's
+  peak, OSC1 bent by X-MOD with its drifted copy behind.
+- **Whole words** (the author: no abbreviations, friendlier): K1–K4 read ATTACK DECAY SUSTAIN RELEASE, CUTOFF RESO PITCH
+  DETUNE, TIME REPEATS TONE MIX, WAVE 1 WAVE 2 WIDTH BLEND, GLIDE 1 GLIDE 2 and so on, the columns 60 px apart; the
+  pages AMP ENVELOPE, FILTER ENVELOPE, ENVELOPE DEPTH, CHARACTER, HALL REVERB, OSCILLATORS, GLIDE NOISE DRIVE.
+- **Factory sounds** in presets 02–07 (`FACTORY`, [specs/presets.md](specs/presets.md)): an empty one of those
+  gets its sound at every start, so a device with a bank gets them too; a stored preset is never touched.
+  `tests/presets_check.py` looks for an empty preset at 20 now.
+
+- **The identity is `FM-1_96XY`** (X.Y the release, `00` a build of your own): every `FM-1_96N` was already another
+  firmware's on the hub. The SMK-37 packages follow (`SMK-37 Pro_96XY` and the others).
+- **The release runs on the hub's shared workflow** (`zvenson/fm1-build@v1`), so the hub can show "Built from source on
+  GitHub"; a second job puts this file's `## Helios X.Y – date` section into the release's notes.
+- **`fmhub.json`** (the hub's card) and **`docs/card.png`** (HOME at 240 × 240); the README's screenshot is the current
+  HOME; Dinghy's old `docs/screen.png` is gone.
 
 **Helios starts from Dinghy 0.6.1.** Specifications for the instrument, before any code changes:
 [SPEC.md](SPEC.md), with the voice, the stage UI, the Art Deco tunnel screen, the sources (OberVave's engine, Meldream's tunnel,

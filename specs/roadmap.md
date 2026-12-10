@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status** · 2026-12-09: phases 1 and 2 passed their exits on the host (phase 2's HOME steps by hand in a browser are still open). Phase 3 is built: the voice, chorus, phaser, tremolo, the lo-fi echo, the hall (rebuilt warmer on 2026-12-09), every page with its graph, the sun on HOME; its exit needs the Erebus comparison by ear (`tests/validation.py` renders the phrases) and the audio block measured on a device. Phase 4 is built on the host: presets, settings, the backup tag, the identity, the loader screen, the README, the CI release; its exit is on a physical FM-1. Nothing has run on a device yet. The project was renamed from Chronos to Helios on 2026-12-09. Each phase ends with its exit check; the author asked for phases 3 and 4 to go ahead before the earlier exits on hardware.
+**Status** · 2026-12-09: phases 1 and 2 passed their exits on the host (phase 2's HOME steps by hand in a browser are still open). Phase 3 is built: the voice, chorus, phaser, tremolo, the lo-fi echo, the hall (rebuilt warmer on 2026-12-09), every page with its graph, the sun on HOME; its exit needs the Erebus comparison by ear (`tests/validation.py` renders the phrases) and the audio block measured on a device. Phase 4 is built: presets, settings, the backup tag, the identity, the loader screen, the README, the CI release. Since 2026-12-09 Helios runs on the author's FM-1 (installed with `tools/fm1_install.py` and played); the rest of phase 4's exit and the Firmware Hub's checks (install from V15 and from another firmware, leave again, an interrupted update) are the steps before the first release, 0.1. The SMK-37 packages have not run on a keyboard. The project was renamed from Chronos to Helios on 2026-12-09. Each phase ends with its exit check; the author asked for phases 3 and 4 to go ahead before the earlier exits on hardware.
 
 ## Preparation
 
@@ -58,7 +58,8 @@
   - package identity (built: see [Identity](#identity));
   - the loader screen (built: HELIOS in gold);
   - the README rewritten for Helios (built);
-  - a CI release (built: `.github/workflows/release.yml` makes `helios-X.Y*.fwsc` from a tag `vX.Y`, the notes from `## Helios X.Y – date`; not run on GitHub yet).
+  - a CI release (built: `.github/workflows/release.yml` hands a tag `vX.Y` to the Firmware Hub's shared workflow `zvenson/fm1-build@v1`, which builds, tests, attests and releases `helios-X.Y*.fwsc`, so the hub can show "Built from source on GitHub"; a second job puts `## Helios X.Y – date` from the CHANGELOG into the release's notes; not run on GitHub yet);
+  - `fmhub.json` and `docs/card.png`, the hub's card (built; the `verify` code comes with the submission).
 - **Exit:** on a physical FM-1, in order:
   1. install;
   2. play;
@@ -69,7 +70,7 @@
 
 ## Identity
 
-- **Package (chosen 2026-12-09):** `FM-1_96N`, `SMK-37 Pro_96N` (and the Elite's, the MKE-P37's), N the release's minor, 0 a dev build (`tools/build.py`: `BOARD_PREFIX`, `PRODUCT`). Taken by others:
+- **Package (chosen 2026-12-09, changed the same day):** `FM-1_96XY`, `SMK-37 Pro_96XY` (and the Elite's, the MKE-P37's), X.Y the release (0.1: `FM-1_9601`), `00` a dev build (`tools/build.py`: `BOARD_PREFIX`, `PRODUCT`). The first choice, `FM-1_96N`, turned out taken on the Firmware Hub (its `catalog.json` on 2026-12-09: every `FM-1_96N` belongs to another firmware, Shine On holds `FM-1_963x`–`969x`; `FM-1_960x` and `961x` were free). Four digits keep the `FM-1_9` form the installers resume. Taken by others:
   - `900` SLOOP;
   - `91N` Felucca;
   - `93N` sloopDX;
@@ -79,7 +80,7 @@
   - `99N` Dinghy;
   - Meldream's own identity.
 
-  The Firmware Hub's list is still to be checked for 96N before the first release.
+  The hub's submission page checks an identity again before listing.
 - **Data (chosen 2026-12-09):**
   - `STORE_MAGIC` `HLOS` (0x534F4C48), defined in `helios.c` before `store.h` (Dinghy's file keeps `DNGY` as its default): a Dinghy's settings or blobs are not read, Helios starts fresh;
   - the SMK-37 `DATA_FAMILY` `HELIOS`: an SMK-37 store of another family is cleared once at boot (the kit's convention);
