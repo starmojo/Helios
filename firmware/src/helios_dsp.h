@@ -32,8 +32,31 @@ static inline __attribute__((always_inline)) int32_t sat_knee(int32_t x)
     return x < 0 ? -a : a;
 }
 
-/* tanh(x / 98304) * 98301: the filter's input stage (unity below ~30000, ~-0.6 dB at a two-saw chord) */
-static inline __attribute__((always_inline)) int32_t sat_in(int32_t x) { return softclip((x * 85) >> 8) * 3; }
+/* ---- the drive stage's curve with first-order antiderivative anti-aliasing (Parker, Zavalishin, Le Bivic, DAFx-16;
+ * docs/research/nonlinear-interaction.md): the output is the mean of tanh between this input and the last,
+ * (F(u) - F(u0)) / (u - u0) with F = log cosh, so a hard drive aliases ~10 dB less for ~20 instructions. Q15 in and
+ * out like softclip; past the table (|u| = 2) tanh stays at tanh(2), so F grows on at that slope */
+typedef struct { int32_t u0, f0; } adaa_t;
+
+static inline __attribute__((always_inline)) int32_t logcosh_q15(int32_t u)
+{
+    int32_t a = u < 0 ? -u : u, i = a >> 8;
+    if (i >= 256) return LOGCOSH_Q15[256] + ((((a - 65536) >> 4) * TANH_Q15[256]) >> 11);
+    return LOGCOSH_Q15[i] + (((LOGCOSH_Q15[i + 1] - LOGCOSH_Q15[i]) * (a & 255)) >> 8);
+}
+
+static inline __attribute__((always_inline)) int32_t tanh_adaa(adaa_t *s, int32_t u)
+{
+    int32_t f = logcosh_q15(u), d = u - s->u0, df = f - s->f0, y;
+    if (d > 64 || d < -64) {                    /* (32-bit division only: |df| <= |d| as |tanh| <= 1, so with |d| under
+                                                 * 2^16 the shifted df fits) */
+        while (d >= 65536 || d <= -65536) { d >>= 1; df >>= 1; }
+        y = clampi((df << 15) / d, -32767, 32767);
+    } else y = softclip((u + s->u0) >> 1);      /* (nearly still: tanh at the midpoint) */
+    s->u0 = u;
+    s->f0 = f;
+    return y;
+}
 
 /* tanh(x / 65536) * 65534: the ladder's loop */
 static inline __attribute__((always_inline)) int32_t sat_tanh(int32_t x) { return softclip(x >> 1) * 2; }   /* (* 2: a shift of a negative is undefined in C) */
@@ -157,10 +180,16 @@ static inline __attribute__((always_inline)) void svf_step(const svf_coef_t *c, 
 }
 
 /* ---- the 24 dB ladder: four trapezoidal one-poles with the resonance fed back around all four (as the CEM3320 of the
- * later eight-voices), a tanh in the loop so the resonance compresses and self-oscillation stays round, the input
- * raised with the resonance (1 + k/2) so the bass does not fall away. The feedback is solved for the linear loop
- * (zero delay), the tanh then sits on the first stage's input: the usual cheap and stable approximation. */
-typedef struct { int32_t G, G2, G3, G4, k, inv, gin; } lad_coef_t;   /* G.. Q12, k Q10 (4.0 = 4096 self-oscillates), inv gin Q12 */
+ * later eight-voices), a tanh in the loop so the resonance compresses and self-oscillation stays round. The feedback
+ * is solved for the linear loop (zero delay), the tanh then sits on the first stage's input: the usual cheap and
+ * stable approximation. Helios, 2026-12-10 (the author missed the peak and the self-oscillation): the input goes
+ * into the loop lower as the resonance rises (1 - k/8: half at k = 4) and the output comes up by (1 + k/4) over
+ * that, so the bass stays (as with OberVave's input gain 1 + k/2, which this replaces) while a loud input no longer
+ * fills the tanh and drowns the resonance: at full input the ringing at the cutoff stands ~20 dB higher than with
+ * 1 + k/2 in, and past k ~4.4 the filter sings over a full-level chord (scratchpad simulation, tests/reso_check.py
+ * on the voice). At k = 0 nothing changes. */
+typedef struct { int32_t G, G2, G3, G4, k, inv, gin, out; } lad_coef_t;   /* G.. Q12, k Q10 (4.0 = 4096 self-oscillates),
+                                                 * inv gin Q12, out Q10 */
 typedef struct { int32_t s[4]; } lad_state_t;
 
 static inline void lad_coef(lad_coef_t *c, int32_t cut, int32_t k10)
@@ -178,7 +207,8 @@ static inline void lad_coef(lad_coef_t *c, int32_t cut, int32_t k10)
     c->G4 = (c->G3 * G) >> 12;
     c->k = k10;
     c->inv = (int32_t)((4096u << 12) / (uint32_t)(4096 + ((k10 * c->G4) >> 10)));
-    c->gin = 4096 + 2 * k10;                   /* 1 + k/2: the bass stays, the loop is pushed harder as the resonance rises */
+    c->gin = 4096 - (k10 >> 1);                /* 1 - k/8 into the loop, */
+    c->out = (int32_t)(((uint32_t)(4096 + k10) << 10) / (uint32_t)c->gin);   /* (1 + k/4) / that out: the bass stays */
 }
 
 static inline __attribute__((always_inline)) int32_t lad_step(const lad_coef_t *c, lad_state_t *s, int32_t in)
@@ -194,5 +224,5 @@ static inline __attribute__((always_inline)) int32_t lad_step(const lad_coef_t *
     v = ((y - st[1]) * G) >> 12; y = v + st[1]; st[1] = y + v;
     v = ((y - st[2]) * G) >> 12; y = v + st[2]; st[2] = y + v;
     v = ((y - st[3]) * G) >> 12; y = v + st[3]; st[3] = y + v;
-    return y;
+    return (y * c->out) >> 10;                 /* (|y| < 2^18, out < 2^13) */
 }

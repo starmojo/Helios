@@ -21,9 +21,9 @@
 # DELAY THROW held: the burst
 2400 btndown 13
 2600 shot
-# KILL: HOLD off, flares and dust gone, the echo rings on
+# HOLD off: the notes let go, the echo rings on
 2700 btnup 13
-2800 btn 10
+2800 btn 12
 2900 shot
 # footages: OSC1 4', OSC2 32' (the overlay glows, the planets change orbits)
 3000 enc 6 1
@@ -51,7 +51,7 @@
 5500 btn 4
 5600 shot
 5620 btn 4
-5650 shot
+5690 shot
 # LFO: rate up, the shape to SAW, the depth to the cutoff up
 5700 btn 5
 5750 enc 2 20

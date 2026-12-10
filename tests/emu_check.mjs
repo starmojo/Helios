@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The browser emulator without a browser (specs/roadmap.md, phase 2 exit): build/emu/helios.wasm (web/emu/build.sh)
-// driven as web/emu/worklet.js drives it, in Node. Boots, plays C4, HOLD keeps it after the key is let go, KILL ends
-// it; the screen shows HOME (gold on the stage, the strip drawn), the PLAY LED follows HOLD; a preset saves.
+// driven as web/emu/worklet.js drives it, in Node. Boots, plays C4, HOLD keeps it after the key is let go, HOLD off
+// lets it go; the screen shows HOME (gold on the stage, the strip drawn), the PLAY LED follows HOLD; a preset saves.
 //   node tests/emu_check.mjs [build/emu/helios.wasm]
 import { readFileSync } from "node:fs";
 
@@ -23,7 +23,7 @@ const render = (ms) => {                         // ms of audio, as the worklet 
   return 20 * Math.log10(Math.sqrt(sum / n) + 1e-12);
 };
 const tap = (id) => { ex.web_button(id, 1); render(30); ex.web_button(id, 0); render(30); };
-const PLAY = 12, ARP = 10;
+const PLAY = 12;
 
 const quiet = render(300);
 check(quiet < -90, `boot: silent (${quiet.toFixed(1)} dBFS)`);
@@ -45,11 +45,11 @@ ex.web_keys(0);
 render(600);
 const held = render(300);
 check(held > -30, `HOLD: C4 sounds on after the key is let go (${held.toFixed(1)} dBFS)`);
-tap(ARP);
-check((ex.web_leds(0) >>> PLAY & 1) === 0, "KILL: HOLD off, the PLAY LED out");
-render(1200);
+tap(PLAY);
+check((ex.web_leds(0) >>> PLAY & 1) === 0, "HOLD off: the PLAY LED out");
+render(2500);
 const after = render(300);                       // (the echo's tail decays; the voice is gone)
-check(after < held - 20, `KILL: the voice gone (${after.toFixed(1)} dBFS)`);
+check(after < held - 20, `HOLD off: the voice gone (${after.toFixed(1)} dBFS)`);
 // presets: SEL held, PRESETS one step, SAVE: the bank (blob 0) written for the page to keep
 const SEL = 3, SAVE = 9, ENC_PRESETS = 6;
 ex.web_button(SEL, 1); render(30);

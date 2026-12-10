@@ -1,0 +1,20 @@
+# The ladder's resonance (tests/reso_check.py). FM-1 ids: EDIT 6, HOME 8, KNOB1..4 2..5. One key, C4 (bit 7): OSC1's
+# saw (16': 131 Hz), OSC2 off, so every line off the saw's harmonics is the filter's own ringing.
+# EDIT: OSCILLATORS, OSC2 off; HOME
+100 btn 6
+120 enc 3 -3
+150 btn 8
+# CC 7 down: the output stage's tanh nearly straight, so what is measured is the voice
+280 midi 0xB0 7 40
+300 keys 0x80
+# 700..1700: RESO at HeliOS's 44
+# RESO all the way
+1800 enc 3 127
+# 2100..3000 measured; then EDIT three times, HARMONICS: DRIVE to 100 (x10), a loud input into the filter
+3100 btn 6
+3130 btn 6
+3160 btn 6
+3200 enc 2 72
+# 3500..4400 measured
+4500 keys 0
+5000 end

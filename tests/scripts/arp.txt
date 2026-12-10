@@ -1,0 +1,18 @@
+# The arpeggiator (tests/arp_check.py). FM-1 ids: ARP 10, PLAY 12 (HOLD), KNOB1..4 2..5. Keys: C4 = bit 7, E4 = bit 11,
+# G4 = bit 14. GLOBAL's tempo 120, RATE 1/16 (its default): a step every 125 ms.
+# ARP: on, its page
+200 btn 10
+# C4 E4 G4 held: C E G C E G ... (UP)
+500 keys 0x4880
+1200 shot
+# HOLD on, the keys let go: the chord stays, the arpeggio goes on
+2000 btn 12
+2100 keys 0
+# MODE to DOWN, OCTAVES 2
+2600 enc 2 1
+2610 enc 4 1
+3400 shot
+# ARP on its page: off; the chord HOLD keeps sounds as a chord again
+3500 btn 10
+3900 shot
+4000 end

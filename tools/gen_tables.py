@@ -37,6 +37,8 @@ def main(path):
     L += arr("SVF_G", "uint16_t", [int(round(4096 * math.tan(math.pi * f / FS))) for f in fc])
     # tanh(x / 32768 * 2) * 32767 for x = i * 256 (sloopdx's softclip)
     L += arr("TANH_Q15", "int16_t", [int(32767 * math.tanh(i / 256 * 2)) for i in range(257)])
+    # its antiderivative, log cosh(x) * 32768 at the same points: the drive stage's ADAA (helios_dsp.h, tanh_adaa)
+    L += arr("LOGCOSH_Q15", "int32_t", [int(round(32768 * math.log(math.cosh(i / 128)))) for i in range(257)])
     # envelope times 0.5 ms .. 10 s: attack aims at 1.3 and stops at 1.0 (t = 1.466 tau), decay / release
     # reach 5 % of the way in t (t = 3 tau)
     ms = [0.5 * (20000 ** (v / 127)) for v in range(128)]

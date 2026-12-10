@@ -75,12 +75,12 @@ footer { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--rule
     <h2>Playing</h2>
     <ul>
       <li>One key: both oscillators play it. Two or more: <b>OSC1</b> the lowest, <b>OSC2</b> the highest, one filter and envelope for both.</li>
-      <li><b>HOME</b>: KNOB 1–4 = cutoff, resonance, PITCH (a bend up to ±12 semitones that stays; HOME again: none), OSC2's detune (cents).</li>
+      <li><b>HOME</b>: KNOB 1–4 = cutoff, resonance, ENV AMT (how far the filter envelope moves the cutoff), PITCH (a bend up to ±12 semitones that stays; HOME again: none). OSC2's detune is on ENV · CHARACTER, K4.</li>
       <li><b>PRESETS</b> = OSC1's footage, <b>ALGORITHM</b> = OSC2's (32′ 16′ 8′ 4′).</li>
       <li><b>SELECT</b> on HOME: the quick panel, K1–K4 step through the amp envelope, filter, character, oscillators, echo and hall, the sun staying (seven moons show where). With SEL held: the presets.</li>
       <li><b>OCT− / OCT+</b>: the octave on release (±3); both together: SCALE, the scale guide (again: HOME).</li>
       <li><b>Presets</b> (32, kept in this browser): <b>SEL</b> held + <b>PRESETS</b> picks one, let go of SEL loads it; <b>SAVE</b> while SEL is held stores the sound there; <b>SAVE</b> alone opens the name page (K1 letter, K2 which, K3 into which preset), <b>SAVE</b> held stores there. A * after the name: edited.</li>
-      <li><b>FX</b> the echo, again the hall; <b>ENV</b> the amp's envelope, again the filter's, again its amount and key tracking, again the character (filter slope, X-MOD, VINTAGE); <b>LFO</b> rate, shape, depth and where it goes, again the chorus, again the phaser, again the tremolo; <b>EDIT</b> the waves, pulse width, noise, again the glides, sync, drive. <b>SELECT</b> turns between a mode's pages.</li>
+      <li><b>FX</b> the echo, again the hall; <b>ENV</b> the amp's envelope, again the filter's, again FILTER MOD (the envelope amount, key tracking), again CHARACTER (filter slope, X-MOD, VINTAGE, DETUNE); <b>LFO</b> rate, shape, depth and where it goes, again the chorus, again the phaser, again the tremolo; <b>EDIT</b> the waves, pulse width, mix, again the glides and noise, again HARMONICS (drive, bias, sag). <b>SELECT</b> turns between a mode's pages.</li>
     </ul>
   </div>
   <div>
@@ -88,7 +88,7 @@ footer { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--rule
     <ul>
       <li><b>PLAY</b> = HOLD: let go of the keys, the notes stay. Off: they end.</li>
       <li><b>REC</b> held = DELAY THROW: the echo opens up and builds, repeat by repeat, into oscillation; on HOME, KNOB 3 and 4 then set its repeats and time (turn TIME for the tape pitch bend). Let go: its tail dies away. <b>FX + REC</b> sets REC to the tremolo instead (full depth while held; KNOB 3 its depth, KNOB 4 its rate), and back.</li>
-      <li><b>SEQ</b> = SYNC: OSC2 hard-synced to OSC1. <b>ARP</b> = KILL: everything stops at once, HOLD off.</li>
+      <li><b>SEQ</b> = SYNC: OSC2 hard-synced to OSC1. <b>ARP</b>: the arpeggiator on and its page (MODE, RATE, OCTAVES, GATE); ARP on its page: off.</li>
       <li><b>GLO</b>: the settings as tabs and rows. GLOBAL: MIDI channel, clock sync, tempo, click. Again, or SELECT: BACKLIGHT (KNOB 1 the backlight 0–100 %, KNOB 2 where: ALL, PAGES, KEYS, STAGE). The scale guide is OCT− + OCT+ (KNOB 1 the guide on, 2 the root, 3 the scale: its keys stay lit; every key still plays). HOME: back.</li>
     </ul>
   </div>
@@ -96,7 +96,7 @@ footer { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--rule
     <h2>Computer keyboard</h2>
     <ul>
       <li><kbd>Z</kbd>…<kbd>/</kbd> white keys F3 to A4, black on <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>L</kbd> <kbd>;</kbd>; <kbd>Q</kbd>…<kbd>Y</kbd> B4 to G5, black on <kbd>1</kbd> <kbd>3</kbd> <kbd>4</kbd> <kbd>6</kbd>.</li>
-      <li><kbd>Space</kbd> HOLD, <kbd>Enter</kbd> THROW (held), <kbd>0</kbd> SYNC, <kbd>9</kbd> KILL, <kbd>Esc</kbd> HOME, <kbd>2</kbd> GLO.</li>
+      <li><kbd>Space</kbd> HOLD, <kbd>Enter</kbd> THROW (held), <kbd>0</kbd> SYNC, <kbd>9</kbd> ARP, <kbd>Esc</kbd> HOME, <kbd>2</kbd> GLO.</li>
       <li><kbd>↑</kbd> <kbd>↓</kbd> OSC1 footage, <kbd>←</kbd> <kbd>→</kbd> OCT− / OCT+.</li>
       <li><kbd>Shift</kbd> SEL (held), <kbd>P</kbd> SAVE: <kbd>Shift</kbd> + <kbd>↑</kbd> <kbd>↓</kbd> picks a preset, let go of Shift to load it, or press <kbd>P</kbd> meanwhile to store the sound there; <kbd>P</kbd> alone opens the name page, <kbd>P</kbd> held stores.</li>
     </ul>
@@ -123,7 +123,7 @@ const BTN = { "OCT-": 0, "OCT+": 1, FX: 2, SEL: 3, ENV: 4, LFO: 5, EDIT: 6, GLO:
 const ENC = { SELECT: 0, ALGORITHM: 1, KNOB1: 2, KNOB2: 3, KNOB3: 4, KNOB4: 5, PRESETS: 6 };
 const TEXT = {                                  // [what it is, what holding it does] above the buttons; under the knobs
   SELECT: [""], ALGORITHM: ["OSC2 FOOT"], PRESETS: ["OSC1 FOOT"], MASTER: ["VOLUME"], KNOB: ["see screen"],
-  HOME: ["HOME"], GLO: ["GLOBAL"], PLAY: ["HOLD"], REC: ["THROW", "hold"], SEQ: ["SYNC"], ARP: ["KILL"],
+  HOME: ["HOME"], GLO: ["GLOBAL"], PLAY: ["HOLD"], REC: ["THROW", "hold"], SEQ: ["SYNC"], ARP: ["ARP"],
   "OCT-": ["", "+OCT+: scale"], "OCT+": ["", "+OCT-: scale"],
 };
 const MSG = {

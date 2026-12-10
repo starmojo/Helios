@@ -43,8 +43,8 @@
 3500 enc 3 1
 3800 enc 3 1
 4100 enc 3 1
-# HOME's K3 PITCH: +7, HOME pressed on HOME brings it back to none, then +20: it stays there
-4400 enc 4 7
+# HOME's K4 PITCH: +7, HOME pressed on HOME brings it back to none, then +20: it stays there
+4400 enc 5 7
 4700 btn 8
-5000 enc 4 20
+5000 enc 5 20
 5300 end

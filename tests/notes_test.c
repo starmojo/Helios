@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Helios: the held notes and the paraphonic assignment (helios_notes.h), and how the voice takes them
- * (helios_voice.h): legato envelopes, the shared release, each oscillator's glide with the offsets after it.
+ * (helios_voice.h): legato envelopes, the shared release, each oscillator's glide with the offsets after it; the
+ * arpeggiator (helios_arp.h): its modes and octaves, its steps and gate, the voice playing them.
  *   cc -O1 -Wall -Ifirmware/src -Ifirmware/gen -o build/host/notes_test tests/notes_test.c && build/host/notes_test */
 #include <stdio.h>
 #include <string.h>
@@ -149,11 +150,101 @@ static void test_voice(void)
     blocks(3000);
 }
 
+/* ---- the arpeggiator */
+static void arp_walk(uint32_t mode, uint32_t oct, const uint8_t *want, uint32_t n, const char *what)
+{
+    static arp_t a;
+    cn_stack_t h;
+    uint32_t i, v, got;
+    memset(&a, 0, sizeof a);
+    memset(&h, 0, sizeof h);
+    cn_on(&h, 64, 100); cn_on(&h, 60, 90); cn_on(&h, 67, 80);   /* struck E, C, G */
+    a.mode = mode; a.oct = oct;
+    for (i = 0; i < n; i++) {
+        a.idx = i;
+        got = arp_pick(&a, &h, &v);
+        CHECK(got == want[i], "%s: step %u plays %u, want %u", what, i, got, want[i]);
+    }
+}
+
+static void test_arp(void)
+{
+    static const uint8_t UP[] = {60, 64, 67, 60, 64}, DOWN[] = {67, 64, 60, 67}, UPDN[] = {60, 64, 67, 64, 60, 64, 67},
+                         PLAYED[] = {64, 60, 67, 64}, UP2[] = {60, 64, 67, 72, 76, 79, 60};
+    static cv_patch_t p;
+    static arp_t a;
+    cn_stack_t h;
+    const cn_stack_t *o;
+    uint32_t i, steps = 0, gaps = 0, was = 1, notes[8] = {0};
+    arp_walk(ARP_UP, 1, UP, 5, "UP");
+    arp_walk(ARP_DOWN, 1, DOWN, 4, "DOWN");
+    arp_walk(ARP_UPDN, 1, UPDN, 7, "UP+DN (the ends once)");
+    arp_walk(ARP_PLAYED, 1, PLAYED, 4, "PLAYED (as struck)");
+    arp_walk(ARP_UP, 2, UP2, 7, "UP over two octaves");
+
+    /* its steps: at once on the first key, then every step_len frames, a gap of (100 - GATE) % before each */
+    memset(&a, 0, sizeof a);
+    memset(&h, 0, sizeof h);
+    a.on = 1; a.mode = ARP_UP; a.oct = 1; a.gate = 50; a.step_len = 1600;   /* (100 control blocks a step) */
+    o = arp_block(&a, &h, CTL, 0);
+    CHECK(!o->n, "nothing held: nothing plays");
+    cn_on(&h, 60, 100); cn_on(&h, 67, 100);
+    for (i = 0; i < 400u; i++) {
+        o = arp_block(&a, &h, CTL, 0);
+        if (!i) CHECK(o->n == 1 && o->note[0] == 60, "the first key: its step at once (%u)", o->note[0]);
+        if (o->n && (!was || !i)) { if (steps < 8u) notes[steps] = o->note[0]; steps++; }
+        if (!o->n && was) gaps++;
+        was = o->n;
+    }
+    CHECK(steps == 4 && gaps == 4, "400 blocks at 100 a step: %u steps, %u gaps (want 4, 4)", steps, gaps);
+    CHECK(notes[1] == 67 && notes[2] == 60 && notes[3] == 67, "C G C G: %u %u %u %u", notes[0], notes[1], notes[2], notes[3]);
+    a.gate = 100;
+    for (i = gaps = 0; i < 400u; i++) if (!arp_block(&a, &h, CTL, 0)->n) gaps++;
+    CHECK(!gaps, "GATE 100: the steps tie (%u gaps)", gaps);
+    memset(&h, 0, sizeof h);
+    CHECK(!arp_block(&a, &h, CTL, 0)->n, "all let go: silent at once");
+
+    /* synced: the master's grid steps; one less than half a step after the start is skipped (no flam) */
+    a.synced = 1; a.gate = 50;
+    cn_on(&h, 60, 100); cn_on(&h, 64, 100);
+    arp_block(&a, &h, CTL, 0);                  /* (the first key: C at once) */
+    for (i = 0; i < 10u; i++) arp_block(&a, &h, CTL, 0);
+    o = arp_block(&a, &h, CTL, 1);
+    CHECK(a.idx == 0, "a grid step 11 blocks after the start: skipped (idx %u)", a.idx);
+    for (i = 0; i < 300u; i++) arp_block(&a, &h, CTL, 0);
+    CHECK(a.idx == 0, "synced: no step without the grid (idx %u)", a.idx);
+    o = arp_block(&a, &h, CTL, 1);
+    CHECK(o->n && o->note[0] == 64, "synced: the grid's step plays E (%u)", o->note[0]);
+
+    /* the voice: ARP on, each step strikes the envelopes again, the oscillators on the step's note */
+    p = CV_HELIOS;
+    p.v[CP_VINTAGE] = 0;
+    cv_p = &p;
+    memset(&cv, 0, sizeof cv);
+    memset(&cv_held, 0, sizeof cv_held);
+    cv_init();
+    memset(&cv_arp, 0, sizeof cv_arp);
+    cv_arp.on = 1; cv_arp.mode = ARP_UP; cv_arp.oct = 1; cv_arp.gate = 50; cv_arp.step_len = 1600;
+    cn_post(1, 60, 100); cn_post(1, 67, 100);
+    cv_block();
+    CHECK(cv.gate && cv.inc1 == pitch_inc(60 * 256) && cv_ui_n == 2, "ARP: C4 first, both keys held (%u)", cv_ui_n);
+    blocks(60);
+    CHECK(!cv.gate && cv.ae.stage == E_REL, "ARP: the gap lets the envelope go (stage %u)", cv.ae.stage);
+    blocks(40);
+    CHECK(cv.gate && cv.ae.stage == E_ATT && cv.inc1 == pitch_inc(67 * 256), "ARP: G4 next, struck again (stage %u)", cv.ae.stage);
+    cv_arp.on = 0;
+    blocks(2);
+    CHECK(cv.gate && cv.inc1 == pitch_inc(60 * 256) && cv.inc2 == pitch_inc(55 * 256 + 20), "ARP off: both keys as ever");
+    cn_post(0, 60, 0); cn_post(0, 67, 0);
+    blocks(3000);
+}
+
 int main(void)
 {
     test_stack();
     test_ring();
     test_voice();
-    printf("notes: %s\n", fails ? "FAIL" : "ok (one, two, three keys; any let go; ring, panic; legato, release, glide)");
+    test_arp();
+    printf("notes: %s\n", fails ? "FAIL" : "ok (one, two, three keys; any let go; ring, panic; legato, release, glide; the arpeggiator)");
     return fails != 0;
 }

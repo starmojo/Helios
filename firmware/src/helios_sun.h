@@ -100,7 +100,8 @@ static void spark_add(int32_t x, int32_t y, uint32_t life)
 static const int16_t ORBIT_RX[4] = {112, 92, 72, 54};   /* by footage: 32' 16' 8' 4' (the vertical radius 7/16) */
 static struct {
     uint32_t started, last_frame, turn, shimmer, attacks_seen, kills_seen, orbit[2];
-    int32_t speed, glow, moon, halo;              /* (halo: the moon's glow, 0..16 << 8) */
+    int32_t speed, glow, moon, halo, halo_n;      /* (halo: the moon's corona's brightness, 0..16 << 8; halo_n
+                                                 * its rings, 1..6) */
     int32_t m_dx, m_dy, m_moon, m_pw, m_r, m_dim;   /* the modulation this frame: px, px, CUTOFF steps, PW steps, px,
                                                  * 0..32767 */
     uint32_t flare[NFLARE];                     /* when each flare started (fm1_ms | 1), 0 free */
@@ -262,12 +263,14 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
     }
     moff = (2 * r + 8) * clampi(sun.moon / 256, 0, 127) / 127;   /* the moon on the sun's level by CUTOFF: over it
                                                  * when the filter is closed, 2r + 8 to the left (clear) when all open */
-    if (moff < 2 * r + 4) {                     /* its glow, under the sun's disc so it only shows round the rims:
-                                                 * faint at rest, brighter as the envelope and the LFO move the filter */
-        int32_t h = sun.halo >> 8;
-        for (i = 3u; i > 0u; i--)
+    if (moff < 2 * r + 4) {                     /* its corona, under the sun's disc so it only shows round the rims:
+                                                 * ENV AMT makes it wider and brighter, standing (the author: at a low
+                                                 * amount nothing showed); it flares as the envelope and the LFO move
+                                                 * the filter */
+        int32_t h = sun.halo >> 8, n = sun.halo_n > 0 ? sun.halo_n : 1;
+        for (i = (uint32_t)n; i > 0u; i--)
             ellipse(cx - moff, cy - 1, r + 1 + 2 * (int32_t)i, r + 1 + 2 * (int32_t)i,
-                    mix565(C_GROUND, C_GILT, (uint32_t)(h * (4 - (int32_t)i) / 3)), 0, 0);
+                    mix565(C_GROUND, C_GILT, (uint32_t)(h * (n + 1 - (int32_t)i) / n)), 0, 0);
     }
     disc(cx, cy, r, mix565(mix565(C_GILT, C_GOLD, 6u), C_BRONZE, dim), mix565(C_GOLD, C_BRONZE, dim));   /* the sun
                                                  * (TREMOLO dims it), its rim, the moon */
@@ -337,9 +340,16 @@ static void sun_frame(uint32_t hold)
         sun.m_moon = (((cv.fe.level >> 9) * ((int32_t)pv[CP_FENV_AMT] - 64) * 390) >> 23)   /* the envelope and */
                    + ((lfo * ((pv[CP_LFO_FLT] * pv[CP_LFO_FLT]) >> 7) * 97) >> 15);   /* the LFO, as the voice adds them
                                                  * to the cutoff (helios_voice.h), in CUTOFF steps: the moon's glow */
-        {                                       /* the moon's glow: 3 at rest, full at 40 steps; up fast, down slower */
-            int32_t a = sun.m_moon < 0 ? -sun.m_moon : sun.m_moon, ht = clampi(3 + a * 13 / 40, 0, 16) * 256;
+        {                                       /* the moon's corona: ENV AMT sets its standing width (1 ring at 0,
+                                                 * 6 from +-40 on) and brightness (4 to 12 of 16), quick at first, so a
+                                                 * small amount shows; the envelope and
+                                                 * the LFO moving the cutoff add up to full at 40 steps; up fast,
+                                                 * down slower */
+            int32_t amt = (int32_t)pv[CP_FENV_AMT] - 64, a = sun.m_moon < 0 ? -sun.m_moon : sun.m_moon, ht;
+            amt = amt < 0 ? -amt : amt;
+            ht = clampi(4 + (amt > 40 ? 8 : amt * 8 / 40) + a * 13 / 40, 0, 16) * 256;
             sun.halo += (ht - sun.halo) / (ht > sun.halo ? 2 : 6);
+            sun.halo_n = 1 + (amt > 40 ? 5 : amt * 5 / 40);
         }
         sun.m_pw = lfo * pv[CP_LFO_PWM] / 127 * 60 / 128;
         sun.m_r = lfo * pv[CP_LFO_AMP] / 127 * 3 / 128;

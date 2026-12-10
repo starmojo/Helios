@@ -19,9 +19,10 @@ import wave
 FS = 44100
 C3, G3, C4, G4 = 130.81, 196.00, 261.63, 392.00
 # (from, to ms, oscillator notes in the trace, fundamentals that must sound, fundamentals that must be gone)
-# ("gone" avoids the harmonics of what sounds: G4 is C3's third, G3's second is a near-square's trace)
+# ("gone" avoids the harmonics of what sounds: G4 is C3's third, G3's second is a near-square's trace; and the drive
+# stage's products: with C4 + G3 sounding, 2 G3 - C4 = 130.4 Hz lies on C3, so there the trace alone says C3 is gone)
 PARTS = [(700, 1200, (60, 60), (C3, C4), (G3,)),          # C4: OSC1 C4, OSC2 C3 (16')
-         (1700, 2200, (60, 67), (C4, G3), (C3,)),         # C4 + G4: OSC1 C4, OSC2 G3
+         (1700, 2200, (60, 67), (C4, G3), ()),            # C4 + G4: OSC1 C4, OSC2 G3
          (2700, 3200, (67, 67), (G3, G4), (C3, C4))]      # G4 alone: OSC1 G4, OSC2 G3
 STRONG_DB, GONE_DB = -24.0, -40.0                         # against the loudest of the fundamentals checked
 

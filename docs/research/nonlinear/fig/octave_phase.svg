@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" font-family="sans-serif" font-size="11">
+<rect width="720" height="360" fill="white"/>
+<text x="360.0" y="18" text-anchor="middle" font-size="13" font-weight="bold">Octave (2:1) of sines: share of power at 2 f1 against OSC2's phase (level-matched)</text>
+<line x1="64.0" y1="34" x2="64.0" y2="314" stroke="#e5e5e5"/>
+<text x="64.0" y="328" text-anchor="middle">0</text>
+<line x1="192.0" y1="34" x2="192.0" y2="314" stroke="#e5e5e5"/>
+<text x="192.0" y="328" text-anchor="middle">0.2</text>
+<line x1="320.0" y1="34" x2="320.0" y2="314" stroke="#e5e5e5"/>
+<text x="320.0" y="328" text-anchor="middle">0.4</text>
+<line x1="448.0" y1="34" x2="448.0" y2="314" stroke="#e5e5e5"/>
+<text x="448.0" y="328" text-anchor="middle">0.6</text>
+<line x1="576.0" y1="34" x2="576.0" y2="314" stroke="#e5e5e5"/>
+<text x="576.0" y="328" text-anchor="middle">0.8</text>
+<line x1="704.0" y1="34" x2="704.0" y2="314" stroke="#e5e5e5"/>
+<text x="704.0" y="328" text-anchor="middle">1</text>
+<line x1="64" y1="267.3" x2="704" y2="267.3" stroke="#e5e5e5"/>
+<text x="58" y="271.3" text-anchor="end">-10</text>
+<line x1="64" y1="209.0" x2="704" y2="209.0" stroke="#e5e5e5"/>
+<text x="58" y="213.0" text-anchor="end">-7.5</text>
+<line x1="64" y1="150.7" x2="704" y2="150.7" stroke="#e5e5e5"/>
+<text x="58" y="154.7" text-anchor="end">-5</text>
+<line x1="64" y1="92.3" x2="704" y2="92.3" stroke="#e5e5e5"/>
+<text x="58" y="96.3" text-anchor="end">-2.5</text>
+<line x1="64" y1="34.0" x2="704" y2="34.0" stroke="#e5e5e5"/>
+<text x="58" y="38.0" text-anchor="end">0</text>
+<rect x="64" y="34" width="640" height="280" fill="none" stroke="#888"/>
+<text x="384.0" y="350" text-anchor="middle">OSC2 phase (cycles)</text>
+<text x="14" y="174.0" text-anchor="middle" transform="rotate(-90 14 174.0)">dB of total</text>
+<clipPath id="c"><rect x="64" y="34" width="640" height="280"/></clipPath><g clip-path="url(#c)">
+<polyline points="64,104.2 91,104.2 117,104.2 144,104.2 171,104.2 197,104.2 224,104.2 251,104.2 277,104.2 304,104.2 331,104.2 357,104.2 384,104.2 411,104.2 437,104.2 464,104.2 491,104.2 517,104.2 544,104.2 571,104.2 597,104.2 624,104.2 651,104.2 677,104.2 704,104.2" fill="none" stroke="#222222" stroke-width="1.3"/>
+<polyline points="64,105.4 91,105.9 117,107.3 144,108.9 171,110.5 197,111.7 224,112.2 251,111.7 277,110.5 304,108.9 331,107.3 357,105.9 384,105.4 411,105.9 437,107.3 464,108.9 491,110.5 517,111.7 544,112.2 571,111.7 597,110.5 624,108.9 651,107.3 677,105.9 704,105.4" fill="none" stroke="#c0392b" stroke-width="1.3"/>
+<polyline points="64,108.2 91,112.2 117,115.9 144,119.4 171,122.0 197,123.6 224,124.3 251,123.6 277,122.0 304,119.4 331,115.9 357,112.2 384,108.2 411,105.2 437,102.8 464,101.4 491,101.0 517,100.7 544,100.7 571,100.7 597,101.0 624,101.4 651,102.8 677,105.2 704,108.2" fill="none" stroke="#2471a3" stroke-width="1.3"/>
+</g>
+<line x1="554" y1="44" x2="572" y2="44" stroke="#222222" stroke-width="2"/>
+<text x="576" y="48">clean</text>
+<line x1="554" y1="59" x2="572" y2="59" stroke="#c0392b" stroke-width="2"/>
+<text x="576" y="63">tanh</text>
+<line x1="554" y1="74" x2="572" y2="74" stroke="#2471a3" stroke-width="2"/>
+<text x="576" y="78">asym tanh</text>
+</svg>

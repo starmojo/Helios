@@ -4,7 +4,7 @@
 steps K1..K4 through other pages' knobs, and reads the parameters the host prints at the end ("params ..."): each K1
 turn must land on the quick panel's page (HOME's cutoff, AMP's attack, ECHO's time, OSC's blend), SELECT goes round both
 ways (back past HOME: HALL; on past HALL: HOME) and HOME pressed on HOME returns to HOME's own knobs
-and PITCH (K3, a bend that stays) to none; K1..K4 speed up when spun fast (x2, x4) and step one a detent when
+and PITCH (K4, a bend that stays) to none; K1..K4 speed up when spun fast (x2, x4) and step one a detent when
 turned slowly."""
 import re
 import subprocess
