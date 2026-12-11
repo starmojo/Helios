@@ -91,6 +91,17 @@ static void test_ring(void)
     cn_post(0, 0, 0);
     cn_drain(&s, &kill);
     expect(&s, CN_MAX - 1u, 2, CN_MAX, "HOLD off: the ordinary outer-note rule applies");
+
+    cn_post_panic();                            /* HOLD: the bass let go, the melody latched, then a new bass */
+    cn_post(CN_BASS_ON, 48, 100);
+    cn_post(CN_MELODY_ON, 67, 100);
+    cn_post(0, 48, 0);
+    cn_post(CN_HOLD, CN_NO_NOTE, 67);
+    cn_drain(&s, &kill);
+    expect(&s, 1, 67, 67, "HOLD: the bass freed, both oscillators on the melody");
+    cn_post(CN_BASS_ON, 43, 100);
+    cn_drain(&s, &kill);
+    expect(&s, 2, 43, 67, "HOLD: a new bass keeps the latched melody on OSC2");
 }
 
 /* ---- the voice */

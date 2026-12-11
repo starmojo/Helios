@@ -6,6 +6,12 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Helios 0.3 – 2026-12-11
+
+- HOLD: striking the latched bass or melody again lets it go when the key is released, so the bass moves without
+  turning HOLD off. A new bass keeps the latched melody on OSC2.
+- OSCILLATORS: the phase marker visits every drawn cycle, not only the first (at 16'/16' it stayed on the left saw).
+
 ## Helios 0.2 – 2026-12-11
 
 - HOLD pins a bass note to OSC1 while OSC2 follows the latest melody note. With ARP on, HOLD latches the chord.

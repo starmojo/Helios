@@ -111,7 +111,7 @@ static uint32_t cn_drain(cn_stack_t *s, uint32_t *kill)
         }
         else if (e.on) {
             cn_on(s, e.note, e.vel);
-            if (e.on == CN_BASS_ON) { s->bass = e.note + 1u; s->melody = 0; }
+            if (e.on == CN_BASS_ON) s->bass = e.note + 1u;   /* (a melody already latched keeps OSC2) */
             if (e.on == CN_MELODY_ON) s->melody = e.note + 1u;
             ons++;
         }

@@ -29,7 +29,7 @@ Helios is an Erebus: the voice must be **fat** on its own and **cut through a mi
 
 - One held key: both oscillators follow it, each at its own footage and detune.
 - Two or more held keys without HOLD (paraphonic legato): OSC1 follows the lowest held key, OSC2 the highest. Releasing either key moves that oscillator to the next lowest or highest key still held.
-- With HOLD and no arpeggiator, OSC1's bass stays pinned and OSC2 takes the latest note other than the bass, even if it is below the bass. The shared envelopes remain legato. See [Stage UI](stage-ui.md#gestures).
+- With HOLD and no arpeggiator, OSC1's bass stays pinned and OSC2 takes the latest note other than the bass, even if it is below the bass. A latched bass or melody struck again ends when its key is released; until a new bass is struck, the remaining notes follow the rule for no HOLD. The shared envelopes remain legato. See [Stage UI](stage-ui.md#gestures).
 - The envelopes start on the first key and release after the last key is lifted. A new key while others are held does not retrigger them (legato).
 - Keys, USB MIDI and TRS MIDI share one held-note stack. Sustain (CC 64) and HOLD keep released notes in the stack.
 - Glide applies to each oscillator's own target, so a paraphonic interval glides as two lines. Footage and detune are offsets applied on top of the gliding base pitch, so a new note never dips. A glide starts from where the oscillator is, also after a release.

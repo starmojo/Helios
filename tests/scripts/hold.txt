@@ -11,7 +11,8 @@
 1400 keys 0x4800
 1500 keys 0x800
 1600 keys 0
-# A melody below the bass, then the bass struck again, cannot move OSC1.
+# A melody below the bass leaves OSC1 on the bass. The bass struck again sounds while down, then ends; the
+# melody stays and the next note is the new bass.
 1750 midi 0x90 43 100
 1850 midi 0x80 43 0
 2000 midi 0x90 48 100
@@ -28,4 +29,17 @@
 3150 keys 0x200
 3250 keys 0
 3400 btn 12
-4000 end
+# The melody struck again and let go: OSC2 back on the bass; then the bass too: silence, HOLD still on.
+3600 btn 12
+3700 midi 0x90 48 100
+3750 midi 0x80 48 0
+3800 midi 0x90 55 100
+3850 midi 0x80 55 0
+4000 midi 0x90 55 100
+4050 midi 0x80 55 0
+4200 midi 0x90 48 100
+4250 midi 0x80 48 0
+4400 midi 0x90 50 100
+4450 midi 0x80 50 0
+4600 btn 12
+5000 end

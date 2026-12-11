@@ -140,6 +140,7 @@ static void app_audio(int32_t *out, uint32_t n)
 /* ---- notes (main loop): what sounds and what HOLD keeps, by bit, into the voice's held notes (helios_notes.h) */
 static uint32_t note_on[4];                     /* posted on and not yet off */
 static uint32_t latch[4];                       /* of those, let go while HOLD was on */
+static uint32_t unlatch[4];                     /* HOLD's bass or melody struck again: let go, it ends and frees its oscillator */
 static uint32_t hold;
 static uint32_t hold_bass = CN_NO_NOTE, hold_melody = CN_NO_NOTE;
 
@@ -183,7 +184,9 @@ static void play(uint32_t note, uint32_t vel)
         if (!((note_on[0] & ~latch[0]) | (note_on[1] & ~latch[1]) | (note_on[2] & ~latch[2]) | (note_on[3] & ~latch[3])))
             release_latched(note, CN_NO_NOTE);
     } else if (hold) {
-        if (hold_bass == CN_NO_NOTE) {
+        if ((latch[note >> 5] >> (note & 31u) & 1u) && (note == hold_bass || note == hold_melody))
+            unlatch[note >> 5] |= 1u << (note & 31u);   /* (struck again: it sounds while the key is down) */
+        else if (hold_bass == CN_NO_NOTE && note != hold_melody) {
             hold_bass = note;
             event = CN_BASS_ON;
         } else if (note != hold_bass) {
@@ -209,6 +212,18 @@ static void stop(uint32_t note)
     note &= 127u;
     bit = 1u << (note & 31u);
     if (!(note_on[note >> 5] & bit)) return;    /* (all notes off sends 128: only the held ones go on) */
+    if (unlatch[note >> 5] & bit) {
+        unlatch[note >> 5] &= ~bit;
+        if (hold && !cv_arp.on && (note == hold_bass || note == hold_melody)) {   /* (its role freed: the next note
+                                                 * struck is the bass; the melody falls back to the bass) */
+            if (note == hold_bass) hold_bass = CN_NO_NOTE;
+            else hold_melody = CN_NO_NOTE;
+            note_on[note >> 5] &= ~bit;
+            cn_post(0, note, 0);
+            cn_post(CN_HOLD, hold_bass, hold_melody);
+            return;
+        }
+    }
     if (hold && (cv_arp.on || note == hold_bass || note == hold_melody)) { latch[note >> 5] |= bit; return; }
     note_on[note >> 5] &= ~bit;
     cn_post(0, note, 0);
@@ -216,7 +231,7 @@ static void stop(uint32_t note)
 static void all_off(void)
 {
     uint32_t i;
-    for (i = 0; i < 4u; i++) note_on[i] = latch[i] = 0;
+    for (i = 0; i < 4u; i++) note_on[i] = latch[i] = unlatch[i] = 0;
     hold_bass = hold_melody = CN_NO_NOTE;
     cn_post_panic();
 }
@@ -231,7 +246,7 @@ static void kill(void)                          /* HOLD off, every held note gon
     uint32_t i;
     hold = 0;
     hold_bass = hold_melody = CN_NO_NOTE;
-    for (i = 0; i < 4u; i++) note_on[i] = latch[i] = mk_sus[i] = 0;
+    for (i = 0; i < 4u; i++) note_on[i] = latch[i] = unlatch[i] = mk_sus[i] = 0;
     cn_post_kill();
 }
 static int quiet(void)                          /* nothing sounds, not even a release */
@@ -1705,6 +1720,8 @@ static void stage_osc(void)
     uint32_t live = cv_ui_n, o, phase[2] = {cv.o1.ph, cv.o2.ph};
     uint32_t inc[2] = {cv.inc1, cv.inc2}, pw[2] = {cv.pw1, cv.pw2}, step[2], sync_ratio = 0, base;
     const uint16_t grid = mix565(C_GROUND, C_BRONZE, 7u);
+    static uint32_t frame;
+    frame++;
     if (!live || !inc[0] || !inc[1]) {
         inc[0] = pitch_inc((60 + CV_FOOT_SEMI[pv[CP_O1_FOOT] & 3u]) * 256);
         inc[1] = pitch_inc((60 + CV_FOOT_SEMI[pv[CP_O2_FOOT] & 3u]) * 256 + ((int32_t)pv[CP_O2_FINE] - 64) * 2);
@@ -1745,8 +1762,12 @@ static void stage_osc(void)
             last = y;
         }
         if (live && wave && level) {
-            uint32_t idx = o && sync_ratio ? 0u : o;
-            int32_t mark = x0 + (int32_t)((phase[idx] >> 8) / (step[idx] >> 8));
+            /* The lane draws several periods; at audio rate the phase wraps thousands of times a frame, so no turn
+             * count picks one: the bead steps through them frame by frame (32-bit: no 64-bit division) */
+            uint32_t idx = o && sync_ratio ? 0u : o, per = step[idx] >> 8;
+            uint32_t ncyc = ((uint32_t)width * per + (1u << 23)) >> 24, k = ncyc > 1u ? frame % ncyc : 0u;
+            int32_t mark = x0 + (int32_t)(((k << 24) + (phase[idx] >> 8)) / per);
+            if (mark > x0 + width) mark = x0 + (int32_t)((phase[idx] >> 8) / per);
             int32_t y = mid - osc_naive(phase[o], pw[o], wave) * 21 / div;
             cv_rect(mark, mid - 23, 1, 47, mix565(C_GROUND, line, 8u));
             disc(mark, y, 3, C_GILT, line);
