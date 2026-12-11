@@ -22,9 +22,9 @@ own history is in Dinghy's changelog.
 - MASTER, FX's third page: K1 a DJ filter (low-pass left, high-pass right, off in the middle), K2 a drive (warmer
   and denser at an even level), K3 a compressor and K4 its MIX (the dry signal blended back in, so the attacks stay)
   on the whole output. Settings, not a preset's (settings version 9).
-  Its page is a prism: the output's spectrum fanned out into rays, the filter darkening the ones it cuts, the drive
-  heating the sun, the compressor closing shutters on the beam at every hit, the light it stops splashing off them in
-  sparks, MIX turning the shutters to glass that lets the dry light through.
+  Its page is one beam through three stations: the drive heating a small sun; the compressor an iris in the middle,
+  closing at every hit under a gauge of the dB it takes, MIX turning its blades to glass that lets the dry light
+  through; a glass prism fanning the output's spectrum into rays, the filter darkening the ones it cuts.
 - Every knob now shows on its page's picture: PULL (two oscillators drawn together), the LFO's TARGET (what it moves,
   moving), the rotary's DRIVE (ragged sound arcs), DETUNE (the beat's outline), KEY TRK and, on the SMK-37, VEL CUT
   and VEL AMP (a keyboard and two wedges under FILTER MOD's floor).
