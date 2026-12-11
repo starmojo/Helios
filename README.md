@@ -135,7 +135,10 @@ it). The FM-1 is also a USB audio input to record from.
 ## Try it in the browser
 
 The same firmware, compiled to WebAssembly, plays in Chrome, Edge or Firefox with the computer keyboard, the mouse or a
-MIDI keyboard:
+MIDI keyboard: [starmojo.github.io/Helios/emu](https://starmojo.github.io/Helios/emu/), built from `main` on every push
+(`.github/workflows/pages.yml`), with every control on one printable page:
+[the cheat sheet](https://starmojo.github.io/Helios/cheat/). Bugs and wishes: [issues](https://github.com/starmojo/Helios/issues).
+To run it yourself:
 
 ```sh
 python3 -m venv .venv-zig && .venv-zig/bin/pip install ziglang   # once (Windows: .venv-zig/Scripts)

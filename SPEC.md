@@ -18,6 +18,7 @@ firmware/src/platform.c, hal/ Dinghy's platform: boot, USB, MIDI, updates, audio
 firmware/src/kit_*.h          Dinghy's kits: clock sync, MIDI, FM-1 Mirror, backup
 tools/gen_tables.py           the generated tables, firmware/gen/helios_tables.h
 web/emu/                      the browser emulator
+web/cheat/                    the cheat sheet; both on GitHub Pages (.github/workflows/pages.yml)
 tests/                        host tests: tests/run_tests.sh runs them all
 ```
 

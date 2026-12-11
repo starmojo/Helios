@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helios cheat sheet</title>
+<meta name="description" content="Helios for the M-VAVE FM-1 on one page: every button, page and knob.">
+<!-- SPDX-License-Identifier: GPL-3.0-only. Helios's controls on one page (README.md's Play and The sound, short);
+     served with the emulator on GitHub Pages (.github/workflows/pages.yml). Prints on one sheet, ink on white. -->
+<style>
+:root { --ground: #0a0907; --ink: #ece3cc; --muted: #b3a682; --rule: #3a3020; --card: #15120c; --accent: #d4af37; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--ground); color: var(--ink); margin: 0; padding: 24px 16px 40px;
+       font: 400 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; }
+a { color: var(--accent); }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1.2rem; margin-bottom: 1rem; }
+h1 { margin: 0; font-size: 2rem; letter-spacing: .18em; color: var(--accent); font-weight: 500; }
+header p { margin: 0; color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; }
+section { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; break-inside: avoid; }
+h2 { margin: 0 0 .5rem; font-size: .95rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: 3px 0; border-top: 1px solid var(--rule); }
+tr:first-child th, tr:first-child td { border-top: 0; }
+th { width: 34%; padding-right: 10px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+td { color: var(--muted); }
+.k { display: inline-block; min-width: 1.7em; font: 600 .78em ui-monospace, Menlo, monospace; color: var(--ground);
+     background: var(--accent); border-radius: 4px; padding: 0 .3em; text-align: center; margin-right: .2em; }
+.page { color: var(--ink); font-weight: 600; }
+.note { color: var(--muted); font-size: .9em; margin: .5rem 0 0; }
+footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
+@media print {
+  :root { --ground: #fff; --ink: #111; --muted: #333; --rule: #ccc; --card: #fff; --accent: #7a5c00; color-scheme: light; }
+  body { padding: 0; font-size: 10.5px; }
+  .grid { gap: 8px; grid-template-columns: 1fr 1fr 1fr; }
+  section { padding: 6px 8px; }
+  .k { color: #fff; }
+  footer { display: none; }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>HELIOS</h1>
+  <p>A paraphonic synth for the M-VAVE FM-1: every button, page and knob on one page. <a href="../emu/">Play it in the browser</a> · <a href="https://github.com/starmojo/Helios">source and manual</a></p>
+</header>
+
+<div class="grid">
+
+<section>
+  <h2>Home: the sun</h2>
+  <table>
+    <tr><th><span class="k">K1</span>CUTOFF</th><td>the filter (in Hz); the moon slides over the sun</td></tr>
+    <tr><th><span class="k">K2</span>RESO</th><td>resonance; from ~90 % the filter sings on its own</td></tr>
+    <tr><th><span class="k">K3</span>ENV AMT</th><td>how far the filter envelope moves the cutoff, ±63</td></tr>
+    <tr><th><span class="k">K4</span>PITCH</th><td>a bend of ±12 semitones that stays; HOME again resets it</td></tr>
+    <tr><th>SELECT</th><td>quick panel: K1–K4 become the envelopes', character's, oscillators', echo's or hall's knobs while the sun stays</td></tr>
+    <tr><th>PRESETS / ALGORITHM</th><td>OSC1's / OSC2's footage: 32′ 16′ 8′ 4′</td></tr>
+    <tr><th>OCT− / OCT+</th><td>octave ±3; both together: the scale guide</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Keys and gestures</h2>
+  <table>
+    <tr><th>One key</th><td>both oscillators</td></tr>
+    <tr><th>Two keys</th><td>OSC1 the lower, OSC2 the higher; one filter and envelope (legato)</td></tr>
+    <tr><th>PLAY</th><td>HOLD: the last two notes ring on</td></tr>
+    <tr><th>REC held</th><td>DELAY THROW: the echo climbs into self-oscillation; K3 repeats, K4 time (a tape bend). Let go: a tail of a few seconds</td></tr>
+    <tr><th>FX + REC</th><td>what REC does: the throw, the tremolo at full depth, or the rotary's other speed</td></tr>
+    <tr><th>SEQ</th><td>SYNC: OSC2 hard-synced to OSC1</td></tr>
+    <tr><th>ARP</th><td>the arpeggiator and its page: MODE, RATE, OCTAVES, GATE; ARP on its page: off</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Pages: press a button again for the next</h2>
+  <table>
+    <tr><th>ENV</th><td>AMP ENVELOPE → FILTER ENVELOPE → FILTER MOD → CHARACTER</td></tr>
+    <tr><th>LFO</th><td>LFO → CHORUS → PHASER → TREMOLO → ROTARY</td></tr>
+    <tr><th>FX</th><td>ECHO → HALL REVERB → MASTER</td></tr>
+    <tr><th>EDIT</th><td>OSCILLATORS → GLIDE NOISE → HARMONICS</td></tr>
+    <tr><th>GLO</th><td>GLOBAL → BACKLIGHT → OUTPUT</td></tr>
+    <tr><th>HOME</th><td>back to the sun</td></tr>
+  </table>
+  <p class="note">On every effect page the mix, amount or depth is K4.</p>
+</section>
+
+<section>
+  <h2>The voice (EDIT, ENV)</h2>
+  <table>
+    <tr><th class="page">OSCILLATORS</th><td>WAVE 1, WAVE 2 (OFF, SAW, PULSE, BOTH) · WIDTH · BLEND (OSC1 ↔ OSC2)</td></tr>
+    <tr><th class="page">GLIDE NOISE</th><td>GLIDE (5 ms – 5 s) · NOISE</td></tr>
+    <tr><th class="page">HARMONICS</th><td>DRIVE (×1–×16) · BIAS (the interval's root below the chord) · PULL (the oscillators lock into one tone)</td></tr>
+    <tr><th class="page">CHARACTER</th><td>FILTER (24 DB, 12 DB, HP) · X-MOD (OSC2 → OSC1) · VINTAGE (drift, every note a little different) · DETUNE</td></tr>
+    <tr><th class="page">AMP ENVELOPE</th><td>ATK · DEC · SUS · REL (the filter's release too)</td></tr>
+    <tr><th class="page">FILTER ENVELOPE</th><td>ATK · DEC · SUS</td></tr>
+    <tr><th class="page">FILTER MOD</th><td>ENV AMT · KEY TRK (SMK-37: VEL CUT, VEL AMP)</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Modulation (LFO)</h2>
+  <table>
+    <tr><th class="page">LFO</th><td>RATE (0.05–30 Hz) · SHAPE (TRI SAW RAMP SQR S+H RND) · TARGET (PITCH, CUT, PWM) · DEPTH</td></tr>
+    <tr><th class="page">CHORUS</th><td>MODE 1–4: a dimension chorus, any together; all off: none</td></tr>
+    <tr><th class="page">PHASER</th><td>RATE · TYPE (45, 90) · SCRIPT · AMOUNT</td></tr>
+    <tr><th class="page">TREMOLO</th><td>RATE · SHAPE (SINE CHOP SAW) · HARMONIC · DEPTH</td></tr>
+    <tr><th class="page">ROTARY</th><td>SPEED (0.5–8 Hz) · BALANCE (horn ↔ drum) · DRIVE · AMOUNT</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Effects and output (FX)</h2>
+  <table>
+    <tr><th class="page">ECHO</th><td>TIME (10 ms – 1.5 s) · REPEATS · TONE · MIX: lo-fi, each repeat darker</td></tr>
+    <tr><th class="page">HALL REVERB</th><td>SIZE (0.9–9.4 s) · AIR · MIX</td></tr>
+    <tr><th class="page">MASTER</th><td>FILTER (DJ: left low-pass, right high-pass) · DRIVE · COMP · MIX (compressed ↔ dry). A setting, not a preset's</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Presets</h2>
+  <table>
+    <tr><th>Load</th><td>hold SEL, turn SELECT, let go of SEL</td></tr>
+    <tr><th>Store</th><td>SAVE: name it (K1 place, K2 letter, K3 slot), hold SAVE; or SEL held, pick, SAVE</td></tr>
+    <tr><th>*</th><td>after the name: edited, not stored (lost at power-off)</td></tr>
+    <tr><th>Factory</th><td>01 HeliOS · 02 FAT BASS · 03 GLIDE BASS · 04 CROSS MOD · 05 DRONE · 06 THROW LEAD</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>MIDI</h2>
+  <table>
+    <tr><th>In</th><td>USB and TRS: notes, bend, mod wheel (vibrato), sustain, program change, clock</td></tr>
+    <tr><th>CC</th><td>7 volume · 74 cutoff · 71 resonance · 5 glide</td></tr>
+    <tr><th>GLOBAL</th><td>CHANNEL · SYNC (AUTO, INT) · TEMPO</td></tr>
+    <tr><th>Rescue</th><td>hold OCT− while switching on: the updater alone</td></tr>
+  </table>
+</section>
+
+</div>
+<footer>Helios is GPL-3.0, built on Dinghy, Felucca and SLOOP; <a href="https://github.com/starmojo/Helios/issues">bugs and wishes</a>. Prints on one sheet.</footer>
+</main>
+</body>
+</html>

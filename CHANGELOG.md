@@ -6,6 +6,13 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Unreleased
+
+**Documentation**
+
+- Helios plays in the browser at [starmojo.github.io/Helios/emu](https://starmojo.github.io/Helios/emu/), with a
+  printable [cheat sheet](https://starmojo.github.io/Helios/cheat/) of every control; both on the Firmware Hub's card.
+
 ## Helios 0.1 – 2026-12-11
 
 The first release of Helios: a live synth for the M-VAVE FM-1, one fat paraphonic voice in the spirit of a
