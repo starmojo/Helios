@@ -37,6 +37,7 @@ run "Helios SPACE echo spiral: a drone keeps its arm, ten arms at most, then ret
 run "Helios HOLD: OSC1 keeps the bass while OSC2 follows the melody (helios.c)" python3 tests/hold_check.py
 run "Helios arpeggiator: UP a step every 125 ms, HOLD keeps the chord, DOWN over two octaves, off (helios_arp.h)" python3 tests/arp_check.py
 run "Helios drive stage: BIAS brings the interval's root (f2 - f1) 20 dB up at any DRIVE, no DC, over its whole turn (helios_voice.h)" python3 tests/harm_check.py
+run "Helios FILTER FM: OSC2 shakes the cutoff at an even level, bounded at full RESO (helios_voice.h)" python3 tests/mods_check.py
 run "Helios PULL: a free octave beats, pulled it locks into one tone, as loud (helios_voice.h)" python3 tests/pull_check.py
 run "Helios resonance: RESO all the way rings 12 dB over the saw and sings over a loud note (helios_dsp.h)" python3 tests/reso_check.py
 run "Helios knobs: every knob moves the sound over its whole turn: 3 dB or more, no first step that is the whole effect, not crowded into a corner (tests/knob_check.py)" python3 tests/knob_check.py

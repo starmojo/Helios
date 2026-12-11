@@ -1,0 +1,36 @@
+# FILTER FM (tests/mods_check.py). FM-1 ids: EDIT 6, HOME 8; encoders KNOB1..4 2..5. One key, C4 (bit 7): OSC1's saw
+# at 8' heard alone (BLEND 0), OSC2's pulse at 16' only the modulator; VINTAGE 0, so every note is the same. CC 7 down:
+# the output stage nearly straight.
+50 midi 0xB0 7 40
+60 btn 6
+80 enc 5 -127
+100 btn 6
+120 enc 4 -127
+180 btn 8
+# A 200..1200: HeliOS as it is
+200 keys 0x80
+1200 keys 0
+# D 1500..2500: EDIT four times, HARMONICS: FILTER FM all the way
+1300 btn 6
+1330 btn 6
+1360 btn 6
+1390 btn 6
+1420 enc 5 127
+1500 keys 0x80
+1900 shot
+2500 keys 0
+# E 2800..3800: HOME, RESO all the way (FILTER FM still all the way): the ladder must stay bounded
+2600 btn 8
+2650 enc 3 127
+2800 keys 0x80
+3800 keys 0
+# F 4200..5200: CHARACTER, the filter to 12 DB; G 5600..6600: to HP
+3900 btn 6
+3930 btn 6
+4000 enc 2 1
+4200 keys 0x80
+5200 keys 0
+5400 enc 2 1
+5600 keys 0x80
+6600 keys 0
+6900 end

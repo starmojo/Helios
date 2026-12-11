@@ -12,7 +12,7 @@ the effects are stars.
 
 <p align="center"><img src="docs/helios.png" width="240" alt="Helios's HOME screen: a gold sun with its corona, the filter's moon over it, two planets on their orbits, two stars for the echo and the hall, four knobs below"></p>
 
-> **Status: beta (0.4).** Helios runs on the FM-1. The SMK-37 packages are built and checked on a computer but not yet
+> **Status: beta (0.5).** Helios runs on the FM-1. The SMK-37 packages are built and checked on a computer but not yet
 > tried on a keyboard. The sound and the controls may still change, and a later release may not read this one's
 > presets. Installing firmware is at your own risk; the way back is always open (see [Install](#install)).
 
@@ -22,7 +22,7 @@ Take `helios-X.Y.fwsc` from the [releases](https://github.com/starmojo/Helios/re
 [FM-1 Firmware Hub](https://thefirmwarehub.com) in Chrome or Edge, or with Python over USB:
 
 ```sh
-python3 tools/fm1_install.py helios-0.4.fwsc     # asks before it writes, restarts into Helios
+python3 tools/fm1_install.py helios-0.5.fwsc     # asks before it writes, restarts into Helios
 python3 tools/fm1_install.py --info              # what runs on the connected FM-1
 ```
 
@@ -94,6 +94,7 @@ synth. The pages and their knobs, in the order of the signal:
 | HARMONICS (EDIT) | DRIVE | The gain into the saturation before the filter, ×1–×16. The two oscillators meet there, so an interval grows sum and difference tones. |
 | | BIAS | Tilts the saturation's curve: even harmonics come in, and with them the interval's root below the chord. |
 | | PULL | The oscillators pull each other, as analog ones on one power supply do. Near a unison or an octave they lock into one tone; a little apart, they beat slower and unevenly, holding in phase and then slipping. 0: they run free. |
+| | FILT FM | OSC2 shakes the filter's cutoff at audio rate: growl and grit, and with RESO up the resonance sings in time with the note. OSC2 works even when BLEND hides it. OFF: the filter as it was. |
 | HOME | CUTOFF | The filter's cutoff, shown in Hz (before the envelope, the keys and the LFO move it). |
 | | RESO | The resonance, in %. The peak grows from the middle of the turn; from about 90 % the filter sings on its own, a tone at the cutoff over the notes. |
 | | ENV AMT | Envelope amount: how far the filter envelope moves the cutoff, ±63. Up, each note opens and closes the filter (brighter attacks); down, it closes it (darker attacks); 0, the envelope does nothing. On the sun, the moon's corona grows wider and brighter with it. |
@@ -114,8 +115,8 @@ synth. The pages and their knobs, in the order of the signal:
 
 ## Presets
 
-32 presets with names. 01 is HeliOS, the sound at first power-on; 02–06 come with Helios: FAT BASS, GLIDE BASS,
-CROSS MOD, DRONE, THROW LEAD.
+32 presets with names. 01 is HeliOS, the sound at first power-on; 02–07 come with Helios: FAT BASS, GLIDE BASS,
+CROSS MOD, DRONE, THROW LEAD, METAL BITE.
 
 - **Load:** hold SEL, turn SELECT (or PRESETS), let go of SEL.
 - **Store:** SAVE, name the sound, hold SAVE (into its own preset unless K3 picked another); or hold SEL, pick a

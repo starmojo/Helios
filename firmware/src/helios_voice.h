@@ -34,7 +34,9 @@ enum {
     CP_O2_WAVE, CP_O2_FOOT, CP_O2_PW, CP_O2_FINE, CP_SYNC, CP_XMOD,
     CP_MIX, CP_NOISE, CP_DRIVE,                 /* MIX: 0 OSC1 alone, 64 both at full level, 127 OSC2 alone */
     CP_FTYPE, CP_CUTOFF, CP_RESO, CP_FENV_AMT, CP_KEYTRK,
-    CP_FA, CP_FD, CP_FS, CP_OLD_ROT_DOPPLER,         /* (the filter's release was here: it is the amp's, CP_AR) */
+    CP_FA, CP_FD, CP_FS, CP_FFM,                /* (the filter's release was here: it is the amp's, CP_AR); FILTER FM:
+                                                 * OSC2 moving the cutoff at audio rate, in the rotary's DOPPLER's
+                                                 * byte (retired before 0.1: 0, off) */
     CP_AA, CP_AD, CP_AS, CP_AR,
     CP_GLIDE, CP_CHO_1,                         /* (the chorus's buttons in old bytes: an old preset's value
                                                  * there is not 1, so off) */
@@ -61,7 +63,7 @@ enum {
     CP_NOISE_TYPE, CP_ROT_DRIVE,                /* the noise's colour (WHITE 0, so an older preset's 0 is
                                                  * the white it had; the rotary's old rate byte); its amp's overdrive
                                                  * (the 64 bytes of a preset are full now: the next parameter takes a
-                                                 * CP_OLD_* byte (four are free) or a new bank format) */
+                                                 * CP_OLD_* byte (three are free) or a new bank format) */
     NCP
 };
 enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH };      /* waves: the bits are OSC_SAW / OSC_PLS (helios_dsp.h) */
@@ -98,6 +100,7 @@ static const cv_patch_t CV_HELIOS = {{
     [CP_ROT_DRIVE] = 0, [CP_ROT_BAL] = 64,
     [CP_BIAS] = 0,                              /* (the drive stage as it was: symmetric) */
     [CP_PULL] = 0,                              /* (the oscillators free) */
+    [CP_FFM] = 0,                               /* (the cutoff still) */
 }, "HeliOS"};
 
 /* the oscillators' levels from MIX (OberVave's LEVEL 108 each at the centre: two saws peak just under the input
@@ -160,6 +163,9 @@ static struct {
     svf_coef_t c;
     lad_state_t lad;
     lad_coef_t lc;
+    svf_coef_t c2;                              /* FILTER FM: the coefficients at the low and the high */
+    lad_coef_t lc2;                             /* end of OSC2's swing (c, lc the high end), mixed per sample */
+    int32_t ffm;                                /* FILTER FM on this block */
     uint32_t inc1, inc2, pw1, pw2;              /* this block's oscillator settings */
     int32_t amp0, amp1;                         /* Q15 at the block's start and end */
     int32_t pitch16[2], target16[2];            /* Q16 semitones: each oscillator's glide */
@@ -346,8 +352,20 @@ static void cv_block(void)
          * tone, not a scream (k 4.8 shrieked past 92 %, the author) */
         int32_t r = cv.reso_sm * 4096 / (127 * 256), rs = r + ((r * (4096 - r)) >> 12) * 41 / 100;
         reso_k = 8192 - rs * 8400 / 4096;
-        if (pv[CP_FTYPE] == CF_LP24) lad_coef(&cv.lc, cut, rs * 4557 / 4096);
-        else svf_coef(&cv.c, cut, reso_k);
+        /* FILTER FM: OSC2 moves the cutoff at audio rate between two coefficient sets, mixed per sample by OSC2's
+         * level (the coefficient, not the note: g's swing is linear, as an analog filter's FM input before its
+         * exponential converter is not, and cheap). Down by D (0..48 semitones, the knob squared), up by
+         * 12 log2(2 - 2^(-D/12)) (~ 12 D / (D + 8.5), within a semitone), so the mean of g stays where the cutoff
+         * is: the knob adds grit, not brightness */
+        int32_t d8 = ((int32_t)pv[CP_FFM] * (int32_t)pv[CP_FFM] * 195) >> 8, up8 = 3072 * d8 / (d8 + 2176);
+        cv.ffm = d8 > 0;
+        if (pv[CP_FTYPE] == CF_LP24) {
+            lad_coef(&cv.lc, cut + up8, rs * 4557 / 4096);
+            if (cv.ffm) lad_coef(&cv.lc2, cut - d8, rs * 4557 / 4096);
+        } else {
+            svf_coef(&cv.c, cut + up8, reso_k);
+            if (cv.ffm) svf_coef(&cv.c2, cut - d8, reso_k);
+        }
     }
 
     /* amp */
@@ -384,7 +402,7 @@ static void cv_render_block(int32_t *out)
     uint32_t i, inc1 = cv.inc1, inc2 = cv.inc2, pw1 = cv.pw1, pw2 = cv.pw2, d1 = inc1 >> 15, d2 = inc2 >> 15;
     uint32_t w1 = pv[CP_O1_WAVE] & 3u, w2 = pv[CP_O2_WAVE] & 3u, sy = pv[CP_SYNC], lp24 = pv[CP_FTYPE] == CF_LP24, hp12 = pv[CP_FTYPE] == CF_HP12;
     uint32_t xq = (uint32_t)((pv[CP_XMOD] * pv[CP_XMOD]) >> 7);
-    int32_t amp0 = cv.amp0, da = cv.amp1 - cv.amp0, o2n = cv.o2.prev;
+    int32_t ffm = cv.ffm, amp0 = cv.amp0, da = cv.amp1 - cv.amp0, o2n = cv.o2.prev;
     int32_t l1 = cv_lvl1(pv[CP_MIX]), l2 = cv_lvl2(pv[CP_MIX]);
     int32_t ln = (pv[CP_NOISE] * pv[CP_NOISE]) >> 7, dr = pv[CP_DRIVE], pink = pv[CP_NOISE_TYPE] == CNZ_PINK;
     int32_t drv = 4096 + (dr * dr * 15 * 4096 / 16129);   /* 1 .. 16 into the drive stage */
@@ -445,7 +463,28 @@ static void cv_render_block(int32_t *out)
             cv.dc_x = yd;
             mix = cv.dc_y;
         }
-        if (lp24) y = lad_step(&cv.lc, &cv.lad, mix);
+        if (ffm) {                              /* FILTER FM: this sample's coefficients, from the low set (OSC2 at
+                                                 * its bottom) to the high one (at its top) */
+            int32_t u = (clampi(s2, -32768, 32767) + 32768) >> 1;   /* (0..32767) */
+            if (lp24) {
+                const lad_coef_t *h = &cv.lc, *l = &cv.lc2;
+                lad_coef_t c = *h;
+                c.G = l->G + (((h->G - l->G) * u) >> 15);
+                c.G2 = l->G2 + (((h->G2 - l->G2) * u) >> 15);
+                c.G3 = l->G3 + (((h->G3 - l->G3) * u) >> 15);
+                c.G4 = l->G4 + (((h->G4 - l->G4) * u) >> 15);
+                c.inv = l->inv + (((h->inv - l->inv) * u) >> 15);
+                y = lad_step(&c, &cv.lad, mix);
+            } else {
+                const svf_coef_t *h = &cv.c, *l = &cv.c2;
+                svf_coef_t c = *h;
+                c.a1 = l->a1 + (((h->a1 - l->a1) * u) >> 15);
+                c.a2 = l->a2 + (((h->a2 - l->a2) * u) >> 15);
+                c.a3 = l->a3 + (((h->a3 - l->a3) * u) >> 15);
+                svf_step(&c, &cv.f, mix, &lp, &bp, &hp);
+                y = hp12 ? hp : lp;
+            }
+        } else if (lp24) y = lad_step(&cv.lc, &cv.lad, mix);
         else { svf_step(&cv.c, &cv.f, mix, &lp, &bp, &hp); y = hp12 ? hp : lp; }
         y = sat_knee(y);
         cv.dk_y += y - cv.dk_x - (cv.dk_y >> 9);   /* (the knee bends a tilted wave unevenly: DC again) */

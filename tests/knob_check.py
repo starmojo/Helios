@@ -86,6 +86,7 @@ P = {
     "DRIVE": (EDIT, 4, 1, 0, []),
     "BIAS": (EDIT, 4, 2, 0, [(EDIT, 4, 1, 64)]),   # (the tilt shows through a curve that bends)
     "PULL": (EDIT, 4, 3, 0, [(EDIT, 1, 2, 1, 4)]),   # (OSC2 a saw: its octave below OSC1 beats, and locks)
+    "FILTER FM": (EDIT, 4, 4, 0, []),
 }
 EXEMPT = {"AMP ATTACK": "time", "AMP DECAY": "time", "AMP RELEASE": "time", "FILTER ATTACK": "time",
           "FILTER DECAY": "time"}

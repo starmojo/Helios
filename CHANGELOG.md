@@ -6,6 +6,16 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Helios 0.5 – 2026-12-12
+
+- HARMONICS' K4, FILT FM: OSC2 shakes the filter's cutoff at audio rate, growl and grit at an even brightness; with RESO
+  up the resonance sings in time with the note.
+- CHARACTER: the filter's sign shows the three types one over the other, the one in use large; X-MOD is a figure eight
+  that winds up as X-MOD grows, turning slowly, instead of a wave running down the column, which was hard to watch.
+- HARMONICS: a slow scope, the oscillators' sum going in and what the drive stage makes of it; DRIVE, BIAS, PULL
+  (FREE, PULLED, LOCKED) and FILT FM show on the wave.
+- A seventh factory sound, METAL BITE: X-MOD over FILT FM's growl; it fills preset 07 if 07 is empty. Older presets keep their sound.
+
 ## Helios 0.4 – 2026-12-11
 
 - CHARACTER: four signs, each over its knob: the filter's response, OSC1 bent by X-MOD, VINTAGE's wander, DETUNE's two
