@@ -6,6 +6,6 @@
   ],
   "image": "docs/card.png",
   "color": "#D4AF37",
-  "sounds": "none – all synthesised",
+  "sounds": "none",
   "verify": "hub-95b11a74"
 }
