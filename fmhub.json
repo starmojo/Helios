@@ -1,8 +1,11 @@
 {
   "what": "A live synth with one fat, paraphonic voice: two oscillators with hard sync, a resonant ladder filter, two envelopes, an LFO, chorus, phaser and tremolo, a lo-fi echo you can throw into self-oscillation and a warm hall. On the screen a gold sun moves with the sound.",
   "author": "Filipp D.",
-  "kinds": ["synth"],
+  "kinds": [
+    "synth"
+  ],
   "image": "docs/card.png",
   "color": "#D4AF37",
-  "sounds": "none – all synthesised"
+  "sounds": "none – all synthesised",
+  "verify": "hub-95b11a74"
 }
