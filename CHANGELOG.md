@@ -32,6 +32,12 @@ own history is in Dinghy's changelog.
   voice and its effects; GLOBAL shows its time. It sounds the same: the block it runs late is taken off its
   pre-delay. If the second core does not start, the first does the work as before.
 
+- The echo's TIME reaches 1.5 s (743 ms before), finer at the short end as before; its value now reads in seconds
+  from 1 s ("1.25S"). The factory sounds keep their times; a preset stored before plays its echo about twice as long.
+- DELAY THROW has an aftertaste: let go of REC, the feedback goes back down as a hand would turn it, so the howl goes
+  on a moment and the tail fades over a few seconds (before: it fell back at once).
+- While REC acts the sun is angry, not only red: it shakes, its rays burn redder, grow longer and lash as flames.
+
 **Fixed**
 
 - The rotary flattened a loud voice (DRIVE up, RESO up) before its cabinet: it now takes it as it is.

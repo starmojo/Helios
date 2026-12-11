@@ -9,7 +9,8 @@ into the echo at FEEDBACK 100, MIX 100) and checks its repeats, one echo time ap
     before (within 2 %) but never brightens, and stays darker than the first;
   - nothing clipped, and the tail ends in silence (exact zeros, not a hum of the last bits) well before the throw;
   - DELAY THROW (REC held 4 s, its feedback past 1): the echo keeps itself going (the last second as loud as the one
-    before, or louder), never clips, and after REC is let go it dies away to silence before the end."""
+    before, or louder), never clips; let go, it does not stop at once (an aftertaste: the half second after REC as
+    loud as the last one held, within 6 dB, and still sounding 3 s on) and dies away to silence before the end."""
 import math
 import os
 import struct
@@ -18,7 +19,7 @@ import sys
 import wave
 
 FS = 44100
-T = 441 + (91 * 91 * 2007 >> 10)                 # TIME 91, samples
+T = 441 + (63 * 63 * 4171 >> 10)                 # TIME 63 (377 ms), samples
 HIT = 1000 * FS // 1000
 
 
@@ -78,6 +79,10 @@ def main():
     ok = l2 >= l1 - 1 and l2 > -40
     fail |= not ok
     print(f"THROW: {l1:6.1f} then {l2:6.1f} dBFS while REC is held: it runs on by itself {'ok' if ok else 'FAIL'}")
+    l3, l4 = lvl(13200, 13700), lvl(16000, 16500)
+    ok = l3 >= l2 - 6 and l4 > -60
+    fail |= not ok
+    print(f"let go: {l3:6.1f} dBFS the half second after, {l4:6.1f} dBFS 3 s on: an aftertaste {'ok' if ok else 'FAIL'}")
     end = max(i for i, v in enumerate(lr) if v) // 2
     ok = end < n - FS
     fail |= not ok

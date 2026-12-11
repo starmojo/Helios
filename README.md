@@ -56,8 +56,8 @@ you switch away.
 | EDIT | OSCILLATORS → GLIDE NOISE → HARMONICS. |
 | GLO | Settings: GLOBAL (MIDI channel, clock sync, tempo), then BACKLIGHT (brightness and which buttons glow), then OUTPUT (STEREO, or MONO for one cable). |
 | PLAY | HOLD: the last two notes ring on after you let go (with ARP on: the whole chord). |
-| REC, held | DELAY THROW: the echo opens fully and its feedback climbs, repeat by repeat, into self-oscillation, even with nothing played; on HOME, K3 sets the repeats and K4 the time (turn it for a tape-pitch bend). Let go: the tail dies away. |
-| FX + REC | Steps what REC does: the delay throw, the tremolo (full depth while held; on HOME, K3 its depth, K4 its rate), or the rotary (FAST while held, or SLOW if SPEED is past its middle, as a rotary speaker's footswitch). While REC acts, the sun glows ember red. |
+| REC, held | DELAY THROW: the echo opens fully and its feedback climbs, repeat by repeat, into self-oscillation, even with nothing played; on HOME, K3 sets the repeats and K4 the time (turn it for a tape-pitch bend). Let go: it howls on a moment and its tail fades over a few seconds. |
+| FX + REC | Steps what REC does: the delay throw, the tremolo (full depth while held; on HOME, K3 its depth, K4 its rate), or the rotary (FAST while held, or SLOW if SPEED is past its middle, as a rotary speaker's footswitch). While REC acts, the sun turns angry: red, shaking, its rays lashing. |
 | SEQ | SYNC: OSC2 hard-synced to OSC1. |
 | ARP | The arpeggiator on, and its page. ARP on its page: off. |
 | SEL held + SELECT | Pick a preset; let go of SEL to load it, or press SAVE meanwhile to store the sound there. |

@@ -25,7 +25,9 @@
  *              CHORUS sways the fine rays, PHASER sweeps two
  *              dark notches round the corona, ROTARY turns a beacon: the long rays lit and longer on the drum's open
  *              side, turning with it (an eighth of its speed: calm even FAST); each by its depth
- *   REC        while REC throws (the echo, the tremolo or the rotary), the sun glows ember red, and cools back
+ *   REC        while REC throws (the echo, the tremolo or the rotary), the sun is angry: the disc glows ember red,
+ *              shaking, its rays burn redder, longer and all of them flames, lashing faster and wider, the fine ones
+ *              flickering (the author: red alone did not look angry); it cools back
  *   flares     each note struck sends a gilt ring out from the sun (650 ms; notes struck together, one)
  *   dust       the echo's repeats throw gold dust, fewer as it decays; DELAY THROW a burst
  *   HOLD       the sun's rim and the long rays gilt; KILL cuts the flares and the dust at once */
@@ -39,6 +41,7 @@
 #define C_BRONZE RGB(92, 70, 32)
 #define C_MOON RGB(20, 18, 15)
 #define C_EMBER RGB(226, 82, 40)                /* the sun while REC throws */
+#define C_FURY RGB(255, 56, 24)                 /* its rays then: hotter than the disc */
 
 static uint16_t mix565(uint32_t a, uint32_t b, uint32_t t)   /* a .. b, t 0..16 */
 {
@@ -232,12 +235,17 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
 {
     const uint8_t *pv = cv_live.v;
     uint32_t i, w = ray_wave();
-    int32_t cx = SUN_X, cy = SUN_Y + sun.m_dy, r = 27 + g * 3 / 256;
+    int32_t cx = SUN_X, cy = SUN_Y + sun.m_dy, r = 27 + g * 3 / 256, fury = sun.red >> 8;   /* (REC: 0..16) */
     uint32_t ca = cho_vis(pv), pa = pv[CP_PHS_AMT], ra = pv[CP_ROT_AMT], red = (uint32_t)sun.red * 11u >> 12;
     uint32_t beacon = rot_vis >> 1;             /* (ROTARY: the drum's opening, at an eighth of its speed) */
     uint32_t nw = pa ? 0x05555555u + pa * 0x00155555u : 0u;   /* the phaser's notches: half as wide as 1/48 .. 1/16 turn */
     int32_t fine = (int32_t)pv[CP_O2_FINE] - 64, beat = fine < 0 ? -fine : fine, moff;
-    uint16_t ray = mix565(C_BRONZE, C_GOLD, 4u + pv[CP_CUTOFF] * 12u / 127u);
+    uint16_t ray = mix565(mix565(C_BRONZE, C_GOLD, 4u + pv[CP_CUTOFF] * 12u / 127u), C_EMBER, (uint32_t)fury * 3u / 4u);
+    if (fury > 8) {                             /* REC: the sun shakes, a pixel each way */
+        uint32_t h = hash32(fm1_ms / 50u);
+        cx += (int32_t)(h % 3u) - 1;
+        cy += (int32_t)(h / 3u % 3u) - 1;
+    }
     *ox = cx; *oy = cy;
     fx_stars();
     for (i = 0; i < 4u; i++)                    /* the orbits' far halves, then the planets behind the sun */
@@ -249,7 +257,8 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
         for (i = 0; i < 120u; i++) {
             uint32_t a = sun.turn + i * 35791394u, h = hash32(i), q;   /* 2^32 / 120 */
             uint16_t c = h >> 3 & 1u ? fr : fd;
-            len = base + (int32_t)(h & 3u) + (beat ? sn(sun.shimmer + i * 0x15555555u, amp) : 0);
+            len = base + (int32_t)(h & 3u) + (beat ? sn(sun.shimmer + i * 0x15555555u, amp) : 0)
+                + (int32_t)(hash32(i ^ fm1_ms / 50u) & 15u) * fury / 16;   /* (REC: flickering) */
             if (len < 2) len = 2;
             if (ca) a += (uint32_t)((sine(cho_ph + i * 0x15555555u) >> 7) * (int32_t)ca * 740);   /* (CHORUS: +-2 deg) */
             q = a - (ph_ph >> 1);               /* PHASER: two notches opposite, turning with its sweep */
@@ -257,10 +266,11 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
             cv_line(cx + cs(a, r0), cy + sn(a, r0), cx + cs(a, r0 + len), cy + sn(a, r0 + len), c);
         }
         for (i = 0; w && i < 24u; i++) {
-            uint32_t a = sun.turn + i * 178956970u + 89478485u, flame = w == CW_SAW || (w == CW_BOTH && (i & 1u)), s;
+            uint32_t a = sun.turn + i * 178956970u + 89478485u, flame = w == CW_SAW || (w == CW_BOTH && (i & 1u)) || fury > 8, s;
             int32_t px = cx + cs(a, r0), py = cy + sn(a, r0), face = ra ? cs(a - beacon, 32767) : 0;
-            uint16_t spike = hold ? C_GILT : C_GOLD;
+            uint16_t spike = mix565(hold ? C_GILT : C_GOLD, C_FURY, (uint32_t)fury);
             len = long_ray(i, 17 + g * 32 / 256);
+            len += len * fury / 32;                 /* (REC: half as long again) */
             if (ra) {                           /* the beacon: lit and longer facing the drum's opening, dim behind */
                 len += face * (int32_t)ra / 127 * 8 / 32768;
                 spike = face > 0 ? mix565(spike, C_GILT, (uint32_t)face * 16u / 32768u) : mix565(spike, C_BRONZE, (uint32_t)(-face) * ra / 127u * 12u / 32768u);
@@ -272,7 +282,8 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
                 continue;
             }
             for (s = 1; s <= 4u; s++) {         /* a flame: four segments, swaying */
-                int32_t rr = r0 + len * (int32_t)s / 4, off = sn(fm1_ms * 1400000u + s * 0x50000000u + (i << 25), s == 2u ? 3 : 2);
+                int32_t rr = r0 + len * (int32_t)s / 4, off = sn(fm1_ms * (1400000u + (uint32_t)fury * 250000u) + s * 0x50000000u + (i << 25),
+                                                                  (s == 2u ? 3 : 2) + fury / 4);   /* (REC: lashing) */
                 int32_t x = cx + cs(a, rr) - sn(a, off), y = cy + sn(a, rr) + cs(a, off);
                 cv_line(px, py, x, y, spike);
                 if (s == 1u) cv_line(px + 1, py, x + 1, y, ray);   /* (thicker at the root) */

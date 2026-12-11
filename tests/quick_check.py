@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 # HeliOS's values (firmware/src/helios_voice.h) plus the script's turns
-WANT = {"HOME cutoff": 80 + 3 - 1, "ECHO time": 91 + 10, "AMP attack": 2 + 5, "OSC blend": 72 + 7, "HOME reso": 30 + 35 + 5,
+WANT = {"HOME cutoff": 80 + 3 - 1, "ECHO time": 63 + 10, "AMP attack": 2 + 5, "OSC blend": 72 + 7, "HOME reso": 30 + 35 + 5,
         "HALL air": 64 + 2, "HOME pitch": 64 + 20}
 
 

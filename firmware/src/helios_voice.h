@@ -86,7 +86,7 @@ static const cv_patch_t CV_HELIOS = {{
     [CP_GLIDE] = 0,
     [CP_LFO_SHAPE] = CL_TRI, [CP_LFO_RATE] = 70, [CP_LFO_DEPTH] = 0, [CP_LFO_DEST] = CD_PITCH,
     [CP_VEL_AMP] = 40, [CP_VEL_FLT] = 20, [CP_VINTAGE] = 30, [CP_VOLUME] = 112,
-    [CP_DLY_TIME] = 91, [CP_DLY_FB] = 50, [CP_DLY_TONE] = 91, [CP_DLY_MIX] = 32,
+    [CP_DLY_TIME] = 63, [CP_DLY_FB] = 50, [CP_DLY_TONE] = 91, [CP_DLY_MIX] = 32,
     [CP_REV_SIZE] = 62, [CP_REV_CHAR] = 64, [CP_REV_MIX] = 36,
     [CP_PHS_RATE] = 30, [CP_PHS_AMT] = 0,
     [CP_TRM_RATE] = 67, [CP_TRM_DEPTH] = 0, [CP_TRM_SHAPE] = 0, [CP_TRM_HARM] = 0,

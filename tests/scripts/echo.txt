@@ -3,7 +3,7 @@
 # ENV: K4 the amp's release to its shortest (the dry note ends before its first repeat)
 100 btn 4
 200 enc 5 -60
-# FX: the echo's page; K2 FEEDBACK up to 100 (~0.76), K4 MIX up to 100; TIME stays HeliOS's 91 (378 ms)
+# FX: the echo's page; K2 FEEDBACK up to 100 (~0.76), K4 MIX up to 100; TIME stays HeliOS's 63 (377 ms)
 300 btn 2
 400 enc 3 50
 450 enc 5 100
@@ -12,7 +12,8 @@
 1080 keys 0
 2200 shot
 # DELAY THROW: a short C4 into it with REC held 4 s: past a feedback of 1 the echo runs on by itself (HOME: K3 the
-# throw's feedback, K4 the time while REC is held: its default, then the time shorter); let go, it dies away
+# throw's feedback, K4 the time while REC is held: its default, then the time shorter); let go, it
+# howls on a while as the feedback is turned back down, then dies away
 8000 btn 8
 9000 btndown 13
 9200 keys 0x80

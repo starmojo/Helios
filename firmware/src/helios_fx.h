@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * The delay line and the echo are OberVave's (Copyright (C) 2026 zvenson, firmware/src/obv_fx.h v3.8: line_t,
- * line_read_q16, the delay in fx_process), reduced to a mono echo for Helios. */
+ * line_read_q16 (here _q14), the delay in fx_process), reduced to a mono echo for Helios. */
 /* Helios: the echo (specs/voice.md: echo time, feedback, tone, mix), and DELAY THROW (specs/stage-ui.md).
  *
  * A mono delay (the author plays Helios into one input: a ping-pong would lose every other repeat there), the same in
@@ -9,11 +9,13 @@
  * over one new echo's length, so what is on the line plays at old / new times its pitch while it glides and is recorded
  * so: halving TIME puts a self-oscillating throw an octave up, and it stays there, as on a delay pedal (the author: the
  * pitch should follow TIME musically). Two octaves up or down a pass at most, so a fast turn howls. (Before: a one-pole of ~190 ms, which bent
- * the pitch and let it slide back; before that a constant slew, a blip per detent.) Up to 743 ms.
+ * the pitch and let it slide back; before that a constant slew, a blip per detent.) Up to 1.5 s (the author; 743 ms
+ * before).
  *
  * The lo-fi character (an Erebus's echo is a cheap delay chip, not a studio delay), fixed, no knob:
  *   - each repeat darker by the chip too: a one-pole low-pass after TONE's at about a fifth of the clock a 4096-stage
- *     BBD would need for this time (378 ms: ~2.2 kHz, 100 ms: ~8 kHz), so a longer echo is darker and a held
+ *     BBD would need for this time (378 ms: ~2.2 kHz, 100 ms: ~8 kHz; no darker than at 743 ms, ~1.1 kHz, so the long
+ *     end stays an echo, not a rumble), so a longer echo is darker and a held
  *     oscillation settles into the band where the loop's gain is highest (the author: as an analogue delay, the highs
  *     go, some frequencies take over);
  *   - each repeat thinner too: a one-pole high-pass at ~70 Hz in the feedback (a pedal's coupling), so long tails do
@@ -32,12 +34,15 @@
  * tail decays on its own. While thrown the line gets a tape's hiss (~-42 dBFS), so the loop howls with nothing played,
  * as a pedal does (the author). The send glides over ~6 ms; the feedback climbs as a pedal's knob turned up (the
  * author: the oscillation should build, slower with a longer TIME): by a quarter a repeat, from FB 50 past 1 after ~3
- * repeats and at ~1.7 after ~6; from the hiss alone a 378 ms echo howls at full in ~5 s, a 100 ms one in ~1.5 s; it
- * falls back over ~6 ms.
+ * repeats and at ~1.7 after ~6; from the hiss alone a 378 ms echo howls at full in ~5 s, a 100 ms one in ~1.5 s. Let
+ * go, the send closes over ~6 ms but the feedback is turned back down as slowly as a hand would (the author: the throw
+ * ended at once, with no aftertaste): by an eighth a repeat while the loop still howls (past 1), then by a sixteenth,
+ * to FEEDBACK: from ~1.7 a 378 ms echo keeps howling ~2 s, then its tail fades over ~4 s more.
  */
 #pragma once
 
-#define DLY_MAX 32768u                          /* the delay line: 743 ms */
+#define DLY_MAX 66560u                          /* the delay line: 1.51 s (TIME's 1.5 s, the wow and the cubic's
+                                                 * reach) */
 typedef struct { int16_t *b; uint32_t len, w; } line_t;   /* w: where the next sample goes */
 static int16_t fx_mem[DLY_MAX] __attribute__((section(".pool")));
 
@@ -53,27 +58,28 @@ static inline __attribute__((always_inline)) void line_write(line_t *l, int32_t 
     l->b[l->w] = (int16_t)sat16(v);
     if (++l->w >= l->len) l->w = 0;
 }
-/* a read between samples, back_q16 >= 2 samples: a cubic through four (Catmull-Rom; Helios, after tape delays that read
+/* a read between samples, back_q14 >= 2 samples (Q14: 1.5 s of samples fits 31 bits): a cubic through four (Catmull-Rom; Helios, after tape delays that read
  * with Hermite: a gliding read stays clear, where a straight line between two dulls the highs as it moves) */
-static inline __attribute__((always_inline)) int32_t line_read_q16(const line_t *l, int32_t back_q16)
+static inline __attribute__((always_inline)) int32_t line_read_q14(const line_t *l, int32_t back_q14)
 {
-    uint32_t b = (uint32_t)back_q16 >> 16;
-    int32_t f = (back_q16 >> 5) & 2047;         /* (Q11: the sums below stay in 31 bits) */
+    uint32_t b = (uint32_t)back_q14 >> 14;
+    int32_t f = (back_q14 >> 3) & 2047;         /* (Q11: the sums below stay in 31 bits) */
     int32_t x0 = line_read(l, b - 1u), x1 = line_read(l, b), x2 = line_read(l, b + 1u), x3 = line_read(l, b + 2u);
     int32_t c1 = x2 - x0, c2 = 2 * x0 - 5 * x1 + 4 * x2 - x3, c3 = x3 - x0 + 3 * (x1 - x2);   /* (twice the coefficients) */
     return x1 + ((((((c3 * f) >> 11) + c2) * f >> 11) + c1) * f >> 12);
 }
 
 static line_t dl = {fx_mem, DLY_MAX, 0};
-static int32_t dly_cur = 16537 << 16;           /* Q16 samples: where the read is (it glides to the target) */
-static int32_t dly_tgt = 16537 << 16, dly_step; /* the time it glides to, and by how much a sample (Q16) */
+static int32_t dly_cur = 16608 << 14;           /* Q14 samples: where the read is (it glides to the target) */
+static int32_t dly_tgt = 16608 << 14, dly_step; /* the time it glides to, and by how much a sample (Q14) */
 static uint32_t dly_hiss = 1u;                  /* the tape's hiss (a throw's seed): a noise generator's state */
 static int32_t dly_lp, dly_bbd, dly_send, dly_fb;   /* the feedback's low-passes (TONE, the chip's); send now, Q15;
                                                  * feedback now, Q23 */
 static int32_t dly_hp;                          /* the feedback's high-pass state (its low-pass at ~70 Hz), Q8 */
 static uint32_t wow_a, wow_b, wow_c;            /* the wow's two phases, the flutter's */
-static int32_t wow_d;                           /* the wow's offset to the read now, Q16 samples */
+static int32_t wow_d;                           /* the wow's offset to the read now, Q14 samples */
 static uint32_t dly_active;                     /* frames the echo still runs after its send closed (its tail) */
+static uint32_t dly_after;                      /* a throw let go: its feedback still on the way back down */
 static volatile uint32_t cv_fx_throw;           /* (main loop) REC held: DELAY THROW */
 static volatile uint32_t cv_throw_fb = 100;     /* (main loop) the feedback while thrown, 0..127: 0.6 .. 2.0 (~1.7) */
 static inline int32_t throw_fb_q15(uint32_t v) { return 19661 + (int32_t)v * 361; }   /* 0.6 .. 2.0 */
@@ -90,9 +96,9 @@ static inline __attribute__((always_inline)) int32_t tape(int32_t v)
     v = softclip(clampi(v, -32768, 32767) * 2) >> 1;
     return v < 0 ? -(-v & ~31) : v & ~31;
 }
-static uint32_t fx_dly_samples(uint32_t v)      /* TIME 0..127 -> 10 ms .. 735 ms, finer at the short end */
+static uint32_t fx_dly_samples(uint32_t v)      /* TIME 0..127 -> 10 ms .. 1.5 s, finer at the short end */
 {
-    return 441u + ((v * v * 2007u) >> 10);
+    return 441u + ((v * v * 4171u) >> 10);
 }
 
 /* the echo on out (stereo, the voice in both channels), n frames */
@@ -100,27 +106,28 @@ static void fx_echo(int32_t *out, uint32_t n)
 {
     const uint8_t *pv = cv_p->v;
     uint32_t i, thr = cv_fx_throw;
-    int32_t time = (int32_t)(fx_dly_samples(pv[CP_DLY_TIME]) << 16), t = pv[CP_DLY_TONE];
+    int32_t time = (int32_t)(fx_dly_samples(pv[CP_DLY_TIME]) << 14), t = pv[CP_DLY_TONE];
     int32_t send_t = thr ? 32767 : pv[CP_DLY_MIX] * 258, fb_t = thr ? throw_fb_q15(cv_throw_fb) : pv[CP_DLY_FB] * 250;
-    int32_t bbd_k = clampi((int32_t)(1317632u / (((uint32_t)dly_cur >> 16) | 1u)), 8, 256);   /* the chip's bandwidth: a
-                                                 * BBD of 4096 stages clocked for this time passes ~a fifth of its clock,
-                                                 * so a longer echo is darker (378 ms: ~2.2 kHz, 100 ms: ~8 kHz) */
+    int32_t bbd_k = clampi((int32_t)(1317632u / (((uint32_t)dly_cur >> 14) | 1u)), 40, 256);   /* the chip's bandwidth:
+                                                 * a BBD of 4096 stages clocked for this time passes ~a fifth of its
+                                                 * clock, so a longer echo is darker (378 ms: ~2.2 kHz, 100 ms: ~8 kHz);
+                                                 * past 743 ms no darker (~1.1 kHz) */
     int32_t tone_k = clampi(8 + (2 * bbd_k - 8) * t * t / 16129, 8, 256);   /* TONE up to twice the chip's: past it the
                                                  * chip darkened the repeats alone and a quarter of the turn did nothing */
     int32_t send = dly_send, fb8 = dly_fb, fb = fb8 >> 8, pk = 0, wstep;
-    int32_t up8 = (int32_t)((8192u << 8) / (((uint32_t)dly_cur >> 16) | 1u));   /* a quarter a repeat, a sample's
-                                                 * share (Q23: >= 64 at the longest time) */
+    int32_t up8 = (int32_t)((8192u << 8) / (((uint32_t)dly_cur >> 14) | 1u));   /* a quarter a repeat, a sample's
+                                                 * share (Q23: >= 31 at the longest time) */
     if (send_t || send) dly_active = 30u * FS;  /* (the tail of a 0.97 feedback lasts a while: 30 s, then it sleeps) */
     else if (dly_active > n) dly_active -= n;
     else dly_active = 0;
-    if (thr) dly_active = 30u * FS;            /* (thrown: the hiss alone can start it) */
+    if (thr) dly_active = 30u * FS, dly_after = 1u;   /* (thrown: the hiss alone can start it) */
     if (!dly_active) { dly_lp = dly_bbd = dly_hp = 0; cv_ui_echo = 0; return; }
     if (time != dly_tgt) {                      /* TIME turned: glide there over one new echo's length, as a BBD's
                                                  * clock or a tape's motor does it: what is on the line plays at old /
                                                  * new times its pitch and is recorded so (half the time: an octave up,
                                                  * and the oscillation stays there); an octave up or down at most */
         dly_tgt = time;
-        dly_step = clampi((time - dly_cur) / ((time >> 16) | 1), -196608, 49152);   /* (both < 2^31; two octaves up
+        dly_step = clampi((time - dly_cur) / ((time >> 14) | 1), -49152, 12288);   /* (both < 2^31; two octaves up
                                                  * or down a pass: a fast turn howls) */
         if (!dly_step) dly_step = time > dly_cur ? 1 : -1;
     }
@@ -130,7 +137,7 @@ static void fx_echo(int32_t *out, uint32_t n)
     {   /* the wow's target at the block's end, reached in a line over the block */
         int32_t w = (par_sin(wow_a) + (par_sin(wow_b) >> 1)) / 3 + par_sin(wow_c) / 12;   /* -19113..19113: the
                                                  * flutter a sixth of the wow's depth, a few cents but quick */
-        int32_t tgt = (int32_t)(((int64_t)(dly_cur >> 8) * 98 * w) >> 22);   /* x 0.0015 of the time, Q16 */
+        int32_t tgt = (int32_t)(((int64_t)(dly_cur >> 8) * 98 * w) >> 22);   /* x 0.0015 of the time, Q14 */
         wstep = (tgt - wow_d) / (int32_t)n;
     }
     for (i = 0; i < n; i++) {
@@ -138,13 +145,19 @@ static void fx_echo(int32_t *out, uint32_t n)
         send += (send_t - send) >> 8;           /* ~6 ms */
         if (send_t - send < 256 && send - send_t < 256) send = send_t;
         if (thr && fb < fb_t) { fb8 += up8; if (fb8 > fb_t << 8) fb8 = fb_t << 8; fb = fb8 >> 8; }   /* (thrown: it builds) */
-        else { fb += (fb_t - fb) >> 8; fb8 = fb << 8; }   /* (~6 ms, as before) */
+        else if (!thr && dly_after && fb > fb_t) {   /* (let go: back down, an eighth a repeat while it howls, then a
+                                                 * sixteenth) */
+            fb8 -= fb > 32768 ? up8 >> 1 : up8 >> 2;
+            if (fb8 <= fb_t << 8) { fb8 = fb_t << 8; dly_after = 0; }
+            fb = fb8 >> 8;
+        }
+        else { fb += (fb_t - fb) >> 8; fb8 = fb << 8; if (!thr) dly_after = 0; }   /* (~6 ms, as before) */
         if (dly_cur != time) {                  /* the glide (above), to TIME and no further */
             dly_cur += dly_step;
             if (dly_step >= 0 ? dly_cur >= time : dly_cur <= time) dly_cur = time;
         }
         wow_d += wstep;
-        w = line_read_q16(&dl, dly_cur + wow_d);
+        w = line_read_q14(&dl, dly_cur + wow_d);
         dly_lp += ((w - dly_lp) * tone_k) >> 8;
         dly_bbd += ((dly_lp - dly_bbd) * bbd_k) >> 8;
         dly_hp += (((dly_bbd << 8) - dly_hp) * 5) >> 9;   /* (~70 Hz: the darker chip keeps the bass share,

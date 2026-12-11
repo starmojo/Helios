@@ -623,7 +623,7 @@ static const struct { char name[11]; uint8_t e[22][2]; } FACTORY[FAC_N] = {
                {CP_LFO_RATE, 20}, {CP_LFO_DEST, CD_CUT}, {CP_LFO_DEPTH, 50}, {CP_REV_SIZE, 106}, {CP_REV_MIX, 80}, {CP_CHO_2, 1}, {CP_VINTAGE, 70},
                {CP_DLY_MIX, 20}, {NCP, 0}}},
     {"THROW LEAD", {{CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_8}, {CP_O2_FINE, 72}, {CP_CUTOFF, 85}, {CP_RESO, 27},
-                    {CP_GLIDE, 20}, {CP_DLY_TIME, 100}, {CP_DLY_FB, 70}, {CP_DLY_TONE, 71},
+                    {CP_GLIDE, 20}, {CP_DLY_TIME, 69}, {CP_DLY_FB, 70}, {CP_DLY_TONE, 71},
                     {CP_DLY_MIX, 50}, {CP_REV_MIX, 30}, {NCP, 0}}},
 };
 static void bank_factory(void)                  /* an empty preset 02..06 gets its factory sound (RAM: stored with the
@@ -756,7 +756,15 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t
         break;
     }
     case CP_RESO: put(put_u(s, (v * 100u + 63u) / 127u), "%"); break;
-    case CP_DLY_TIME: put(put_u(s, fx_dly_samples(v) * 10u / 441u), "MS"); break;
+    case CP_DLY_TIME:                           /* ms; from a second on, seconds and hundredths: "1.25S" */
+        ms = fx_dly_samples(v) * 10u / 441u;
+        if (ms < 1000u) { put(put_u(s, ms), "MS"); break; }
+        s = put_u(s, ms / 1000u);
+        *s++ = '.';
+        *s++ = (char)('0' + ms / 100u % 10u);
+        *s++ = (char)('0' + ms / 10u % 10u);
+        put(s, "S");
+        break;
     case CP_REV_SIZE:
         ms = hl_rt60_ms(v);
         s = put_u(s, ms / 1000u);
@@ -971,7 +979,7 @@ static void stage_echo(void)
     if (nb < 4u) for (i = nb; i < 4u; i++) amps[i] = amps[i - 1u] / 3;   /* (at least three repeats) */
     nb = nb < 4u ? 4u : nb;
     echo_life = t_ms * nb + 50u;                /* (an arm is free once its last repeat has passed) */
-    len = 8 + (int32_t)t_ms * 30 / 735;         /* a pulse's glowing stretch: 8 .. 38 px, longer with a longer TIME */
+    len = 8 + (int32_t)t_ms * 30 / 1500;        /* a pulse's glowing stretch: 8 .. 38 px, longer with a longer TIME */
     for (a = 0; a < NARM; a++) {                /* each arm a thread; pulses of light run out along it, one every
                                                  * TIME from the strike while the note is held, fading repeat by repeat */
         uint32_t age = (fm1_ms | 1u) - arm_hit[a], fr = 0, pn = 0, pq[NBEAD], held = 0;
