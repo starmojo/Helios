@@ -1,20 +1,26 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * The DJ filter and the compressor are OberVave's MASTER (Copyright (C) 2026 zvenson, firmware/src/obv_fx.h v3.8:
- * master_process, log2_q16, exp2_q14), reduced for Helios: no drive, no volume, no limiter (Helios's output stage
- * soft-clips already). */
+ * The DJ filter, the drive and the compressor are OberVave's MASTER (Copyright (C) 2026 zvenson, firmware/src/obv_fx.h
+ * v3.8: master_process, log2_q16, exp2_q14), reduced for Helios: no volume, no limiter (Helios's output stage
+ * soft-clips already); the drive's gain and its level made up are Helios's, the compressor's MIX too (Elektron's). */
 /* Helios: MASTER, the last stage before the output (specs/voice.md#effects), on FX's third page. Settings, not a
  * preset's: a sweep does not jump when a preset loads.
  *
  *   FILTER  one knob: 64 off; below it a low-pass from 18 kHz down to 60 Hz, above it a high-pass from 20 Hz up to
  *           6 kHz (Q 1.1), each side its own SVF (helios_dsp.h). In a band, the high-pass leaves the bass to the bass
  *           player; turned, it is a sweep over the voice, its echo and its hall together
+ *   DRIVE   0 off; a tanh on the whole output after the filter, before the compressor (as OberVave's): the gain into
+ *           it from x1 to x8, 3 octaves over the turn, and the level made up so a peak at
+ *           -6 dBFS comes out where it went in: quieter parts come up, louder ones round off, warmer and denser at
+ *           an even level (Novation Peak's global distortion, OP-XY's saturator: the commonest master stage)
+ *   MIX     the compressor's: 127 all compressed (as before), less blends the dry back in (parallel compression,
+ *           Elektron's master compressor): the attacks stay, the quiet tails still come up
  *   COMP    0 off; the threshold (-4 .. -24 dB) and the ratio (1 .. ~6) together, with the level made up: a level
  *           follower (3 ms up, 150 ms down) on the louder side, the gain in log2 once a control block, a line between
  *
- * FILTER at 64 and COMP at 0: nothing runs, the output is the input bit for bit. */
+ * FILTER at 64, DRIVE 0 and COMP 0: nothing runs, the output is the input bit for bit. */
 #pragma once
 
-static volatile uint32_t ms_filt = 64, ms_comp; /* (main loop) the settings */
+static volatile uint32_t ms_filt = 64, ms_comp, ms_drive, ms_cmix = 127;   /* (main loop) the settings */
 static volatile int32_t ms_gr;                  /* (ISR -> screen) the compressor's gain now, Q14 (16384: none) */
 static volatile int32_t ms_gr_lo = 1 << 14;     /* (ISR -> screen) its lowest since the screen took it: every hit */
 static svf_coef_t ms_c;
@@ -45,8 +51,14 @@ static uint32_t ms_cut_hz(uint32_t v)           /* (the screen) FILTER's break, 
 static void fx_master(int32_t *out, uint32_t n)
 {
     int32_t dj = (int32_t)ms_filt - 64, mode = dj <= -2 ? 1 : dj >= 2 ? 2 : 0, ad = dj < 0 ? -dj : dj;
-    uint32_t cm = ms_comp, i, b;
-    if (!mode && !cm) { ms_was = 0x7FFF; ms_g = 1 << 14; ms_env = 0; ms_gr = 1 << 14; return; }   /* (off: the input) */
+    uint32_t cm = ms_comp, dv = ms_drive, mx = ms_cmix, i, b;
+    int32_t dg = 0, dp = 0;
+    if (!mode && !cm && !dv) { ms_was = 0x7FFF; ms_g = 1 << 14; ms_env = 0; ms_gr = 1 << 14; return; }   /* (off: the input) */
+    if (dv) {                                   /* DRIVE: the gain x1 .. x8 (Q12), and what makes a -6 dBFS peak up
+                                                 * again (Q12) */
+        dg = exp2_q14((int32_t)(dv * 3u * 65536u / 127u)) >> 2;
+        dp = (int32_t)((4096u * 16384u) / (uint32_t)sat_tanh((16384 * dg) >> 12));
+    }
     if (dj != ms_was) {                         /* LP 18 kHz .. 60 Hz, HP 20 Hz .. 6 kHz, Q 1.1 (OberVave's) */
         svf_coef(&ms_c, mode == 1 ? 34099 - ad * 395 : 3968 + ad * 395, 3724);
         if (!mode || (ms_was <= -2) != (dj <= -2) || ms_was == 0x7FFF) ms_fl.ic1 = ms_fl.ic2 = ms_fr.ic1 = ms_fr.ic2 = 0;
@@ -61,6 +73,7 @@ static void fx_master(int32_t *out, uint32_t n)
             int32_t gl = (int32_t)(((int64_t)(-thr) * ex * 29491) >> 32);  /* make-up: (1/thr)^(0.45 ex) */
             if (lv > thr) gl -= (int32_t)(((int64_t)(lv - thr) * ex) >> 16);
             g1 = exp2_q14(gl);
+            if (mx < 127u) g1 = (1 << 14) + (g1 - (1 << 14)) * (int32_t)mx / 127;   /* MIX: the dry back in */
         }
         ms_g = g1;
         ms_gr = g1;
@@ -72,6 +85,10 @@ static void fx_master(int32_t *out, uint32_t n)
                 int32_t lp, bp, hp;
                 svf_step(&ms_c, &ms_fl, l >> 2, &lp, &bp, &hp); l = (mode == 1 ? lp : hp) << 2;
                 svf_step(&ms_c, &ms_fr, r >> 2, &lp, &bp, &hp); r = (mode == 1 ? lp : hp) << 2;
+            }
+            if (dv) {                           /* DRIVE: tanh(x g / 2) x 2 (full scale's knee at 2), made up */
+                l = (sat_tanh((int32_t)(((int64_t)l * dg) >> 12)) * dp) >> 12;
+                r = (sat_tanh((int32_t)(((int64_t)r * dg) >> 12)) * dp) >> 12;
             }
             if (cm) {                           /* the level follower: 3 ms up, 150 ms down */
                 int32_t al = l < 0 ? -l : l, ar = r < 0 ? -r : r, e = clampi(al > ar ? al : ar, 0, 65535) << 8;

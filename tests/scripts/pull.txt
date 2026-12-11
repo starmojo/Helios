@@ -1,0 +1,18 @@
+# PULL on EDIT's fourth page, HARMONICS (tests/pull_check.py). FM-1 ids: EDIT 6, KNOB1..4 2..5. Key C4 = bit 7: one
+# key, so OSC1 plays C4 at 8' and OSC2 C3 at 16', 8 cents up (HeliOS's DETUNE): an octave a little off, which beats.
+# EDIT: OSCILLATORS, OSC2 from the square to the saw (its 2nd harmonic then meets OSC1's fundamental and beats)
+100 btn 6
+120 enc 3 -1
+# CHARACTER: VINTAGE to 0, so no drift moves the beat while it is measured
+150 btn 6
+170 enc 4 -127
+# GLIDE NOISE, then HARMONICS (PULL at 0)
+200 btn 6
+230 btn 6
+300 keys 0x80
+# 700..2700: PULL 0, the octave beats about once a second
+# PULL all the way: the pair locks
+2800 enc 4 127
+# 3300..5300 measured
+5400 keys 0
+5800 end

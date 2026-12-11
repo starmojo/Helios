@@ -74,7 +74,7 @@ static int32_t sine(uint32_t ph)                /* a full cycle over 2^32 -> -32
 }
 
 #include "helios_hall.h"                      /* (it reads sine) */
-#include "helios_master.h"                    /* MASTER: the DJ filter and the compressor, last */
+#include "helios_master.h"                    /* MASTER: the DJ filter, the drive and the compressor, last */
 
 /* 24 times a quarter while the transport runs (kit_clock.h, in the ISR): the arpeggiator's grid. (The click on the
  * beat is gone, the author: with no sequencer it had little to keep time for) */
@@ -243,11 +243,12 @@ static void host_trace_osc(void)                /* each change of the oscillator
 
 /* ---- what survives a power-off (add yours, up to SECTOR_MAX bytes) */
 #define NPRE 32u                                /* presets in the bank (blob 0) */
-#define SET_VER 8u
+#define SET_VER 9u
 /* 3 added the lights (bright 0..100 %, area: LIGHT_*) and the scale guide (on, root 0..11, mode: SCALE_MASK);
  * 4 the preset last loaded or saved (0..NPRE-1); 5 what REC does while held (0 the echo's throw, 1 the tremolo, 2 the rotary's other speed);
  * 6 the arpeggiator's MODE, RATE, OCTAVES (1..4), GATE (1..100 %); 7 the OUTPUT (0 stereo, 1 mono); 8 MASTER's FILTER
- * (0..127, 64 off) and COMP (0..127, 0 off). click and link: reserved (the click and VIBE LINK are gone) */
+ * (0..127, 64 off) and COMP (0..127, 0 off); 9 MASTER's DRIVE (0..127, 0 off) and the compressor's MIX (0..127, 127 all
+ * compressed). click and link: reserved (the click and VIBE LINK are gone) */
 typedef struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr; } set2_t;
 typedef struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode; } set3_t;
 typedef struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset; } set4_t;
@@ -260,10 +261,14 @@ typedef struct {
     uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset, rec;
     uint8_t arp_mode, arp_rate, arp_oct, arp_gate, out;
 } set7_t;
-static struct {
+typedef struct {
     uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset, rec;
     uint8_t arp_mode, arp_rate, arp_oct, arp_gate, out, m_filt, m_comp;
-} set = {0, 0, SET_VER, 0, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ARP_UP, 3, 1, 50, 0, 64, 0};
+} set8_t;
+static struct {
+    uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset, rec;
+    uint8_t arp_mode, arp_rate, arp_oct, arp_gate, out, m_filt, m_comp, m_drive, m_cmix;
+} set = {0, 0, SET_VER, 0, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ARP_UP, 3, 1, 50, 0, 64, 0, 0, 127};
 
 static void set_check(void)
 {
@@ -275,6 +280,8 @@ static void set_check(void)
     set.click = set.link = 0;                   /* (reserved) */
     if (set.m_filt > 127u) set.m_filt = 64;
     if (set.m_comp > 127u) set.m_comp = 0;
+    if (set.m_drive > 127u) set.m_drive = 0;
+    if (set.m_cmix > 127u) set.m_cmix = 127;
     if (set.bright > 100u) set.bright = 0;
     if (set.area > 3u) set.area = 0;
     set.scale &= 1u;
@@ -290,6 +297,7 @@ static void set_check(void)
 static void set_load(void)
 {
     if (settings_load(&set, sizeof set) || set.ver != SET_VER) {
+        set8_t v8;
         set7_t v7;
         set6_t v6;
         set5_t v5;
@@ -299,6 +307,13 @@ static void set_load(void)
         struct { uint8_t oct, ch; } old;        /* 0.5 kept the octave and the channel only */
         memset(&set, 0, sizeof set);
         set.m_filt = 64;                        /* (MASTER: off) */
+        set.m_cmix = 127;                       /* (the compressor all wet, as before MIX) */
+        if (!settings_load(&v8, sizeof v8) && v8.ver == 8u) {   /* (DRIVE off) */
+            memcpy(&set, &v8, sizeof v8);
+            set.ver = SET_VER;
+            set_check();
+            return;
+        }
         if (!settings_load(&v7, sizeof v7) && v7.ver == 7u) {
             memcpy(&set, &v7, sizeof v7);
             set.ver = SET_VER;
@@ -436,15 +451,18 @@ static uint32_t mode_press(uint32_t page, uint32_t first)   /* a mode's button: 
 #define KV_ARATE (NCP + 8)
 #define KV_AOCT (NCP + 9)
 #define KV_AGATE (NCP + 10)
-#define KV_MFILT (NCP + 11)                     /* MASTER's K1 FILTER and K4 COMP (settings, not a preset's) */
+#define KV_MFILT (NCP + 11)                     /* MASTER's K1 FILTER, K2 DRIVE, K3 the compressor's MIX and K4 COMP
+                                                 * (settings, not a preset's) */
 #define KV_MCOMP (NCP + 12)
+#define KV_MDRIVE (NCP + 13)
+#define KV_MMIX (NCP + 14)
 static const uint8_t KP[NPG][4] = {
     [PG_HOME] = {CP_CUTOFF, CP_RESO, CP_FENV_AMT, KV_BEND},   /* (the author: ENV AMT, the filter envelope's
                                                  * depth, on K3, PITCH on K4; DETUNE went to CHARACTER) */
     [PG_GLO] = {NCP, NCP, NCP, NCP},
     [PG_ECHO] = {CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX},
     [PG_HALL] = {CP_REV_SIZE, CP_REV_CHAR, NCP, CP_REV_MIX},   /* (the author: the mix is always K4) */
-    [PG_MAST] = {KV_MFILT, NCP, NCP, KV_MCOMP},   /* (how much: K4) */
+    [PG_MAST] = {KV_MFILT, KV_MDRIVE, KV_MMIX, KV_MCOMP},   /* (how much: K4) */
     [PG_AENV] = {CP_AA, CP_AD, CP_AS, CP_AR}, [PG_FENV] = {CP_FA, CP_FD, CP_FS, NCP},   /* (its release: AMP's) */
 #if BOARD_SMK37
     [PG_DEPTH] = {CP_FENV_AMT, CP_KEYTRK, CP_VEL_FLT, CP_VEL_AMP},
@@ -460,7 +478,8 @@ static const uint8_t KP[NPG][4] = {
                                                  * Dimension's four buttons, the author) */
     [PG_ROT] = {CP_ROT_SPEED, CP_ROT_BAL, CP_ROT_DRIVE, CP_ROT_AMT},   /* (one page, the author) */
     [PG_OSC] = {CP_O1_WAVE, CP_O2_WAVE, KV_PW, CP_MIX}, [PG_GLIDE] = {CP_GLIDE, CP_NOISE, CP_LFO_DELAY, NCP},
-    [PG_HARM] = {CP_DRIVE, CP_BIAS, NCP, NCP},   /* (the drive stage: docs/research/nonlinear-interaction.md) */   /* (SYNC:
+    [PG_HARM] = {CP_DRIVE, CP_BIAS, CP_PULL, NCP},   /* (where the oscillators meet: the drive stage,
+                                                 * docs/research/nonlinear-interaction.md; PULL, paraphonic-voice.md) */   /* (SYNC:
                                                  * the SEQ button) */
     [PG_LIGHTS] = {NCP, NCP, NCP, NCP}, [PG_OUT] = {NCP, NCP, NCP, NCP}, [PG_SCALE] = {NCP, NCP, NCP, NCP}, [PG_NAME] = {NCP, NCP, NCP, NCP},
     [PG_ARP] = {KV_AMODE, KV_ARATE, KV_AOCT, KV_AGATE}};
@@ -506,7 +525,7 @@ static uint32_t kval(uint32_t page, uint32_t k) /* what K k stands at */
     uint32_t q = kparam(page, k);
     return q == KV_TFB ? cv_throw_fb : q == KV_TDEP ? cv_trm_thr : q == KV_BEND ? knob_bend
          : q == KV_AMODE ? set.arp_mode : q == KV_ARATE ? set.arp_rate : q == KV_AOCT ? set.arp_oct : q == KV_AGATE ? set.arp_gate
-         : q == KV_MFILT ? set.m_filt : q == KV_MCOMP ? set.m_comp
+         : q == KV_MFILT ? set.m_filt : q == KV_MCOMP ? set.m_comp : q == KV_MDRIVE ? set.m_drive : q == KV_MMIX ? set.m_cmix
          : q < NCP ? cv_live.v[q] : 0u;
 }
 /* K1..K4 speed up when turned fast (the author: CUT and RES took too long to sweep): by the detents a second over
@@ -532,10 +551,11 @@ static void knob(uint32_t page, uint32_t k, int32_t e)   /* K k turned by e: a c
     if (q == KV_TFB) { cv_throw_fb = (uint32_t)clampi((int32_t)cv_throw_fb + e, 0, 127); return; }
     if (q == KV_TDEP) { cv_trm_thr = (uint32_t)clampi((int32_t)cv_trm_thr + e, 0, 127); return; }
     if (q == KV_BEND) { knob_bend = (uint32_t)clampi((int32_t)knob_bend + e, 0, 127); return; }
-    if (q == KV_MFILT || q == KV_MCOMP) {       /* MASTER: settings (kept in flash once the knob rests: app_loop) */
-        uint8_t *m = q == KV_MFILT ? &set.m_filt : &set.m_comp;
+    if (q == KV_MFILT || q == KV_MCOMP || q == KV_MDRIVE || q == KV_MMIX) {   /* MASTER: settings (kept in flash once
+                                                 * the knob rests: app_loop) */
+        uint8_t *m = q == KV_MFILT ? &set.m_filt : q == KV_MCOMP ? &set.m_comp : q == KV_MDRIVE ? &set.m_drive : &set.m_cmix;
         *m = (uint8_t)clampi((int32_t)*m + e, 0, 127);
-        ms_filt = set.m_filt; ms_comp = set.m_comp;
+        ms_filt = set.m_filt; ms_comp = set.m_comp; ms_drive = set.m_drive; ms_cmix = set.m_cmix;
         set_dirty();
         return;
     }
@@ -716,7 +736,8 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t
         else put(put_u(put(s, v < 64u ? "LP " : "HP "), hz / 1000u), "K");
         return;
     }
-    if (q == KV_MCOMP) { if (v) put(put_u(s, (v * 100u + 63u) / 127u), "%"); else put(s, "OFF"); return; }
+    if (q == KV_MCOMP || q == KV_MDRIVE) { if (v) put(put_u(s, (v * 100u + 63u) / 127u), "%"); else put(s, "OFF"); return; }
+    if (q == KV_MMIX) { put(put_u(s, (v * 100u + 63u) / 127u), "%"); return; }
     if (q == KV_BEND) { put_bend(s, v); return; }
     if (q >= NCP) { *at = 0; return; }
     *top = cp_max(q);
@@ -765,7 +786,7 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t
     case CP_LFO_DELAY:                          /* LFO DELAY: the time before the LFO comes in (and as long to come up) */
         if (v) put_time(s, (v * v * LFO_DLY_MAX / 16129u) * 16000u / 441u * 10u); else put(s, "OFF");
         break;
-    case CP_BIAS: put(put_u(s, (v * 100u + 63u) / 127u), "%"); break;
+    case CP_BIAS: case CP_PULL: put(put_u(s, (v * 100u + 63u) / 127u), "%"); break;
     case CP_DRIVE: {                            /* (the gain: X1.0 .. X16, a tenth below X10) */
         uint32_t t = (4096u + v * v * 15u * 4096u / 16129u) * 10u / 4096u;
         char *e = put_u(s, t / 10u);
@@ -1883,14 +1904,14 @@ static void draw_strip(uint32_t page, uint32_t browse, uint32_t cpu_show)
 {
     static const char *const LAB[NPG][4] = {   /* (whole words, the author: a column is 58 px, 7 letters) */
         {"CUTOFF", "RESO", "ENV AMT", "PITCH"}, {"CHANNEL", "SYNC", "TEMPO", ""}, {"TIME", "REPEATS", "TONE", "MIX"},
-        {"SIZE", "AIR", "", "MIX"}, {"FILTER", "", "", "COMP"}, {"ATK", "DEC", "SUS", "REL"}, {"ATK", "DEC", "SUS", ""},
+        {"SIZE", "AIR", "", "MIX"}, {"FILTER", "DRIVE", "MIX", "COMP"}, {"ATK", "DEC", "SUS", "REL"}, {"ATK", "DEC", "SUS", ""},
         {"ENV AMT", "KEY TRK", BOARD_SMK37 ? "VEL CUT" : "", BOARD_SMK37 ? "VEL AMP" : ""},
         {"RATE", "SHAPE", "TARGET", "DEPTH"}, {"MODE 1", "MODE 2", "MODE 3", "MODE 4"},
         {"RATE", "TYPE", "SCRIPT", "AMOUNT"},
         {"RATE", "SHAPE", "HARMONIC", "DEPTH"}, {"SPEED", "BALANCE", "DRIVE", "AMOUNT"},
         {"WAVE 1", "WAVE 2", "WIDTH", "BLEND"}, {"FILTER", "X-MOD", "VINTAGE", "DETUNE"},
         {"GLIDE", "NOISE", "LFO DLY", ""},
-        {"DRIVE", "BIAS", "", ""}, {"BRIGHT", "AREA", "", ""}, {"GUIDE", "ROOT", "MODE", ""}, {"PLACE", "LETTER", "SLOT", ""},
+        {"DRIVE", "BIAS", "PULL", ""}, {"BRIGHT", "AREA", "", ""}, {"GUIDE", "ROOT", "MODE", ""}, {"PLACE", "LETTER", "SLOT", ""},
         {"MODE", "RATE", "OCTAVES", "GATE"}, {"OUTPUT", "", "", ""}};
     char v[4][10];
     uint32_t at[4], top[4], k;
@@ -1987,6 +2008,8 @@ static void app_init(void)
     clock_set_sync(set.sync_int);
     ms_filt = set.m_filt;
     ms_comp = set.m_comp;
+    ms_drive = set.m_drive;
+    ms_cmix = set.m_cmix;
 }
 
 #if defined(DINGHY_HOST) && !defined(DINGHY_WEB)

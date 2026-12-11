@@ -30,13 +30,14 @@ run "Helios phrase: C4, C4 + G4, C4 let go: OSC1 / OSC2 in the trace and in the 
 run "Helios hall: RT60 at two sizes, stereo, no clip, the tail ends in silence (helios_hall.h)" python3 tests/hall_check.py
 run "Helios echo: ping-pong, each repeat quieter, darker and thinner, the tail ends in silence (helios_fx.h)" python3 tests/echo_check.py
 run "Helios chorus, phaser, rotary: off is mono bit for bit, on is stereo at the dry level; a loud voice through the rotary uncut (helios_mod.h)" python3 tests/mod_check.py
-run "Helios MASTER: off is bit for bit, FILTER low-pass and high-pass, COMP brings the quiet up (helios_master.h)" python3 tests/master_check.py
+run "Helios MASTER: off is bit for bit, FILTER low-pass and high-pass, COMP brings the quiet up, DRIVE at an even level, MIX between (helios_master.h)" python3 tests/master_check.py
 run "Helios presets: SAVE held, SEL + PRESETS + SAVE, a program change, an empty preset, a power cycle (specs/presets.md)" python3 tests/presets_check.py
 run "Helios lights: BRIGHT, AREA, the scale guide lights its keys (GLOBAL > LIGHTS, SCALE)" python3 tests/lights_check.py
 run "Helios SPACE echo spiral: a drone keeps its arm, ten arms at most, then retriggers (helios.c)" python3 tests/arms_check.py
 run "Helios HOLD: the last two notes struck stay, a key held keeps its own (helios.c)" python3 tests/hold_check.py
 run "Helios arpeggiator: UP a step every 125 ms, HOLD keeps the chord, DOWN over two octaves, off (helios_arp.h)" python3 tests/arp_check.py
 run "Helios drive stage: BIAS brings the interval's root (f2 - f1) 20 dB up at any DRIVE, no DC, over its whole turn (helios_voice.h)" python3 tests/harm_check.py
+run "Helios PULL: a free octave beats, pulled it locks into one tone, as loud (helios_voice.h)" python3 tests/pull_check.py
 run "Helios resonance: RESO all the way rings 12 dB over the saw and sings over a loud note (helios_dsp.h)" python3 tests/reso_check.py
 run "Helios knobs: every knob moves the sound over its whole turn: 3 dB or more, no first step that is the whole effect, not crowded into a corner (tests/knob_check.py)" python3 tests/knob_check.py
 run "Helios HOME quick panel: SELECT brings other pages' knobs under K1..K4 (helios.c)" python3 tests/quick_check.py

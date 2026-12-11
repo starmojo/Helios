@@ -10,6 +10,9 @@ own history is in Dinghy's changelog.
 
 **The voice**
 
+- PULL (HARMONICS, K3): the oscillators pull each other, as analog ones on one power supply do. Near a unison or
+  an octave they lock into one tone; a little apart, they beat slower and unevenly. At 0 (every older preset from
+  0.1, nearly) the voice is as before. It takes the chorus's old MODE byte.
 - The factory SYNC LEAD is out: its OSC2, synced at 4′, squealed like a ring modulator on high notes. CROSS MOD,
   DRONE and THROW LEAD move up to 04–06; a bank that stored SYNC LEAD keeps it.
 - LFO DLY (GLIDE NOISE, K3): on a note from silence the LFO waits, then fades in (up to 3 s), as a singer's vibrato.
@@ -18,8 +21,9 @@ own history is in Dinghy's changelog.
 - VINTAGE also makes every note a little different: its tuning, cutoff and envelope times move a touch from note to
   note (at 0 nothing changes).
 - FILTER (CHARACTER) has a third type, HP: the 12 dB filter's high-pass.
-- MASTER, FX's third page: a DJ filter (low-pass left, high-pass right, off in the middle) and a compressor on the whole
-  output. Settings, not a preset's (settings version 8).
+- MASTER, FX's third page: a DJ filter (low-pass left, high-pass right, off in the middle), a drive (warmer and
+  denser at an even level) and a compressor with a MIX (the dry signal blended back in, so the attacks stay) on the
+  whole output. Settings, not a preset's (settings version 9).
   Its page is a prism: the output's spectrum fanned out into rays, the filter darkening the ones it cuts, the
   compressor closing shutters on the beam at every hit, the light it stops splashing off them in sparks.
 - The hall runs on the chip's second core (OberVave's, after X0X and Melodee), leaving the first more room for the
@@ -35,6 +39,12 @@ own history is in Dinghy's changelog.
 **Taken out**
 
 - The click on the beat (GLOBAL K4) and VIBE LINK (the FM-1 as a VIBE FM's controller): not this instrument's.
+
+**Documentation**
+
+- Research: [a paraphonic voice of its own](docs/research/paraphonic-voice.md): when two notes in one path sound
+  unlike a polyphonic synth, and which cheap mechanisms (pulled oscillators, the Erebus's third-key rule, X-MOD and
+  SYNC as interval timbre) could give Helios its own. PULL came from it; the rest are proposals.
 
 ## Helios 0.1 – 2026-12-09
 

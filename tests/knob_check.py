@@ -74,6 +74,8 @@ P = {
     "HALL AIR": (FX, 2, 2, 0, [(FX, 2, 4, 100)]),   # (AIR colours the hall: heard as far as MIX lets it be)
     "HALL MIX": (FX, 2, 4, 0, []),
     "MASTER FILTER": (FX, 3, 1, 0, []),   # (64 is off: 0 the darkest low-pass, 127 the highest high-pass)
+    "MASTER DRIVE": (FX, 3, 2, 0, []),
+    "MASTER MIX": (FX, 3, 3, 0, [(FX, 3, 4, 127)]),   # (the compressor's: heard once it compresses)
     "MASTER COMP": (FX, 3, 4, 0, []),
     "WAVE 1": (EDIT, 1, 1, 4, []),
     "WAVE 2": (EDIT, 1, 2, 4, []),
@@ -83,6 +85,7 @@ P = {
     "NOISE": (EDIT, 3, 2, 0, []),
     "DRIVE": (EDIT, 4, 1, 0, []),
     "BIAS": (EDIT, 4, 2, 0, [(EDIT, 4, 1, 64)]),   # (the tilt shows through a curve that bends)
+    "PULL": (EDIT, 4, 3, 0, [(EDIT, 1, 2, 1, 4)]),   # (OSC2 a saw: its octave below OSC1 beats, and locks)
 }
 EXEMPT = {"AMP ATTACK": "time", "AMP DECAY": "time", "AMP RELEASE": "time", "FILTER ATTACK": "time",
           "FILTER DECAY": "time"}

@@ -44,9 +44,10 @@ enum {
     CP_VEL_AMP, CP_VEL_FLT, CP_VINTAGE, CP_VOLUME,
     CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX,   /* the echo (helios_fx.h) */
     CP_REV_SIZE, CP_REV_CHAR, CP_REV_MIX,       /* the hall (helios_hall.h); CHAR: its damping and its sway together */
-    CP_OLD_ENV_O2, CP_OLD_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* (the chorus's MODE, then SWEEP, the filter
-                                                 * envelope on OSC2's pitch: out, the author; and the chorus's AMOUNT
-                                                 * was here: its four buttons, CP_CHO_1..4); the phaser (helios_mod.h) */
+    CP_PULL, CP_OLD_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* PULL: the oscillators pull each other (the chorus's
+                                                 * MODE's byte, then SWEEP's, the filter envelope on OSC2's pitch: out,
+                                                 * the author; and the chorus's AMOUNT was here: its four buttons,
+                                                 * CP_CHO_1..4); the phaser (helios_mod.h) */
     CP_CHO_3,
     CP_TRM_RATE, CP_TRM_DEPTH, CP_TRM_SHAPE, CP_TRM_HARM,   /* the tremolo (helios_mod.h); HARM: SPREAD's byte, 1 on */
     CP_OLD_ROT_SPREAD, CP_PHS_SCRIPT, CP_OLD_ROT_REFL,   /* (the chorus's and phaser's MIX's bytes the rotary's;
@@ -93,6 +94,7 @@ static const cv_patch_t CV_HELIOS = {{
     [CP_PHS_SCRIPT] = 1, [CP_PHS_TYPE] = CPT_90, [CP_ROT_SPEED] = 13, [CP_ROT_AMT] = 0,   /* (13: 0.67 Hz, setBfree's slow) */
     [CP_ROT_DRIVE] = 0, [CP_ROT_BAL] = 64,
     [CP_BIAS] = 0,                              /* (the drive stage as it was: symmetric) */
+    [CP_PULL] = 0,                              /* (the oscillators free) */
 }, "HeliOS"};
 
 /* the oscillators' levels from MIX (OberVave's LEVEL 108 each at the centre: two saws peak just under the input
@@ -171,6 +173,8 @@ static struct {
     int32_t nv_tune[2], nv_cut, nv_env;         /* this note's VINTAGE draws, at VINTAGE 127 */
     uint32_t lfo_blk;                           /* control blocks since the note started (LFO DELAY) */
     int32_t lfo_fade;                           /* the LFO's share now, Q15 (LFO DELAY: none, then up) */
+    int32_t pull[2];                            /* PULL: each oscillator's increment off by this (Q16) until its next
+                                                 * wrap, set at the wrap by the other's level */
 } cv;
 
 static cv_patch_t cv_live;                      /* the sound playing: the main loop edits it (a byte at a time) */
@@ -397,20 +401,36 @@ static void cv_render_block(int32_t *out)
     int32_t beta = cv.beta, tb = cv.tb, comp = cv.comp, pk = cv.pk;
     int32_t hw1 = (w1 & OSC_SAW ? -65536 : 0) + (w1 & OSC_PLS ? -65536 : 0);
     int32_t hw2 = (w2 & OSC_SAW ? -65536 : 0) + (w2 & OSC_PLS ? -65536 : 0);
+    /* PULL (docs/research/paraphonic-voice.md 3.1): at each wrap an oscillator makes its next cycle K x the other's
+     * level then (a saw's -1..1) longer, as a saw core whose comparator the other moves through a shared supply: near
+     * a unison or an octave they lock, a little apart they beat slower and unevenly. The cycle's length, not a jump in
+     * the wave: nothing that aliases. K = 0.005 x PULL / 127, kq = K x 2^21. Not with SYNC (OSC2 follows OSC1 already) */
+    int32_t kq = sy ? 0 : (int32_t)pv[CP_PULL] * 10486 / 127;
+    if (!kq) cv.pull[0] = cv.pull[1] = 0;       /* (on again: from free) */
     for (i = 0; i < CTL; i++) {
         int32_t s1, s2, mix, lp, bp, hp, y, rt = -1;
-        uint32_t ie = inc1;
+        uint32_t ie = inc1, ie2 = inc2;
         if (xq) {                               /* OSC2 -> OSC1 linear FM, the step never below inc/16 */
             int32_t m = (int32_t)(inc1 >> 8 > 0x200000u ? 0x200000u : inc1 >> 8) * (((o2n >> 8) * (int32_t)xq) >> 6);
             m += (int32_t)inc1;
             ie = m < (int32_t)(inc1 >> 4) ? inc1 >> 4 : (uint32_t)m;
             d1 = ie >> 15;
         }
+        if (kq) {                               /* (this cycle's length, from the other at the last wrap) */
+            ie += (uint32_t)(int32_t)(((int64_t)ie * cv.pull[0]) >> 16);
+            ie2 = inc2 + (uint32_t)(int32_t)(((int64_t)inc2 * cv.pull[1]) >> 16);
+            d1 = ie >> 15;
+            d2 = ie2 >> 15;
+        }
         s1 = osc_step(&cv.o1, ie, d1, pw1, w1, hw1, -1);
         if (sy && cv.o1.ph < ie && d1)          /* hard sync: OSC1's wrap resets OSC2 */
             rt = (int32_t)(cv.o1.ph / d1);
-        s2 = osc_step(&cv.o2, inc2, d2, pw2, w2, hw2, rt);
+        s2 = osc_step(&cv.o2, ie2, d2, pw2, w2, hw2, rt);
         o2n = cv.o2.prev;
+        if (kq) {                               /* a wrap: the next cycle longer when the other stands high (Q16) */
+            if (cv.o1.ph < ie) cv.pull[0] = -((kq * (cv.o2.prev >> 2)) >> 18);
+            if (cv.o2.ph < ie2) cv.pull[1] = -((kq * (cv.o1.prev >> 2)) >> 18);
+        }
         {                                       /* the drive stage: DRIVE's gain, the curve(s), never a hard clip */
             int32_t m1 = s1 * l1, m2 = s2 * l2, u, a, yd;
             if (ln) m2 += ((int32_t)(xorshift(&cv.rnd1) >> 16) - 32768) * ln;   /* (the noise on OSC2's side) */
