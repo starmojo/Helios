@@ -14,7 +14,18 @@
 8000 keys 0x80
 8150 keys 0
 8300 shot
-# the echo's page (FX: the hall's page goes back to the echo)
+# Cycle through MASTER and ECHO, then return to the hall.
 14000 btn 2
 14100 shot
-14200 end
+14200 btn 2
+14300 btn 2
+# Fill the tank, bypass it while the note sounds, then turn it back on during silence.
+14350 enc 5 127
+14600 keys 0x80
+15150 enc 5 -127
+15240 keys 0
+15500 enc 5 127
+# The next note through the fully wet hall begins after the pre-delay.
+16000 keys 0x100
+16200 keys 0
+20000 end

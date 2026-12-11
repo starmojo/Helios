@@ -9,6 +9,7 @@ A preset is a whole sound: every voice parameter (the footages, the K1–K4 valu
 | SEL held | The stage shows the bank: seven presets, the one PRESETS points at in the middle, the loaded one marked. PRESETS no longer moves OSC1's footage while SEL is held. |
 | SEL held + SELECT or PRESETS | Picks a preset, 01–32. |
 | SEL let go after PRESETS turned | Loads the picked preset. An empty one (`---`) loads nothing and says EMPTY. |
+| SEL held + HOME | Closes the browser and returns to the previous page with the current sound and edits. |
 | SEL held + SAVE | Stores the live sound into the picked preset; letting go of SEL then loads nothing. |
 | SAVE | Opens the name page (below); SAVE again goes back without storing. |
 | SAVE held 0.8 s | Stores the live sound, with the name, into the preset the name page shows (its own preset unless K3 moved it), and goes back. |

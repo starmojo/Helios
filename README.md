@@ -12,7 +12,7 @@ the effects are stars.
 
 <p align="center"><img src="docs/helios.png" width="240" alt="Helios's HOME screen: a gold sun with its corona, the filter's moon over it, two planets on their orbits, two stars for the echo and the hall, four knobs below"></p>
 
-> **Status: beta (0.1).** Helios runs on the FM-1. The SMK-37 packages are built and checked on a computer but not yet
+> **Status: beta (0.2).** Helios runs on the FM-1. The SMK-37 packages are built and checked on a computer but not yet
 > tried on a keyboard. The sound and the controls may still change, and a later release may not read this one's
 > presets. Installing firmware is at your own risk; the way back is always open (see [Install](#install)).
 
@@ -22,7 +22,7 @@ Take `helios-X.Y.fwsc` from the [releases](https://github.com/starmojo/Helios/re
 [FM-1 Firmware Hub](https://thefirmwarehub.com) in Chrome or Edge, or with Python over USB:
 
 ```sh
-python3 tools/fm1_install.py helios-0.1.fwsc     # asks before it writes, restarts into Helios
+python3 tools/fm1_install.py helios-0.2.fwsc     # asks before it writes, restarts into Helios
 python3 tools/fm1_install.py --info              # what runs on the connected FM-1
 ```
 
@@ -43,9 +43,9 @@ you switch away.
 
 | Control | What it does |
 | --- | --- |
-| Keys | One key plays both oscillators. Two or more: OSC1 the lowest, OSC2 the highest, one filter and one envelope for both (legato). |
+| Keys | One key plays both oscillators. With HOLD off, two or more keys give OSC1 the lowest and OSC2 the highest. The oscillators share a filter and envelopes (legato). |
 | K1–K4 | The four parameters of the page on screen. They speed up when turned fast. |
-| HOME | The sun. K1 CUTOFF, K2 RESO, K3 ENV AMT (how far the filter envelope opens the filter), K4 PITCH (a bend of up to ±12 semitones that stays where you leave it). HOME again: back to these four, PITCH back to zero. |
+| HOME | The sun and its four controls: CUTOFF, RESO, ENV AMT and PITCH. Press HOME again from these controls to center PITCH (up to ±12 semitones). |
 | SELECT on HOME | A quick panel: K1–K4 become another page's knobs (amp envelope, filter envelope, character, oscillators, echo, hall) while the sun stays. The moons at the bottom show which. |
 | SELECT elsewhere | Between the pages of the mode on screen. |
 | PRESETS / ALGORITHM | OSC1's / OSC2's footage: 32′ 16′ 8′ 4′. |
@@ -55,12 +55,12 @@ you switch away.
 | FX | ECHO → HALL REVERB → MASTER. |
 | EDIT | OSCILLATORS → GLIDE NOISE → HARMONICS. |
 | GLO | Settings: GLOBAL (MIDI channel, clock sync, tempo), then BACKLIGHT (brightness and which buttons glow), then OUTPUT (STEREO, or MONO for one cable). |
-| PLAY | HOLD: the last two notes ring on after you let go (with ARP on: the whole chord). |
+| PLAY | HOLD: the first note stays on OSC1 as a bass drone. OSC2 plays and holds the latest other note. With ARP on, HOLD keeps the whole chord. |
 | REC, held | DELAY THROW: the echo opens fully and its feedback climbs, repeat by repeat, into self-oscillation, even with nothing played; on HOME, K3 sets the repeats and K4 the time (turn it for a tape-pitch bend). Let go: it howls on a moment and its tail fades over a few seconds. |
 | FX + REC | Steps what REC does: the delay throw, the tremolo (full depth while held; on HOME, K3 its depth, K4 its rate), or the rotary (FAST while held, or SLOW if SPEED is past its middle, as a rotary speaker's footswitch). While REC acts, the sun turns angry: red, shaking, its rays lashing. |
 | SEQ | SYNC: OSC2 hard-synced to OSC1. |
 | ARP | The arpeggiator on, and its page. ARP on its page: off. |
-| SEL held + SELECT | Pick a preset; let go of SEL to load it, or press SAVE meanwhile to store the sound there. |
+| SEL held + SELECT | Pick a preset. Release SEL to load it, press SAVE to store the sound there, or press HOME to cancel. |
 | SAVE | Name the sound (K1 position, K2 letter, K3 the preset to store into); hold SAVE to store. |
 
 ## The sound

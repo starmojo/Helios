@@ -21,8 +21,9 @@
 #pragma once
 
 static volatile uint32_t ms_filt = 64, ms_comp, ms_drive, ms_cmix = 127;   /* (main loop) the settings */
-static volatile int32_t ms_gr;                  /* (ISR -> screen) the compressor's gain now, before MIX, Q14 (16384: none) */
-static volatile int32_t ms_gr_lo = 1 << 14;     /* (ISR -> screen) its lowest since the screen took it: every hit */
+static volatile uint32_t ms_ana_on;             /* (main loop) the page is up */
+static volatile int32_t ms_gr_peak;             /* (ISR -> screen) largest reduction before make-up and MIX, log2 Q16 */
+static volatile uint32_t ms_out_peak[2];        /* (ISR -> screen) L/R sample peaks after the output stage, Q15 */
 static svf_coef_t ms_c;
 static svf_state_t ms_fl, ms_fr;
 static int32_t ms_was = 0x7FFF, ms_env, ms_g = 1 << 14;   /* the filter's last setting; the level follower (Q23), the gain (Q14) */
@@ -52,8 +53,8 @@ static void fx_master(int32_t *out, uint32_t n)
 {
     int32_t dj = (int32_t)ms_filt - 64, mode = dj <= -2 ? 1 : dj >= 2 ? 2 : 0, ad = dj < 0 ? -dj : dj;
     uint32_t cm = ms_comp, dv = ms_drive, mx = ms_cmix, i, b;
-    int32_t dg = 0, dp = 0;
-    if (!mode && !cm && !dv) { ms_was = 0x7FFF; ms_g = 1 << 14; ms_env = 0; ms_gr = 1 << 14; return; }   /* (off: the input) */
+    int32_t dg = 0, dp = 0, gr = 0;
+    if (!mode && !cm && !dv) { ms_was = 0x7FFF; ms_g = 1 << 14; ms_env = 0; return; }   /* (off: the input) */
     if (dv) {                                   /* DRIVE: the gain x1 .. x8 (Q12), and what makes a -6 dBFS peak up
                                                  * again (Q12) */
         dg = exp2_q14((int32_t)(dv * 3u * 65536u / 127u)) >> 2;
@@ -65,19 +66,21 @@ static void fx_master(int32_t *out, uint32_t n)
         ms_was = dj;
     }
     for (b = 0; b < n; b += CTL) {
-        int32_t g0 = ms_g, g1 = 1 << 14, gw = 1 << 14;
+        int32_t g0 = ms_g, g1 = 1 << 14;
         if (cm) {                               /* the gain at this block's end, from the level so far */
             int32_t ex = (int32_t)(65536u * 5u * cm / (127u + 5u * cm));   /* Q16: the ratio's 1 - 1/r, 0 .. 0.83 */
             int32_t thr = -(int32_t)((508u + 20u * cm) * 857u / 10u);      /* log2 Q16 of -4 .. -24 dB */
             int32_t lv = log2_q16((uint32_t)(ms_env >> 8) + 1u) - (15 << 16);   /* the level, log2 of full scale */
             int32_t gl = (int32_t)(((int64_t)(-thr) * ex * 29491) >> 32);  /* make-up: (1/thr)^(0.45 ex) */
-            if (lv > thr) gl -= (int32_t)(((int64_t)(lv - thr) * ex) >> 16);
-            g1 = gw = exp2_q14(gl);
+            if (lv > thr) {
+                int32_t reduction = (int32_t)(((int64_t)(lv - thr) * ex) >> 16);
+                gl -= reduction;
+                if (reduction > gr) gr = reduction;
+            }
+            g1 = exp2_q14(gl);
             if (mx < 127u) g1 = (1 << 14) + (g1 - (1 << 14)) * (int32_t)mx / 127;   /* MIX: the dry back in */
         }
         ms_g = g1;
-        ms_gr = gw;                             /* (the screen: the compressor's own gain, MIX drawn apart) */
-        if (gw < ms_gr_lo) ms_gr_lo = gw;
         for (i = b; i < b + CTL && i < n; i++) {
             int32_t l = out[2u * i], r = out[2u * i + 1u], g = g0 + (((g1 - g0) * (int32_t)(i - b)) >> 4);
             if (mode) {                         /* (at a quarter: the band-pass state stays linear up to ~1.5 x full
@@ -98,6 +101,7 @@ static void fx_master(int32_t *out, uint32_t n)
             out[2u * i] = l; out[2u * i + 1u] = r;
         }
     }
+    if (ms_ana_on && gr > ms_gr_peak) ms_gr_peak = gr;
 }
 
 /* the page's prism (helios.c stage_master): the output split into MS_NB bands, ten band-passes 3/4 of an octave
@@ -106,15 +110,13 @@ static void fx_master(int32_t *out, uint32_t n)
 #define MS_NB 10
 #define MS_N0 40                                /* the lowest band's note (82 Hz); MS_NS semitones apart */
 #define MS_NS 9
-static volatile uint32_t ms_ana_on;             /* (main loop) the page is up */
 static volatile uint32_t ms_band[MS_NB];        /* (ISR -> screen) each band's peak, the band-pass's output */
-static volatile uint32_t ms_out_pk;             /* (ISR -> screen) the output's peak (Q15), since the screen took it */
 static svf_coef_t ms_bc[MS_NB];
 static svf_state_t ms_bs[MS_NB];
 static void ms_analyse(const int32_t *out, uint32_t n)
 {
     static uint32_t ready;
-    uint32_t i, k, pk[MS_NB] = {0}, op = 0;
+    uint32_t i, k, pk[MS_NB] = {0};
     if (!ms_ana_on) return;
     if (!ready) {                               /* (at half rate a note is 12 semitones higher at full rate) */
         for (k = 0; k < MS_NB; k++) svf_coef(&ms_bc[k], (MS_N0 + (int32_t)k * MS_NS + 12) << 8, 2200);   /* (Q ~1.9) */
@@ -128,10 +130,21 @@ static void ms_analyse(const int32_t *out, uint32_t n)
             a = bp < 0 ? -bp : bp;
             if ((uint32_t)a > pk[k]) pk[k] = (uint32_t)a;
         }
-        x = out[2u * i] < 0 ? -out[2u * i] : out[2u * i];
-        if ((uint32_t)x > op) op = (uint32_t)x;
     }
-    if (op > ms_out_pk) ms_out_pk = op;
     for (k = 0; k < MS_NB; k++)
         if (pk[k] > ms_band[k]) ms_band[k] = pk[k];
+}
+
+static void ms_meter(const int32_t *out, uint32_t n)
+{
+    uint32_t i, lmax = 0, rmax = 0;
+    if (!ms_ana_on) return;
+    for (i = 0; i < n; i++) {
+        int32_t l = out[2u * i], r = out[2u * i + 1u];
+        uint32_t pl = (uint32_t)(l < 0 ? -l : l), pr = (uint32_t)(r < 0 ? -r : r);
+        if (pl > lmax) lmax = pl;
+        if (pr > rmax) rmax = pr;
+    }
+    if (lmax > ms_out_peak[0]) ms_out_peak[0] = lmax;
+    if (rmax > ms_out_peak[1]) ms_out_peak[1] = rmax;
 }

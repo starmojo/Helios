@@ -34,7 +34,7 @@ run "Helios MASTER: off is bit for bit, FILTER low-pass and high-pass, COMP brin
 run "Helios presets: SAVE held, SEL + PRESETS + SAVE, a program change, an empty preset, a power cycle (specs/presets.md)" python3 tests/presets_check.py
 run "Helios lights: BRIGHT, AREA, the scale guide lights its keys (GLOBAL > LIGHTS, SCALE)" python3 tests/lights_check.py
 run "Helios SPACE echo spiral: a drone keeps its arm, ten arms at most, then retriggers (helios.c)" python3 tests/arms_check.py
-run "Helios HOLD: the last two notes struck stay, a key held keeps its own (helios.c)" python3 tests/hold_check.py
+run "Helios HOLD: OSC1 keeps the bass while OSC2 follows the melody (helios.c)" python3 tests/hold_check.py
 run "Helios arpeggiator: UP a step every 125 ms, HOLD keeps the chord, DOWN over two octaves, off (helios_arp.h)" python3 tests/arp_check.py
 run "Helios drive stage: BIAS brings the interval's root (f2 - f1) 20 dB up at any DRIVE, no DC, over its whole turn (helios_voice.h)" python3 tests/harm_check.py
 run "Helios PULL: a free octave beats, pulled it locks into one tone, as loud (helios_voice.h)" python3 tests/pull_check.py

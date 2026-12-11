@@ -40,6 +40,10 @@ def main():
     ok = saves == 3
     fail |= not ok
     print(f"the bank written {saves} times (want 3: the short SAVEs and the loads write nothing) {'ok' if ok else 'FAIL'}")
+    loads = sum(1 for line in lines if "ms  LOADED" in line)
+    ok = loads == 2 and any("params cutoff 60 time 68" in line for line in lines)
+    fail |= not ok
+    print(f"HOME cancels and returns to ECHO: {loads} loads in the whole run {'ok' if ok else 'FAIL'}")
     print("presets: " + ("FAIL" if fail else "ok"))
     return 1 if fail else 0
 

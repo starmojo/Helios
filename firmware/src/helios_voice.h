@@ -11,7 +11,7 @@
  * the bias leaves; a second one after the knee takes what the tilted wave leaves there. (No per-oscillator curves: the
  * filter's tanh and the knee after it are curves on the sum too, so a "clean" end measured no cleaner and louder.)
  *
- * Each oscillator has its own note (helios_notes.h: lowest / highest held key), its own glide (one GLIDE time for both)
+ * Each oscillator has its own note (helios_notes.h), its own glide (one GLIDE time for both)
  * and its own slow drift,
  * so a paraphonic interval glides as two lines and the two oscillators beat against each other as two analog ones
  * would. Footage, OSC2's fine detune, bend and the LFO are added AFTER the glide: a new note glides from
@@ -398,9 +398,10 @@ static void cv_render_block(int32_t *out)
         int32_t s1, s2, mix, lp, bp, hp, y, rt = -1;
         uint32_t ie = inc1, ie2 = inc2;
         if (xq) {                               /* OSC2 -> OSC1 linear FM, the step never below inc/16 */
+            int32_t base = (int32_t)inc1;
             int32_t m = (int32_t)(inc1 >> 8 > 0x200000u ? 0x200000u : inc1 >> 8) * (((o2n >> 8) * (int32_t)xq) >> 6);
-            m += (int32_t)inc1;
-            ie = m < (int32_t)(inc1 >> 4) ? inc1 >> 4 : (uint32_t)m;
+            /* Leave room below Nyquist for PULL. Limit the offset before the signed sum. */
+            ie = (uint32_t)(base + clampi(m, (int32_t)(inc1 >> 4) - base, 0x7f000000 - base));
             d1 = ie >> 15;
         }
         if (kq) {                               /* (this cycle's length, from the other at the last wrap) */

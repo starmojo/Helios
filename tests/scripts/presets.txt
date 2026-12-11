@@ -39,4 +39,14 @@
 8400 enc 4 1
 8500 btndown 9
 9500 btnup 9
-9700 end
+# Open the browser over ECHO, pick 02, cancel with HOME before letting go of SEL.
+# Moving SELECT or pressing SAVE while SEL is still held cannot reopen the selection.
+9600 btn 2
+9800 btndown 3
+9900 enc 0 -2
+10000 btn 8
+10050 enc 0 1
+10100 btn 9
+10200 btnup 3
+10400 enc 2 5
+10600 end

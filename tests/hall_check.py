@@ -4,6 +4,7 @@
 MIX turned up on the SPACE page) and checks, after a short C4:
   - the decay: RT60 measured from the tail (T30, x 2) within 25 % of SIZE's 0.9 s x 2^(SIZE / 37.6), at SIZE 62 and 30;
   - it is a stereo hall: left and right tails not alike (correlation under 0.5);
+  - bypass clears the tank and the next note keeps its pre-delay;
   - nothing clipped, and the tail ends in silence (the last 0.5 s within +-1)."""
 import math
 import os
@@ -64,6 +65,12 @@ def main():
     ok = abs(c) < 0.5
     fail |= not ok
     print(f"stereo: left / right correlation of the tail {c:+.2f} {'ok' if ok else 'FAIL'}")
+    for a, b, label in ((15560, 16000, "reenabled in silence"), (16000, 16014, "new note before the pre-delay")):
+        part = lr[2 * (a * FS // 1000):2 * (b * FS // 1000)]
+        peak = max(map(abs, part))
+        ok = peak <= 1
+        fail |= not ok
+        print(f"{label}: peak {peak} {'ok' if ok else 'FAIL'}")
     clipped = sum(1 for v in lr if abs(v) >= 32767)
     end = lr[-2 * FS // 2:]
     last = max(abs(v) for v in end)

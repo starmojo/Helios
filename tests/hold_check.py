@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""HOLD on the host (helios.c play(), host builds print "on N ..." with the notes on after each one struck): runs
-tests/scripts/hold.txt and checks that HOLD keeps the last two notes struck, not every one (the author's bug: all
-the keys stayed lit and the first two kept sounding), and that a key still down keeps its note."""
+"""Check the voice's OSC1, OSC2 and held-note trace throughout tests/scripts/hold.txt."""
 import re
 import subprocess
 import sys
@@ -13,23 +11,28 @@ def main():
     if r.returncode:
         print(r.stdout, r.stderr)
         return 1
-    ons = [(int(m.group(1)), [int(n) for n in m.group(2).split()])
-           for m in re.finditer(r"^\s*(\d+) ms  on((?: \d+)*)$", r.stdout, re.M)]
+    states = [tuple(map(int, m.groups()))
+              for m in re.finditer(r"^\s*(\d+) ms  osc (\d+) (\d+) held (\d+)$", r.stdout, re.M)]
     fail = 0
-    for t, notes in ons:
-        if t >= 2500:
-            break
-        ok = len(notes) <= 2
+    for t, expected, what in (
+        (600, (48, 48, 1), "released MIDI C3 stays"),
+        (900, (48, 64, 2), "C3 and E4 stay"),
+        (1200, (48, 67, 2), "G4 replaces E4"),
+        (1450, (48, 64, 3), "newest E4 takes OSC2 while G4 is down"),
+        (1650, (48, 64, 2), "releasing the older key leaves E4 latched"),
+        (1900, (48, 43, 2), "a melody below the bass leaves OSC1 on C3"),
+        (2150, (48, 43, 2), "striking C3 again leaves the melody on OSC2"),
+        (2450, (64, 64, 1), "HOLD off leaves the key still down"),
+        (2600, (0, 0, 0), "releasing that key closes the gate"),
+        (2950, (60, 67, 2), "HOLD started over a chord keeps its outer notes"),
+        (3100, (0, 0, 0), "MIDI All Notes Off clears the latch"),
+        (3300, (62, 62, 1), "new bass after All Notes Off"),
+        (3500, (0, 0, 0), "HOLD off releases the bass"),
+    ):
+        state = next((s[1:] for s in reversed(states) if s[0] <= t), None)
+        ok = state == expected
         fail |= not ok
-        print(f"{t:5} ms  on {notes} (two at most) {'ok' if ok else 'FAIL'}")
-    four = [n for t, n in ons if t < 2500]
-    ok = len(four) == 4 and len(four[3]) == 2 and four[3][0] == max(four[2])   # (keys going up: the 3rd and the 4th)
-    fail |= not ok
-    print(f"four keys: the last two stay, {four[-1] if four else []} {'ok' if ok else 'FAIL'}")
-    held = [(t, n) for t, n in ons if t >= 2500]
-    ok = len(ons) == 7 and len(held) == 3 and all(max(held[0][1]) in n for t, n in held) and all(len(n) <= 3 for t, n in held)
-    fail |= not ok
-    print(f"a key held: {held} (its note stays) {'ok' if ok else 'FAIL'}")
+        print(f"{t:5} ms  {what}: {state} {'ok' if ok else f'FAIL, want {expected}'}")
     print("hold: " + ("FAIL" if fail else "ok"))
     return fail
 

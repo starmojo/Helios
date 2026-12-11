@@ -6,8 +6,15 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
-## Unreleased
+## Helios 0.2 – 2026-12-11
 
+- HOLD pins a bass note to OSC1 while OSC2 follows the latest melody note. With ARP on, HOLD latches the chord.
+- HALL smooths MIX changes and clears its tail after bypass. X-MOD bounds its phase step on high notes.
+- HOME returns to its four base controls in one press and centers PITCH from there. HOME cancels preset browsing.
+- ROTARY shows the active speed during a REC throw. Settings notices keep the tabs visible.
+- OSCILLATORS shows assigned notes and phase, and FILTER ENVELOPE shows its effect on cutoff.
+- CHORUS shows both taps' delay, and PHASER shows the stereo frequency response.
+- MASTER shows gain reduction, the parallel dry path and output peaks.
 - While Helios installs, the FM-1's update screen says who made it: BY FILIPP D. under the name.
 
 **Documentation**

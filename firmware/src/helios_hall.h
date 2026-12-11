@@ -49,6 +49,8 @@ static int16_t hv_mem[HV_MEM] __attribute__((section(".pool")));
 static line_t hv[HV_N];
 static int32_t hv_bw, hv_lpl, hv_lpr, hl_hp, hl_x, hl_ol, hl_or, hl_gsize = -1, hv_dec;
 static uint32_t hv_ph1, hv_ph2, hv_ph3, hl_odd, hl_active;
+static uint32_t hl_clear;                      /* tank samples still to clear with the effect bypassed */
+static int32_t hl_mix;
 static int32_t hl_e1, hl_e2;                    /* the sways now (1/256 samples): a line to the block end's */
 static volatile uint32_t cv_ui_hall;            /* (ISR -> screen) the hall's level this block, peak */
 
@@ -214,16 +216,22 @@ static void hall_start(void)
 static void fx_hall(int32_t *out, uint32_t n)
 {
     const uint8_t *pv = cv_p->v;
-    int32_t m = pv[CP_REV_MIX], mixq = m * m * 32767 / 16129, dry = 32767 - mixq, wetk = mixq >> 4;
-    int32_t pk = 0;
+    int32_t m = pv[CP_REV_MIX], target = m * m * 32767 / 16129, mix = hl_mix;
+    int32_t pk = 0, dry = 32767 - mix, wetk = mix >> 4;
     uint32_t i;
     if (hl_out) {                               /* the job back first: the tank is core 0's again */
         hl_out = 0;
         if (C1_WAIT() != 0) { C1_LOST(); hl_wn = 0; }   /* (it did not finish: this block's wet is lost) */
     }
     if (!hv[0].len) hl_init();
+    if (hl_clear) {
+        uint32_t count = hl_clear < 4096u ? hl_clear : 4096u;
+        hl_clear -= count;
+        memset(hv_mem + hl_clear, 0, count * sizeof hv_mem[0]);
+        if (hl_clear) return;
+    }
+    if (!mix && !target) return;
     if (hl_gsize != pv[CP_REV_SIZE]) { hl_gsize = pv[CP_REV_SIZE]; hl_gains(hl_gsize); }
-    if (!mixq) { hl_active = 0; hl_wn = 0; cv_ui_hall = 0; return; }   /* (off: its tail stops; it starts silent again) */
     {   /* the sways: 0.61 Hz and 0.83 Hz, a 0.23 Hz wander under both; their sines once a block, a line between (the
          * steps' sines were a tenth of the hall's time); for the job's next run */
         int32_t s3, ns = n > 1u ? (int32_t)(n >> 1) : 1, exc = (int32_t)pv[CP_REV_CHAR] * (int32_t)(HV_EXC * 256u) / 127;
@@ -235,6 +243,12 @@ static void fx_hall(int32_t *out, uint32_t n)
     }
     for (i = 0; i < n; i++) {
         int32_t l = out[2u * i], r = out[2u * i + 1u], in, wl = 0, wr = 0, y;
+        if (mix != target) {
+            mix += clampi(target - mix, -64, 64);   /* full sweep in 512 frames */
+            if (!mix) break;
+            dry = 32767 - mix;
+            wetk = mix >> 4;
+        }
         in = tz(l + r, 1u);
         hl_hp = lp1(hl_hp, in, 280);            /* (120 Hz) */
         if (i < HL_NMAX) hl_send[i] = tz(in - hl_hp, 3u);        /* the rumble out, then the whole at an eighth: 12 dB of headroom in
@@ -247,6 +261,13 @@ static void fx_hall(int32_t *out, uint32_t n)
         y = wl < 0 ? -wl : wl;
         if (y > pk) pk = y;
     }
-    hl_sn = n < HL_NMAX ? n : HL_NMAX;
+    hl_mix = mix;
+    if (!mix) {
+        /* The job has finished and no more input is queued. Clear the tank in bounded slices. */
+        hl_clear = HV_MEM;
+        hl_active = hl_odd = hl_sn = 0;
+        hv_bw = hv_lpl = hv_lpr = hl_hp = hl_x = hl_ol = hl_or = 0;
+        pk = 0;
+    } else hl_sn = n < HL_NMAX ? n : HL_NMAX;
     cv_ui_hall = (uint32_t)pk << 2;             /* (the screen's scale, as before the headroom) */
 }

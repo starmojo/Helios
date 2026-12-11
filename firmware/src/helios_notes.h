@@ -7,7 +7,7 @@
  * control block. The ISR owns the stack: the main loop never touches it, so nothing needs a lock.
  *
  *   one key held        both oscillators play it (each at its own footage and detune, helios_voice.h)
- *   two or more         OSC1 the lowest, OSC2 the highest; a middle key changes nothing until an outer one is let go
+ *   two or more         OSC1 the lowest, OSC2 the highest, or the pinned bass and latest melody under HOLD
  *   nothing held        the pitches stay where they were: the shared release keeps sounding them
  *
  * The behaviour and its edge cases follow Terracotta's terra_notes (firmware/src/eng_analog.c). Pure C, no platform:
@@ -19,10 +19,12 @@
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #endif
 
-#define CN_MAX 16u                              /* held notes; a 17th pushes out the oldest */
+#define CN_MAX 16u                              /* a 17th pushes out the oldest note except the pinned bass */
+#define CN_NO_NOTE 128u
 
 typedef struct {
     uint8_t note[CN_MAX], vel[CN_MAX];          /* in the order they were struck */
+    uint8_t bass, melody;                      /* HOLD assignments, MIDI note + 1; zero when unset */
     uint32_t n;
 } cn_stack_t;
 
@@ -39,7 +41,8 @@ static void cn_on(cn_stack_t *s, uint32_t note, uint32_t vel)
     uint32_t i;
     cn_off(s, note);                            /* (struck again: it moves to the top, never twice in the stack) */
     if (s->n == CN_MAX) {
-        for (i = 1; i < CN_MAX; i++) { s->note[i - 1u] = s->note[i]; s->vel[i - 1u] = s->vel[i]; }
+        i = s->bass == s->note[0] + 1u ? 2u : 1u;
+        for (; i < CN_MAX; i++) { s->note[i - 1u] = s->note[i]; s->vel[i - 1u] = s->vel[i]; }
         s->n--;
     }
     s->note[s->n] = (uint8_t)note;
@@ -52,6 +55,11 @@ static uint32_t cn_assign(const cn_stack_t *s, uint32_t *lo, uint32_t *hi)
 {
     uint32_t i, l, h;
     if (!s->n) return 0;
+    if (s->bass) {
+        *lo = s->bass - 1u;
+        *hi = s->melody ? s->melody - 1u : *lo;
+        return s->n;
+    }
     l = h = s->note[0];
     for (i = 1; i < s->n; i++) {
         if (s->note[i] < l) l = s->note[i];
@@ -63,10 +71,13 @@ static uint32_t cn_assign(const cn_stack_t *s, uint32_t *lo, uint32_t *hi)
 }
 
 /* ---- main loop -> ISR */
-typedef struct { uint8_t on, note, vel, pad; } cn_ev_t;   /* on: 0 off, 1 on, 2 all off, 3 KILL */
+typedef struct { uint8_t on, note, vel, pad; } cn_ev_t;
 #define CN_Q 64u
 #define CN_PANIC 2u
 #define CN_KILL 3u
+#define CN_HOLD 4u
+#define CN_BASS_ON 5u
+#define CN_MELODY_ON 6u
 static cn_ev_t cn_q[CN_Q];
 static volatile uint32_t cn_qw, cn_qr;
 
@@ -74,7 +85,7 @@ static void cn_post(uint32_t on, uint32_t note, uint32_t vel)   /* (main loop) *
 {
     if (cn_qw - cn_qr >= CN_Q) return;          /* a flood: dropped (the ISR drains the ring every block) */
     cn_q[cn_qw % CN_Q].on = (uint8_t)on;
-    cn_q[cn_qw % CN_Q].note = (uint8_t)(note & 127u);
+    cn_q[cn_qw % CN_Q].note = (uint8_t)(on == CN_HOLD ? note : note & 127u);
     cn_q[cn_qw % CN_Q].vel = (uint8_t)vel;
     RING_PUBLISH();
     cn_qw++;
@@ -93,8 +104,17 @@ static uint32_t cn_drain(cn_stack_t *s, uint32_t *kill)
         cn_ev_t e = cn_q[cn_qr % CN_Q];
         RING_PUBLISH();
         cn_qr++;
-        if (e.on == CN_PANIC || e.on == CN_KILL) { s->n = 0; if (e.on == CN_KILL) *kill = 1; }
-        else if (e.on) { cn_on(s, e.note, e.vel); ons++; }
+        if (e.on == CN_PANIC || e.on == CN_KILL) { s->n = s->bass = s->melody = 0; if (e.on == CN_KILL) *kill = 1; }
+        else if (e.on == CN_HOLD) {
+            s->bass = e.note < CN_NO_NOTE ? e.note + 1u : 0;
+            s->melody = e.vel < CN_NO_NOTE ? e.vel + 1u : 0;
+        }
+        else if (e.on) {
+            cn_on(s, e.note, e.vel);
+            if (e.on == CN_BASS_ON) { s->bass = e.note + 1u; s->melody = 0; }
+            if (e.on == CN_MELODY_ON) s->melody = e.note + 1u;
+            ons++;
+        }
         else cn_off(s, e.note);
     }
     return ons;

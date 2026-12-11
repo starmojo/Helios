@@ -65,7 +65,7 @@ static void test_stack(void)
 static void test_ring(void)
 {
     cn_stack_t s;
-    uint32_t kill = 0, ons;
+    uint32_t i, kill = 0, ons;
     memset(&s, 0, sizeof s);
     cn_post(1, 60, 100); cn_post(1, 67, 100); cn_post(0, 60, 0);
     ons = cn_drain(&s, &kill);
@@ -81,6 +81,16 @@ static void test_ring(void)
     cn_drain(&s, &kill);
     expect(&s, 0, 0, 0, "KILL: the stack empty");
     CHECK(kill, "KILL reported");
+
+    cn_post(CN_BASS_ON, 0, 100);
+    for (i = 1; i <= CN_MAX; i++) cn_post(CN_MELODY_ON, i, 100);
+    cn_drain(&s, &kill);
+    expect(&s, CN_MAX, 0, CN_MAX, "HOLD: the pinned bass survives a full stack");
+    CHECK(s.note[0] == 0 && s.note[1] == 2, "HOLD: the oldest melody was evicted");
+    cn_post(CN_HOLD, CN_NO_NOTE, CN_NO_NOTE);
+    cn_post(0, 0, 0);
+    cn_drain(&s, &kill);
+    expect(&s, CN_MAX - 1u, 2, CN_MAX, "HOLD off: the ordinary outer-note rule applies");
 }
 
 /* ---- the voice */
@@ -239,12 +249,30 @@ static void test_arp(void)
     blocks(3000);
 }
 
+static void test_xmod(void)
+{
+    static cv_patch_t p;
+    int32_t out[2u * CTL] = {0};
+    p = CV_HELIOS;
+    p.v[CP_XMOD] = 127;
+    p.v[CP_O2_WAVE] = CW_BOTH;
+    cv_p = &p;
+    memset(&cv, 0, sizeof cv);
+    cv.inc1 = pitch_inc(126 * 256);
+    cv.pw2 = 1u << 26;
+    cv.o2.ph = UINT32_MAX;
+    cv.o2.prev = osc_naive(cv.o2.ph, cv.pw2, CW_BOTH);
+    cv_render_block(out);
+    CHECK(cv.o1.ph == 0x7f000000u * CTL, "X-MOD: a high positive peak reaches the upper phase step limit");
+}
+
 int main(void)
 {
     test_stack();
     test_ring();
     test_voice();
     test_arp();
+    test_xmod();
     printf("notes: %s\n", fails ? "FAIL" : "ok (one, two, three keys; any let go; ring, panic; legato, release, glide; the arpeggiator)");
     return fails != 0;
 }
