@@ -12,7 +12,7 @@ A choice (a wave, a shape, the slope): any two of its options 1.5 dB or more apa
 EXEMPT says why a knob skips SPREAD: the envelopes' times act within the meter's 46 ms frames over most of their turn
 (0.5 ms .. ~50 ms: heard as a click or a softness, not seen in a band's level), so their spread is the meter's, not
 theirs. A report: python3 tests/knob_check.py -v prints every knob's numbers; knob names after it check just those
-(python3 tests/knob_check.py -v VINTAGE "LFO DELAY")."""
+(python3 tests/knob_check.py -v VINTAGE "MASTER DRIVE")."""
 import concurrent.futures
 import os
 import subprocess
@@ -48,8 +48,6 @@ P = {
     "LFO > PITCH": (LFO, 1, "depth", 0, [(LFO, 1, "dest", 0)]),
     "LFO > CUT": (LFO, 1, "depth", 0, [(LFO, 1, "dest", 1)]),
     "LFO > PWM": (LFO, 1, "depth", 0, [(LFO, 1, "dest", 2)]),
-    "LFO > PITCH 2": (LFO, 1, "depth", 0, [(LFO, 1, "dest", 3)]),
-    "LFO DELAY": (EDIT, 3, 3, 0, [(LFO, 1, "dest", 0), (LFO, 1, 4, 64)]),   # (a vibrato that comes in late)
     "CHORUS 1": (LFO, 2, 1, 2, []),
     "CHORUS 2": (LFO, 2, 2, 2, []),
     "CHORUS 3": (LFO, 2, 3, 2, []),
@@ -75,8 +73,8 @@ P = {
     "HALL MIX": (FX, 2, 4, 0, []),
     "MASTER FILTER": (FX, 3, 1, 0, []),   # (64 is off: 0 the darkest low-pass, 127 the highest high-pass)
     "MASTER DRIVE": (FX, 3, 2, 0, []),
-    "MASTER MIX": (FX, 3, 3, 0, [(FX, 3, 4, 127)]),   # (the compressor's: heard once it compresses)
-    "MASTER COMP": (FX, 3, 4, 0, []),
+    "MASTER COMP": (FX, 3, 3, 0, []),
+    "MASTER MIX": (FX, 3, 4, 0, [(FX, 3, 3, 127)]),   # (the compressor's: heard once it compresses)
     "WAVE 1": (EDIT, 1, 1, 4, []),
     "WAVE 2": (EDIT, 1, 2, 4, []),
     "WIDTH": (EDIT, 1, 3, 0, []),

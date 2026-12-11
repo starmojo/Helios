@@ -21,7 +21,7 @@
 #pragma once
 
 static volatile uint32_t ms_filt = 64, ms_comp, ms_drive, ms_cmix = 127;   /* (main loop) the settings */
-static volatile int32_t ms_gr;                  /* (ISR -> screen) the compressor's gain now, Q14 (16384: none) */
+static volatile int32_t ms_gr;                  /* (ISR -> screen) the compressor's gain now, before MIX, Q14 (16384: none) */
 static volatile int32_t ms_gr_lo = 1 << 14;     /* (ISR -> screen) its lowest since the screen took it: every hit */
 static svf_coef_t ms_c;
 static svf_state_t ms_fl, ms_fr;
@@ -65,19 +65,19 @@ static void fx_master(int32_t *out, uint32_t n)
         ms_was = dj;
     }
     for (b = 0; b < n; b += CTL) {
-        int32_t g0 = ms_g, g1 = 1 << 14;
+        int32_t g0 = ms_g, g1 = 1 << 14, gw = 1 << 14;
         if (cm) {                               /* the gain at this block's end, from the level so far */
             int32_t ex = (int32_t)(65536u * 5u * cm / (127u + 5u * cm));   /* Q16: the ratio's 1 - 1/r, 0 .. 0.83 */
             int32_t thr = -(int32_t)((508u + 20u * cm) * 857u / 10u);      /* log2 Q16 of -4 .. -24 dB */
             int32_t lv = log2_q16((uint32_t)(ms_env >> 8) + 1u) - (15 << 16);   /* the level, log2 of full scale */
             int32_t gl = (int32_t)(((int64_t)(-thr) * ex * 29491) >> 32);  /* make-up: (1/thr)^(0.45 ex) */
             if (lv > thr) gl -= (int32_t)(((int64_t)(lv - thr) * ex) >> 16);
-            g1 = exp2_q14(gl);
+            g1 = gw = exp2_q14(gl);
             if (mx < 127u) g1 = (1 << 14) + (g1 - (1 << 14)) * (int32_t)mx / 127;   /* MIX: the dry back in */
         }
         ms_g = g1;
-        ms_gr = g1;
-        if (g1 < ms_gr_lo) ms_gr_lo = g1;
+        ms_gr = gw;                             /* (the screen: the compressor's own gain, MIX drawn apart) */
+        if (gw < ms_gr_lo) ms_gr_lo = gw;
         for (i = b; i < b + CTL && i < n; i++) {
             int32_t l = out[2u * i], r = out[2u * i + 1u], g = g0 + (((g1 - g0) * (int32_t)(i - b)) >> 4);
             if (mode) {                         /* (at a quarter: the band-pass state stays linear up to ~1.5 x full

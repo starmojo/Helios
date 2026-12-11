@@ -26,7 +26,7 @@ Helios is assembled from parts of the Dinghy family. All of them are GPL-3.0 unl
 | Reverb | Dattorro plate, full rate |
 | Drive | Overdrive, distortion, fuzz, crush |
 | Master | A DJ filter (LP below the middle, HP above), a drive and a compressor on the output (`master_process`): Helios's MASTER page |
-| Note-to-note life | The LFO's fade-in, VINTAGE's per-note offsets: Helios's LFO DELAY and per-note VINTAGE (its ENV>O2 was taken as SWEEP, then out) |
+| Note-to-note life | VINTAGE's per-note offsets: Helios's per-note VINTAGE (its LFO fade-in was LFO DELAY and its ENV>O2 SWEEP, both out since) |
 | Second core | Since 3.8, core 1 runs the reverb and part of the voices (`hal/fm1_cpu1.*`) |
 | Emulator | `web/sim` (WebAssembly via zig cc), host render |
 

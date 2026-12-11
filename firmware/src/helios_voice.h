@@ -38,7 +38,7 @@ enum {
     CP_AA, CP_AD, CP_AS, CP_AR,
     CP_GLIDE, CP_CHO_1,                         /* (the chorus's buttons in old bytes: an old preset's value
                                                  * there is not 1, so off) */
-    CP_LFO_SHAPE, CP_LFO_RATE, CP_LFO_DEPTH, CP_LFO_DELAY, CP_LFO_DEST, CP_ROT_BAL, CP_CHO_4,   /* the LFO (its PWM and AMP depths' bytes the rotary's):
+    CP_LFO_SHAPE, CP_LFO_RATE, CP_LFO_DEPTH, CP_OLD_LFO_DLY, CP_LFO_DEST, CP_ROT_BAL, CP_CHO_4,   /* the LFO (its PWM and AMP depths' bytes the rotary's):
                                                  * one DEPTH to one DEST (four depths, one shown at a time, confused:
                                                  * the author heard a depth set on another target) */
     CP_VEL_AMP, CP_VEL_FLT, CP_VINTAGE, CP_VOLUME,
@@ -65,9 +65,8 @@ enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH };      /* waves: the bits are OSC_SAW / 
 enum { CF_LP24, CF_LP12, CF_HP12 };            /* the filter: the ladder, the SVF's low-pass, its high-pass */
 enum { CFT_32, CFT_16, CFT_8, CFT_4 };          /* footage: 32' 16' 8' 4' = -24 -12 0 +12 semitones */
 enum { CL_TRI, CL_SAW, CL_RAMP, CL_SQR, CL_SH, CL_RND };
-enum { CD_PITCH, CD_CUT, CD_PWM, CD_PITCH2 };   /* the LFO's destinations: both pitches, the cutoff, the pulse width,
-                                                 * OSC2's pitch alone (a synced OSC2 swept: the lead's howl; it took AMP's
-                                                 * place, the tremolo's job, the author) */
+enum { CD_PITCH, CD_CUT, CD_PWM };             /* the LFO's destinations: both pitches, the cutoff, the pulse width
+                                                 * (AMP was the tremolo's job, PITCH 2 OSC2 alone: out, the author) */
 enum { CM_SINE, CM_CHOP, CM_SAW };              /* the tremolo's shapes: smooth, a hard square, a ramp (the level falls
                                                  * through the cycle and jumps back up: a pulse of attacks) */
 enum { CPT_45, CPT_90 };                        /* the phaser's types */
@@ -85,7 +84,7 @@ static const cv_patch_t CV_HELIOS = {{
     [CP_FA] = 0, [CP_FD] = 56, [CP_FS] = 36,
     [CP_AA] = 2, [CP_AD] = 58, [CP_AS] = 110, [CP_AR] = 56,
     [CP_GLIDE] = 0,
-    [CP_LFO_SHAPE] = CL_TRI, [CP_LFO_RATE] = 70, [CP_LFO_DEPTH] = 0, [CP_LFO_DELAY] = 0, [CP_LFO_DEST] = CD_PITCH,
+    [CP_LFO_SHAPE] = CL_TRI, [CP_LFO_RATE] = 70, [CP_LFO_DEPTH] = 0, [CP_LFO_DEST] = CD_PITCH,
     [CP_VEL_AMP] = 40, [CP_VEL_FLT] = 20, [CP_VINTAGE] = 30, [CP_VOLUME] = 112,
     [CP_DLY_TIME] = 91, [CP_DLY_FB] = 50, [CP_DLY_TONE] = 91, [CP_DLY_MIX] = 32,
     [CP_REV_SIZE] = 62, [CP_REV_CHAR] = 64, [CP_REV_MIX] = 36,
@@ -147,7 +146,6 @@ static const int16_t CV_VINT_CUT8 = -300;
 #define NV_CUT8 256                             /* +-1 semitone */
 #define NV_ENV 13                               /* +-10 %, /128 */
 static inline int32_t nv_draw(uint32_t *st, int32_t span) { return (int32_t)(xorshift(st) % (uint32_t)(2 * span + 1)) - span; }
-#define LFO_DLY_MAX 8268                        /* LFO DELAY at 127: 3 s in control blocks (16 frames, 0.363 ms) */
 static const int8_t CV_FOOT_SEMI[4] = {-24, -12, 0, 12};
 
 static struct {
@@ -171,8 +169,6 @@ static struct {
     uint32_t gate, vel, played;
     uint32_t rnd3;                              /* the notes' VINTAGE draws (their own, so the drifts and S+H keep theirs) */
     int32_t nv_tune[2], nv_cut, nv_env;         /* this note's VINTAGE draws, at VINTAGE 127 */
-    uint32_t lfo_blk;                           /* control blocks since the note started (LFO DELAY) */
-    int32_t lfo_fade;                           /* the LFO's share now, Q15 (LFO DELAY: none, then up) */
     int32_t pull[2];                            /* PULL: each oscillator's increment off by this (Q16) until its next
                                                  * wrap, set at the wrap by the other's level */
 } cv;
@@ -202,7 +198,6 @@ static void cv_init(void)
     cv.rnd1 = 0x12345678u + 0x9E3779B9u;
     cv.rnd2 = 0x2468ACF0u + 0x9E3779B9u;
     cv.rnd3 = 0x13579BDFu + 0x9E3779B9u;
-    cv.lfo_fade = 32767;
     cv.o1.ph = xorshift(&cv.rnd1);              /* free-running oscillators start anywhere */
     cv.o2.ph = xorshift(&cv.rnd2);
     cv.lfo_a = xorshift(&cv.rnd1);
@@ -287,8 +282,6 @@ static void cv_block(void)
             cv.nv_tune[1] = nv_draw(&cv.rnd3, NV_TUNE8);
             cv.nv_cut = nv_draw(&cv.rnd3, NV_CUT8);
             cv.nv_env = nv_draw(&cv.rnd3, NV_ENV);
-            cv.lfo_blk = 0;                     /* and LFO DELAY from its start */
-            cv.lfo_fade = pv[CP_LFO_DELAY] ? 0 : 32767;
         }
         cv_ui_note[0] = lo; cv_ui_note[1] = hi;
     }
@@ -309,11 +302,6 @@ static void cv_block(void)
     cv.lfo_ph += LFO_INC[pv[CP_LFO_RATE] & 127u];
     if (cv.lfo_ph < old) { cv.lfo_a = cv.lfo_b; cv.lfo_b = xorshift(&cv.rnd1); }
     lfo = cv_lfo_shape(cv.lfo_ph, pv[CP_LFO_SHAPE]);
-    if (cv.lfo_fade < 32767) {                  /* LFO DELAY (OberVave's lfo_fade): none for DELAY, then up over as long */
-        uint32_t dv = pv[CP_LFO_DELAY], dl = dv * dv * LFO_DLY_MAX / 16129u;
-        if (cv.lfo_blk >= dl) cv.lfo_fade = clampi(cv.lfo_fade + 32767 / (int32_t)(dl + 1u) + 1, 0, 32767);
-        cv.lfo_blk++;
-    }
 
     /* vintage: a slow random walk on each oscillator's pitch */
     cv.drift[0] += (int32_t)(xorshift(&cv.rnd1) & 31u) - 16;
@@ -322,14 +310,13 @@ static void cv_block(void)
     cv.drift[1] -= cv.drift[1] >> 11;
 
     /* pitch, Q8 semitones: the gliding base, then the offsets */
-    d = cv_bend8 + ((lfo * (int32_t)cv_mod * 4) >> 15);   /* the mod wheel's vibrato (a hand's: no LFO DELAY) */
-    lfo = (lfo * cv.lfo_fade) >> 15;
+    d = cv_bend8 + ((lfo * (int32_t)cv_mod * 4) >> 15);   /* the mod wheel's vibrato */
     ld = (int32_t)pv[CP_LFO_DEPTH] * (int32_t)pv[CP_LFO_DEPTH] >> 7;   /* the depth, squared (fine where it is little) */
     dest = pv[CP_LFO_DEST];
-    lfo_to = dest == CD_PITCH || dest == CD_PITCH2 ? (lfo * ld * 24) >> 15 : 0;
+    lfo_to = dest == CD_PITCH ? (lfo * ld * 24) >> 15 : 0;
     p1 = (cv.pitch16[0] >> 8) + d + CV_FOOT_SEMI[pv[CP_O1_FOOT] & 3u] * 256
        + ((CV_VINT_TUNE8[0] * vint) >> 7) + ((cv.drift[0] * vint) >> 10) + ((cv.nv_tune[0] * vint) >> 7)
-       + (dest == CD_PITCH ? lfo_to : 0);
+       + lfo_to;
     p2 = (cv.pitch16[1] >> 8) + d + CV_FOOT_SEMI[pv[CP_O2_FOOT] & 3u] * 256 + ((int32_t)pv[CP_O2_FINE] - 64) * 2
        + ((CV_VINT_TUNE8[1] * vint) >> 7) + ((cv.drift[1] * vint) >> 10) + ((cv.nv_tune[1] * vint) >> 7)
        + lfo_to;

@@ -15,17 +15,19 @@ own history is in Dinghy's changelog.
   0.1, nearly) the voice is as before. It takes the chorus's old MODE byte.
 - The factory SYNC LEAD is out: its OSC2, synced at 4′, squealed like a ring modulator on high notes. CROSS MOD,
   DRONE and THROW LEAD move up to 04–06; a bank that stored SYNC LEAD keeps it.
-- LFO DLY (GLIDE NOISE, K3): on a note from silence the LFO waits, then fades in (up to 3 s), as a singer's vibrato.
-- The LFO's TARGET AMP is now PITCH 2, OSC2 alone (AMP was the tremolo again). An older preset with the LFO on AMP
-  moves OSC2's pitch instead.
+- The LFO's TARGET AMP is out (it was the tremolo again): an older preset with the LFO on AMP plays it on PITCH.
 - VINTAGE also makes every note a little different: its tuning, cutoff and envelope times move a touch from note to
   note (at 0 nothing changes).
 - FILTER (CHARACTER) has a third type, HP: the 12 dB filter's high-pass.
-- MASTER, FX's third page: a DJ filter (low-pass left, high-pass right, off in the middle), a drive (warmer and
-  denser at an even level) and a compressor with a MIX (the dry signal blended back in, so the attacks stay) on the
-  whole output. Settings, not a preset's (settings version 9).
-  Its page is a prism: the output's spectrum fanned out into rays, the filter darkening the ones it cuts, the
-  compressor closing shutters on the beam at every hit, the light it stops splashing off them in sparks.
+- MASTER, FX's third page: K1 a DJ filter (low-pass left, high-pass right, off in the middle), K2 a drive (warmer
+  and denser at an even level), K3 a compressor and K4 its MIX (the dry signal blended back in, so the attacks stay)
+  on the whole output. Settings, not a preset's (settings version 9).
+  Its page is a prism: the output's spectrum fanned out into rays, the filter darkening the ones it cuts, the drive
+  heating the sun, the compressor closing shutters on the beam at every hit, the light it stops splashing off them in
+  sparks, MIX turning the shutters to glass that lets the dry light through.
+- Every knob now shows on its page's picture: PULL (two oscillators drawn together), the LFO's TARGET (what it moves,
+  moving), the rotary's DRIVE (ragged sound arcs), DETUNE (the beat's outline), KEY TRK and, on the SMK-37, VEL CUT
+  and VEL AMP (a keyboard and two wedges under FILTER MOD's floor).
 - The hall runs on the chip's second core (OberVave's, after X0X and Melodee), leaving the first more room for the
   voice and its effects; GLOBAL shows its time. It sounds the same: the block it runs late is taken off its
   pre-delay. If the second core does not start, the first does the work as before.

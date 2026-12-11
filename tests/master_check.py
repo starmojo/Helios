@@ -22,9 +22,9 @@ import wave
 FS = 44100
 REL = ["50 btn 4", "80 enc 5 -127", "200 enc 5 90", "300 btn 8"]   # (ENV: AMP RELEASE to 90, a tail ~1 s; HOME)
 PAGE = ["3000 btn 8", "3060 btn 2", "3120 btn 2", "3180 btn 2"]   # (HOME, then FX three times: MASTER)
-TURNS = ["3300 enc 5 127", "6300 enc 5 -127", "6400 enc 2 -64", "8000 enc 2 127", "9600 enc 2 -63",   # (K4 COMP, K1 FILTER)
-         "11400 enc 3 127", "13500 enc 3 -127", "13550 enc 5 127", "13600 enc 4 -87",   # (K2 DRIVE, K3 MIX)
-         "15600 enc 5 -127", "15650 enc 4 87"]
+TURNS = ["3300 enc 4 127", "6300 enc 4 -127", "6400 enc 2 -64", "8000 enc 2 127", "9600 enc 2 -63",   # (K3 COMP, K1 FILTER)
+         "11400 enc 3 127", "13500 enc 3 -127", "13550 enc 4 127", "13600 enc 5 -87",   # (K2 DRIVE, K4 MIX)
+         "15600 enc 4 -127", "15650 enc 5 87"]
 NOTES = [("dry", 400, 127), ("comp", 3500, 127), ("low-pass", 6600, 127), ("high-pass", 8200, 127),
          ("off again", 9800, 127), ("drive", 11600, 127), ("mix", 13700, 127), ("all off", 15800, 127)]
 # (name, from ms, velocity)
