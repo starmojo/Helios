@@ -1407,7 +1407,7 @@ static void stage_master(void)
         {   /* DRIVE: the sun hotter, larger and in a corona of rays as long as the drive, flickering */
             int32_t dv = set.m_drive, r = 7 + dv * 3 / 127;
             if (dv) for (j = 0; j < 12; j++) {
-                uint32_t a = (uint32_t)j * 0x15555555u + t * 0x00040000u;
+                uint32_t a = (uint32_t)j * 0x15555555u + (t << 18);   /* (a slow turn) */
                 int32_t len = r + 2 + dv * 3 / 127 + (int32_t)(hash32((uint32_t)j * 7919u + t / 90u) & 1u);
                 cv_line(16 + cs(a, r + 2), PR_CY + sn(a, r + 2), 16 + cs(a, len), PR_CY + sn(a, len),
                         mix565(C_GROUND, C_GILT, 6u + (uint32_t)dv * 10u / 127u));
