@@ -73,7 +73,7 @@ you switch away.
          NOISE ─┘                       ▲        ▲
                             filter envelope    amp envelope
 
-          LFO ─► pitch, cutoff, pulse width or level
+          LFO ─► pitch, cutoff or pulse width
 ```
 
 One voice: the filter, the amplifier and their envelopes are shared by both oscillators, as on a paraphonic analog
@@ -106,7 +106,7 @@ synth. The pages and their knobs, in the order of the signal:
 | PHASER (LFO) | RATE, TYPE, SCRIPT, AMOUNT (K4) | After the MXR Phase 95: TYPE 45 (two stages, one notch: gentle) or 90 (four, two notches: deeper); SCRIPT ON the early script-logo pedal (no feedback, smooth), OFF the block-logo one (feedback: deeper notches, ringing peaks). AMOUNT the blend and the sweep's width together, from a breath to the whole effect. |
 | TREMOLO (LFO) | RATE, SHAPE, HARMONIC, DEPTH | 0.5–20 Hz; SINE, CHOP (on, off) or SAW (the level falls and jumps back up); HARMONIC on: the lows and the highs pulse against each other, as in the old brown amps, so the tone moves more than the level; how deep. |
 | ROTARY (LFO) | SPEED, BALANCE, DRIVE, AMOUNT (K4) | A Leslie: setBfree's, as [setBfree-fm1](https://github.com/R-Jeb/setBfree-fm1) runs it on this chip. A horn for the treble and a drum for the bass turn in front of two mics; the swirl, the swell and the shimmer come from their distance to each mic, the horn's beam and the cabinet's reflections. SPEED turns the horn from 0.5 to 8 Hz (setBfree's slow 0.67 Hz near the start, its fast 7.06 Hz near the end), and it spins up and down to it as a real one would. BALANCE is horn against drum, EVEN in the middle. DRIVE pushes the cabinet's amp into a warm overdrive without making it louder. AMOUNT is how much of it you hear: at 127 the Leslie alone. The Doppler, reflections and spin times are setBfree's. |
-| ECHO (FX) | TIME, REPEATS, TONE, MIX | A mono lo-fi echo of up to ~740 ms: each repeat darker, thinner and grittier, with a little wow and flutter. Turning TIME bends the repeats' pitch like a tape motor. |
+| ECHO (FX) | TIME, REPEATS, TONE, MIX | A mono lo-fi echo of 10 ms to 1.5 s: each repeat darker, thinner and grittier, with a little wow and flutter. Turning TIME bends the repeats' pitch like a tape motor. |
 | HALL REVERB (FX) | SIZE, AIR, MIX (K4) | A warm hall: decay 0.9–9.4 s; AIR from dark and still to bright and alive (the damping and the tail's sway together); the blend. |
 | MASTER (FX) | FILTER, DRIVE, COMP, MIX | The whole output, echo and hall too; settings, not part of a preset, so they stay when you change sounds. FILTER: a DJ filter, OFF in the middle, turn left for a low-pass down to ~55 Hz, right for a high-pass up to ~6 kHz. DRIVE: saturation; OFF is the sound as it was, up it gets warmer and denser at an even level. COMP: a compressor; up, quiet tails come up and the sound gets denser. MIX: how much of the compressed sound, the rest dry: below 100 % the attacks stay as played. |
 | ARPEGGIATOR (ARP) | MODE, RATE, OCTAVES, GATE | UP, DOWN, UP+DN, RANDOM or PLAYED; 1/4 to 1/32 of the tempo (or of a MIDI clock); 1–4 octaves; the step's length, from staccato to tied. |
@@ -122,8 +122,9 @@ CROSS MOD, DRONE, THROW LEAD.
 - An edited sound shows `*` after its name on HOME. Edits that were not stored are lost at power-off.
 - MIDI program change *n* loads preset *n* + 1.
 
-A preset holds the whole sound. The octave, MIDI channel, tempo, the arpeggiator's settings, the backlight and the
-scale guide are settings: they stay as they are when a preset loads.
+A preset holds the whole sound. The octave, MIDI channel, tempo, the arpeggiator's settings, MASTER, the output,
+what REC does, the backlight and the scale guide are settings: they stay as they are when a preset loads, and are
+kept at power-off once the FM-1 has been silent for 2 s after the last change.
 
 ## MIDI and audio
 
