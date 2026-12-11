@@ -1,15 +1,17 @@
 # Release
 
-Helios runs on an FM-1 (installed with `tools/fm1_install.py` and played). Everything in the specifications is built and passes the host tests (`sh tests/run_tests.sh`). The first release, 0.1, waits for the checks below.
+Helios runs on an FM-1 (installed with `tools/fm1_install.py` and played). Everything in the specifications is built and passes the host tests (`sh tests/run_tests.sh`). 0.1 is released (2026-12-11), a beta.
 
-## Before 0.1
+## Not checked on a device
 
-- **On a physical FM-1, in order:** install; play; save, power cycle and reload; back up and restore; USB rescue; return to stock firmware.
+Released without these (the author's call for a beta); each is worth doing before the next release:
+
+- **On a physical FM-1:** save, power cycle and reload; back up and restore; USB rescue; return to stock firmware.
 - **The Firmware Hub:** install from V15 and from another firmware, leave again, an interrupted update.
 - **Sound:** the [voice validation](voice.md#validation) phrases against the Erebus reference, by ear.
-- **CPU:** GLOBAL's audio time under 2900 µs (half of the 5.8 ms block) with everything on and a chord held. The hall's tank runs on the second core (`hal/fm1_cpu1.*`, as OberVave does); the next to move there, if needed, is the rotary.
+- **CPU:** the second core runs on the device (GLOBAL does not say ONE CORE); GLOBAL's audio time with everything on and a chord held, under 2900 µs (half of the 5.8 ms block), not yet read. The next to move to the second core, if needed, is the rotary.
 - **Screen:** the [stage UI](stage-ui.md#hardware-validation) and [screen](screen.md#validation) checks on the device, the colours on a newer panel.
-- **SMK-37:** its packages have not run on a keyboard.
+- **SMK-37:** its packages have not run on a keyboard (the release notes say so).
 
 A tag `vX.Y` on GitHub builds, tests and publishes the packages (`.github/workflows/release.yml` hands it to the Firmware Hub's shared workflow `zvenson/fm1-build@v1`, which builds, tests, attests and releases `helios-X.Y*.fwsc`, so the hub can show "Built from source on GitHub"); the release's notes are the CHANGELOG's `## Helios X.Y – date` section. `fmhub.json` and `docs/card.png` are the hub's card; the `verify` code comes with the submission.
 

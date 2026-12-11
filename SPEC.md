@@ -28,7 +28,7 @@ tests/                        host tests: tests/run_tests.sh runs them all
 - [Screen](specs/screen.md) — visual language (gold on black), the sun on HOME, the page graphs, the strip and the settings.
 - [Presets](specs/presets.md) — the bank of 32 sounds, SAVE and the browser on SEL, the stored format.
 - [Sources](specs/sources.md) — where each part comes from (OberVave, Meldream, Terracotta, others) and their licences.
-- [Release](specs/roadmap.md) — identity, the checks before the first release, open risks.
+- [Release](specs/roadmap.md) — identity, the checks not yet done on a device, open risks.
 
 Research (proposals): [nonlinear oscillator interaction](docs/research/nonlinear-interaction.md), [a paraphonic voice of its own](docs/research/paraphonic-voice.md).
 
