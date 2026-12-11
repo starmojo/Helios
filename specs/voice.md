@@ -16,7 +16,7 @@ Every knob moves the sound over its whole turn. Helios has few knobs, and each o
 - not put more than 15 % of its change into the **first step**, 0 → 1 (a first step that is the whole effect leaves the rest of the turn useless);
 - **spread** 10 % to 90 % of its change over 60 values or more. The envelopes' times are exempt: over most of their turn they act within one 46 ms frame (a click or a softness the band levels do not show).
 
-A choice (a wave, a shape, the slope) has its options 1.5 dB or more apart. A knob that fails is reshaped or removed. Removed so far: the filter envelope's own release (0.3 dB under the amp's), the second glide, the drive's SAG (1.2 dB), the hall's MOTION (folded into AIR), the chorus's and phaser's MIX (into AMOUNT), the tremolo's SPREAD (for HARMONIC, the author). The tremolo's SAW, once out, is back (1.9 dB from SINE and CHOP).
+A choice (a wave, a shape, the slope) has its options 1.5 dB or more apart. A knob that fails is reshaped or removed. Removed so far: the filter envelope's own release (0.3 dB under the amp's), the drive's SAG (1.2 dB), the hall's MOTION (folded into AIR), the chorus's and phaser's MIX (into AMOUNT), the tremolo's SPREAD (for HARMONIC, the author). The tremolo's SAW, once out, is back (1.9 dB from SINE and CHOP). The second glide, once out, is back as GLIDE 2 (the author: under HOLD the bass and the melody glide apart; 10.7 dB reach).
 
 ## Character
 
@@ -32,7 +32,7 @@ Helios is an Erebus: the voice must be **fat** on its own and **cut through a mi
 - With HOLD and no arpeggiator, OSC1's bass stays pinned and OSC2 takes the latest note other than the bass, even if it is below the bass. A latched bass or melody struck again ends when its key is released; until a new bass is struck, the remaining notes follow the rule for no HOLD. The shared envelopes remain legato. See [Stage UI](stage-ui.md#gestures).
 - The envelopes start on the first key and release after the last key is lifted. A new key while others are held does not retrigger them (legato).
 - Keys, USB MIDI and TRS MIDI share one held-note stack. Sustain (CC 64) and HOLD keep released notes in the stack.
-- Glide applies to each oscillator's own target, so a paraphonic interval glides as two lines. Footage and detune are offsets applied on top of the gliding base pitch, so a new note never dips. A glide starts from where the oscillator is, also after a release.
+- Each oscillator has its own glide, GLIDE 1 and GLIDE 2, toward its own target, so a paraphonic interval glides as two lines, each at its own time (CC 5 sets both). Footage and detune are offsets applied on top of the gliding base pitch, so a new note never dips. A glide starts from where the oscillator is, also after a release.
 - All notes off empties the stack in order with the other note events: a key struck after it still plays.
 - Key tracking follows the middle of the two oscillators' gliding pitches.
 
@@ -40,7 +40,7 @@ Implemented in `firmware/src/helios_notes.h` (the stack, a ring from the main lo
 
 ## Oscillators
 
-PolyBLEP saw and pulse (OberVave's), each oscillator OFF, SAW, PULSE or BOTH (saw + pulse). One pulse width for both (WIDTH, EDIT). Footage 32′ 16′ 8′ 4′ on PRESETS (OSC1) and ALGORITHM (OSC2). OSC2: DETUNE ±50 cents (CHARACTER), hard sync to OSC1 (SEQ), the noise on its side of the mix. X-MOD: OSC2 modulates OSC1's frequency (linear FM), with the phase step limited below Nyquist at extreme pitches. VINTAGE: each oscillator's slow drift and fixed offset, and a small cutoff offset; and every note struck from silence is a little different, as on an analog synth whose parts never sit still: its own draw of up to ±4 cents on each oscillator, ±1 semitone on the cutoff and ±10 % on the envelopes' times, all scaled by VINTAGE (at 0 none, bit for bit as before). A legato note keeps the draw. The draws come from a generator of their own, so the noise and the drifts are not moved by them, and a render on the host repeats exactly. BLEND: 0 OSC1 alone, 64 both at full level, 127 OSC2 alone. HOME's PITCH bends both by up to ±12 semitones (64 steps, eased over ~45 ms), added to MIDI's bend and the SMK-37's wheel; it is not part of a preset.
+PolyBLEP saw and pulse (OberVave's), each oscillator OFF, SAW, PULSE or BOTH (saw + pulse). One pulse width for both (WIDTH, EDIT). Footage 32′ 16′ 8′ 4′ on PRESETS (OSC1) and ALGORITHM (OSC2). OSC2: DETUNE ±50 cents (CHARACTER), hard sync to OSC1 (SEQ), the noise on its side of the mix. The noise is WHITE or PINK (COLOR, GLIDE NOISE): PINK is the white through Paul Kellet's three-pole economy filter (−3 dB an octave), scaled to the white's RMS, so COLOR changes the hiss's colour, not its level (1.9 dB apart in the knob check). X-MOD: OSC2 modulates OSC1's frequency (linear FM), with the phase step limited below Nyquist at extreme pitches. VINTAGE: each oscillator's slow drift and fixed offset, and a small cutoff offset; and every note struck from silence is a little different, as on an analog synth whose parts never sit still: its own draw of up to ±4 cents on each oscillator, ±1 semitone on the cutoff and ±10 % on the envelopes' times, all scaled by VINTAGE (at 0 none, bit for bit as before). A legato note keeps the draw. The draws come from a generator of their own, so the noise and the drifts are not moved by them, and a render on the host repeats exactly. BLEND: 0 OSC1 alone, 64 both at full level, 127 OSC2 alone. HOME's PITCH bends both by up to ±12 semitones (64 steps, eased over ~45 ms), added to MIDI's bend and the SMK-37's wheel; it is not part of a preset.
 
 ## Drive stage
 
@@ -110,8 +110,8 @@ Implemented in `firmware/src/helios_arp.h` (pure C, run by `cv_block` in the aud
 | --- | --- |
 | OSC1 | Wave (off, saw, pulse, both), pulse width, footage 32′ 16′ 8′ 4′ |
 | OSC2 | Wave, footage, detune ±50 cents, hard sync to OSC1, X-MOD into OSC1 |
-| Both | Glide |
-| Mixer | Blend, noise, VINTAGE |
+| Both | Glide (one each: GLIDE 1, GLIDE 2) |
+| Mixer | Blend, noise (white or pink), VINTAGE |
 | Drive (HARMONICS) | Drive ×1–×16, bias, pull |
 | Filter | Type (24 dB, 12 dB, HP), cutoff, resonance, envelope amount (±63), key tracking, velocity (SMK-37) |
 | Filter envelope | Attack, decay, sustain (the release: the amp's) |
@@ -126,7 +126,7 @@ A preset stores every parameter in this table ([Presets](presets.md)); MASTER's 
 ## Implementation notes
 
 - Fixed point only: no `float`, no 64-bit division ([chip rules](../docs/RULES.md)). The audio block is 5.8 ms; voice and effects stay under half of it. GLOBAL shows the worst block of the last 2 s in µs (red over 2900).
-- The engine is OberVave 3.8's: its DSP blocks (`helios_dsp.h` from `obv_dsp.h`; Helios changed the ladder's input and output gains and added the drive curve) and its voice arithmetic reduced to one voice with two pitches, two glides (one time) and two drifts. The tables are generated by `tools/gen_tables.py`.
+- The engine is OberVave 3.8's: its DSP blocks (`helios_dsp.h` from `obv_dsp.h`; Helios changed the ladder's input and output gains and added the drive curve) and its voice arithmetic reduced to one voice with two pitches, two glides (each its own time) and two drifts. The tables are generated by `tools/gen_tables.py`.
 - On the host, `app_audio` costs ~1330 x86 instructions a sample for HeliOS with two keys (`valgrind --tool=callgrind --toggle-collect='app_audio*'`). Chorus and phaser at full amount add ~365, the rotary with DRIVE ~750 (everything on, two keys: ~2160; the device's time is not yet measured: setBfree-fm1 measures its Leslie at ~1580 µs a 256-frame block on the device, more than half Helios's target of 2900 µs alone); at amount 0 they cost nothing. The hall's tank runs on the second core (`hal/fm1_cpu1.*`, X0X's HAL as OberVave 3.8 carries it): started at power-on and proved with a job, it takes the tank over the last block's send while core 0 makes the voice and the other effects, so the hall sounds one block (5.8 ms) later, taken off its pre-delay (20 ms in all, as before). With no second core (the SMK-37, the host, or it did not answer or timed out) core 0 runs the same job at the same place: the same sound. GLOBAL shows the second core's time (`2ND CORE … US`) or `ONE CORE`. The device's times with the second core are not yet measured.
 
 ## Factory sound

@@ -79,8 +79,10 @@ P = {
     "WAVE 2": (EDIT, 1, 2, 4, []),
     "WIDTH": (EDIT, 1, 3, 0, []),
     "BLEND": (EDIT, 1, 4, 0, []),
-    "GLIDE": (EDIT, 3, 1, 0, []),
-    "NOISE": (EDIT, 3, 2, 0, []),
+    "GLIDE 1": (EDIT, 3, 1, 0, []),
+    "GLIDE 2": (EDIT, 3, 2, 0, []),
+    "NOISE COLOR": (EDIT, 3, 3, 2, [(EDIT, 3, 4, 64)]),   # (heard as far as the noise's level lets it be)
+    "NOISE": (EDIT, 3, 4, 0, []),
     "DRIVE": (EDIT, 4, 1, 0, []),
     "BIAS": (EDIT, 4, 2, 0, [(EDIT, 4, 1, 64)]),   # (the tilt shows through a curve that bends)
     "PULL": (EDIT, 4, 3, 0, [(EDIT, 1, 2, 1, 4)]),   # (OSC2 a saw: its octave below OSC1 beats, and locks)

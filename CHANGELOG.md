@@ -6,6 +6,15 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Helios 0.4 – 2026-12-11
+
+- CHARACTER: four signs, each over its knob: the filter's response, OSC1 bent by X-MOD, VINTAGE's wander, DETUNE's two
+  threads crossing.
+- GLIDE NOISE: GLIDE1 and GLIDE2, one glide per oscillator (CC 5 sets both); COLOR picks WHITE or PINK noise at the
+  same level. Older presets keep their sound: OSC2 glides as OSC1, the noise stays white.
+- OSCILLATORS: the waves run to the left as on a scope, slowed down, instead of a phase marker that flickered. On one
+  note the two keep their true phase against each other, so DETUNE drifts them and a PULL lock holds them still.
+
 ## Helios 0.3 – 2026-12-11
 
 - HOLD: striking the latched bass or melody again lets it go when the key is released, so the bass moves without

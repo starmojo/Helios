@@ -12,7 +12,7 @@ the effects are stars.
 
 <p align="center"><img src="docs/helios.png" width="240" alt="Helios's HOME screen: a gold sun with its corona, the filter's moon over it, two planets on their orbits, two stars for the echo and the hall, four knobs below"></p>
 
-> **Status: beta (0.3).** Helios runs on the FM-1. The SMK-37 packages are built and checked on a computer but not yet
+> **Status: beta (0.4).** Helios runs on the FM-1. The SMK-37 packages are built and checked on a computer but not yet
 > tried on a keyboard. The sound and the controls may still change, and a later release may not read this one's
 > presets. Installing firmware is at your own risk; the way back is always open (see [Install](#install)).
 
@@ -22,7 +22,7 @@ Take `helios-X.Y.fwsc` from the [releases](https://github.com/starmojo/Helios/re
 [FM-1 Firmware Hub](https://thefirmwarehub.com) in Chrome or Edge, or with Python over USB:
 
 ```sh
-python3 tools/fm1_install.py helios-0.3.fwsc     # asks before it writes, restarts into Helios
+python3 tools/fm1_install.py helios-0.4.fwsc     # asks before it writes, restarts into Helios
 python3 tools/fm1_install.py --info              # what runs on the connected FM-1
 ```
 
@@ -88,8 +88,9 @@ synth. The pages and their knobs, in the order of the signal:
 | | X-MOD | OSC2 modulates OSC1's frequency: bells, growl, clang. |
 | | VINTAGE | Each oscillator's slow drift and its own small mistuning, as on old analog oscillators; and every note is a little different: its tuning, its brightness and its envelopes' times move a touch from note to note. |
 | | DETUNE | OSC2 against OSC1, ±50 cents. |
-| GLIDE NOISE (EDIT) | GLIDE | The glide, OFF or 5 ms – 5 s. In a two-key interval each line glides on its own. |
-| | NOISE | White noise into the mix. |
+| GLIDE NOISE (EDIT) | GLIDE1, GLIDE2 | Each oscillator's glide, OFF or 5 ms – 5 s. In a two-key interval each line glides on its own, at its own time: under HOLD the bass can drift slowly while the melody snaps. |
+| | COLOR | The noise: WHITE (bright hiss) or PINK (darker, rumbling), at the same level. |
+| | NOISE | The noise's level in the mix. |
 | HARMONICS (EDIT) | DRIVE | The gain into the saturation before the filter, ×1–×16. The two oscillators meet there, so an interval grows sum and difference tones. |
 | | BIAS | Tilts the saturation's curve: even harmonics come in, and with them the interval's root below the chord. |
 | | PULL | The oscillators pull each other, as analog ones on one power supply do. Near a unison or an octave they lock into one tone; a little apart, they beat slower and unevenly, holding in phase and then slipping. 0: they run free. |
@@ -129,7 +130,7 @@ kept at power-off once the FM-1 has been silent for 2 s after the last change.
 ## MIDI and audio
 
 MIDI over USB and the TRS jack: notes, pitch bend, mod wheel (vibrato), sustain pedal, CC 7 volume, CC 74 cutoff,
-CC 71 resonance, CC 5 glide, program change, and the MIDI clock (GLOBAL's SYNC: the tempo and the arpeggiator follow
+CC 71 resonance, CC 5 both glides, program change, and the MIDI clock (GLOBAL's SYNC: the tempo and the arpeggiator follow
 it). The FM-1 is also a USB audio input to record from.
 
 ## Try it in the browser

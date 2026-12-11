@@ -38,9 +38,11 @@ enum {
     CP_AA, CP_AD, CP_AS, CP_AR,
     CP_GLIDE, CP_CHO_1,                         /* (the chorus's buttons in old bytes: an old preset's value
                                                  * there is not 1, so off) */
-    CP_LFO_SHAPE, CP_LFO_RATE, CP_LFO_DEPTH, CP_OLD_LFO_DLY, CP_LFO_DEST, CP_ROT_BAL, CP_CHO_4,   /* the LFO (its PWM and AMP depths' bytes the rotary's):
+    CP_LFO_SHAPE, CP_LFO_RATE, CP_LFO_DEPTH, CP_GLIDE2, CP_LFO_DEST, CP_ROT_BAL, CP_CHO_4,   /* the LFO (its PWM and AMP depths' bytes the rotary's):
                                                  * one DEPTH to one DEST (four depths, one shown at a time, confused:
-                                                 * the author heard a depth set on another target) */
+                                                 * the author heard a depth set on another target); GLIDE2: OSC2's
+                                                 * own glide, in the LFO's delay's old byte (stored + 1, so an older
+                                                 * preset's 0 glides OSC2 as OSC1: pre_val) */
     CP_VEL_AMP, CP_VEL_FLT, CP_VINTAGE, CP_VOLUME,
     CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX,   /* the echo (helios_fx.h) */
     CP_REV_SIZE, CP_REV_CHAR, CP_REV_MIX,       /* the hall (helios_hall.h); CHAR: its damping and its sway together */
@@ -56,9 +58,10 @@ enum {
     CP_BIAS, CP_CHO_2,                          /* the drive stage's asymmetry */
     CP_PHS_TYPE,                                /* the phaser's stages: 45 (two) or 90 (four) */
     CP_ROT_SPEED, CP_ROT_AMT,                   /* the rotary (helios_mod.h): its speed (0.5 .. 8 Hz), AMOUNT; */
-    CP_OLD_ROT_RATE, CP_ROT_DRIVE,              /* its amp's overdrive (the 64 bytes of a
-                                                 * preset are full now: the next parameter takes a CP_OLD_* byte (six
-                                                 * are free) or a new bank format) */
+    CP_NOISE_TYPE, CP_ROT_DRIVE,                /* the noise's colour (WHITE 0, so an older preset's 0 is
+                                                 * the white it had; the rotary's old rate byte); its amp's overdrive
+                                                 * (the 64 bytes of a preset are full now: the next parameter takes a
+                                                 * CP_OLD_* byte (four are free) or a new bank format) */
     NCP
 };
 enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH };      /* waves: the bits are OSC_SAW / OSC_PLS (helios_dsp.h) */
@@ -70,6 +73,7 @@ enum { CD_PITCH, CD_CUT, CD_PWM };             /* the LFO's destinations: both p
 enum { CM_SINE, CM_CHOP, CM_SAW };              /* the tremolo's shapes: smooth, a hard square, a ramp (the level falls
                                                  * through the cycle and jumps back up: a pulse of attacks) */
 enum { CPT_45, CPT_90 };                        /* the phaser's types */
+enum { CNZ_WHITE, CNZ_PINK };                   /* the noise's colours: flat, or -3 dB an octave */
 
 typedef struct { uint8_t v[NCP]; char name[11]; } cv_patch_t;
 
@@ -83,7 +87,7 @@ static const cv_patch_t CV_HELIOS = {{
     [CP_FTYPE] = CF_LP24, [CP_CUTOFF] = 80, [CP_RESO] = 30, [CP_FENV_AMT] = 86, [CP_KEYTRK] = 64,
     [CP_FA] = 0, [CP_FD] = 56, [CP_FS] = 36,
     [CP_AA] = 2, [CP_AD] = 58, [CP_AS] = 110, [CP_AR] = 56,
-    [CP_GLIDE] = 0,
+    [CP_GLIDE] = 0, [CP_GLIDE2] = 0, [CP_NOISE_TYPE] = CNZ_WHITE,
     [CP_LFO_SHAPE] = CL_TRI, [CP_LFO_RATE] = 70, [CP_LFO_DEPTH] = 0, [CP_LFO_DEST] = CD_PITCH,
     [CP_VEL_AMP] = 40, [CP_VEL_FLT] = 20, [CP_VINTAGE] = 30, [CP_VOLUME] = 112,
     [CP_DLY_TIME] = 63, [CP_DLY_FB] = 50, [CP_DLY_TONE] = 91, [CP_DLY_MIX] = 32,
@@ -169,6 +173,7 @@ static struct {
     uint32_t gate, vel, played;
     uint32_t rnd3;                              /* the notes' VINTAGE draws (their own, so the drifts and S+H keep theirs) */
     int32_t nv_tune[2], nv_cut, nv_env;         /* this note's VINTAGE draws, at VINTAGE 127 */
+    int32_t pink[3];                            /* the pink noise's three filters (Paul Kellet's economy one) */
     int32_t pull[2];                            /* PULL: each oscillator's increment off by this (Q16) until its next
                                                  * wrap, set at the wrap by the other's level */
 } cv;
@@ -273,10 +278,8 @@ static void cv_block(void)
         cv.target16[1] = (int32_t)hi << 16;
         if (!cv.gate) {
             cv.vel = src->vel[src->n - 1u];
-            if (!cv.played || !pv[CP_GLIDE]) {  /* (a glide starts where it was) */
-                cv.pitch16[0] = cv.target16[0];
-                cv.pitch16[1] = cv.target16[1];
-            }
+            if (!cv.played || !pv[CP_GLIDE]) cv.pitch16[0] = cv.target16[0];   /* (a glide starts where it was) */
+            if (!cv.played || !pv[CP_GLIDE2]) cv.pitch16[1] = cv.target16[1];
             cv.played = 1;
             cv.nv_tune[0] = nv_draw(&cv.rnd3, NV_TUNE8);   /* a note from silence: its own VINTAGE */
             cv.nv_tune[1] = nv_draw(&cv.rnd3, NV_TUNE8);
@@ -288,7 +291,7 @@ static void cv_block(void)
     cv.gate = n != 0;
     cv_ui_n = cv_arp.on ? cv_held.n : n;
     cv_glide(0, pv[CP_GLIDE] ? GLIDE_K[pv[CP_GLIDE]] : 0u);
-    cv_glide(1, pv[CP_GLIDE] ? GLIDE_K[pv[CP_GLIDE]] : 0u);
+    cv_glide(1, pv[CP_GLIDE2] ? GLIDE_K[pv[CP_GLIDE2]] : 0u);
 
     sus_f = pv[CP_FS] * (ENV_ONE / 127);
     sus_a = pv[CP_AS] * (ENV_ONE / 127);
@@ -383,7 +386,7 @@ static void cv_render_block(int32_t *out)
     uint32_t xq = (uint32_t)((pv[CP_XMOD] * pv[CP_XMOD]) >> 7);
     int32_t amp0 = cv.amp0, da = cv.amp1 - cv.amp0, o2n = cv.o2.prev;
     int32_t l1 = cv_lvl1(pv[CP_MIX]), l2 = cv_lvl2(pv[CP_MIX]);
-    int32_t ln = (pv[CP_NOISE] * pv[CP_NOISE]) >> 7, dr = pv[CP_DRIVE];
+    int32_t ln = (pv[CP_NOISE] * pv[CP_NOISE]) >> 7, dr = pv[CP_DRIVE], pink = pv[CP_NOISE_TYPE] == CNZ_PINK;
     int32_t drv = 4096 + (dr * dr * 15 * 4096 / 16129);   /* 1 .. 16 into the drive stage */
     int32_t beta = cv.beta, tb = cv.tb, comp = cv.comp, pk = cv.pk;
     int32_t hw1 = (w1 & OSC_SAW ? -65536 : 0) + (w1 & OSC_PLS ? -65536 : 0);
@@ -421,7 +424,18 @@ static void cv_render_block(int32_t *out)
         }
         {                                       /* the drive stage: DRIVE's gain, the curve(s), never a hard clip */
             int32_t m1 = s1 * l1, m2 = s2 * l2, u, a, yd;
-            if (ln) m2 += ((int32_t)(xorshift(&cv.rnd1) >> 16) - 32768) * ln;   /* (the noise on OSC2's side) */
+            if (ln) {                           /* (the noise on OSC2's side) */
+                int32_t w = (int32_t)(xorshift(&cv.rnd1) >> 16) - 32768;
+                if (pink) {                     /* Kellet's economy pink (three one-poles, Q15), x 11/32: as loud as
+                                                 * the white (RMS, host-measured 2.97 x before) */
+                    int32_t *b = cv.pink;
+                    b[0] += ((w * 3246) >> 15) - ((b[0] * 77) >> 15);
+                    b[1] += ((w * 9716) >> 15) - ((b[1] * 1212) >> 15);
+                    b[2] += ((w * 34494) >> 15) - ((b[2] * 14090) >> 15);
+                    w = ((b[0] + b[1] + b[2] + ((w * 6056) >> 15)) * 11) >> 5;
+                }
+                m2 += w * ln;
+            }
             u = (((((m1 + m2) >> 10) * drv) >> 9) * 85) >> 8;   /* Q15 of the curve: 1.0 = 98304 at the mixer x the gain */
             a = u < 0 ? -u : u;
             if (a > pk) pk = a;

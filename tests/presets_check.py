@@ -13,10 +13,10 @@ WANT = [                                          # (what the output must hold, 
     r"^ *14[0-9][0-9] ms  SAVED 01 HeliOS: preset 1 cutoff 50",   # (held 0.8 s: not at the press)
     r"blob 0 saved",
     r"SAVED 03 HeliOS: preset 3 cutoff 60",
-    r"LOADED 01 HeliOS: preset 1 cutoff 50",
+    r"LOADED 01 HeliOS: preset 1 cutoff 50 glide2 40",
     r"settings 0 saved",
     r"EMPTY 20 ---: preset 1 cutoff 50",
-    r"boot: preset 1 cutoff 50",
+    r"boot: preset 1 cutoff 50 glide2 40",
     r"LOADED 03 HeliOS: preset 3 cutoff 60",
     r"SAVED 04 IeliOS: preset 4 cutoff 60",
 ]

@@ -4,6 +4,8 @@
 # CUTOFF down to 50: edited (*); SAVE held 1 s: into its own preset, 01; then a short tap opens the name page,
 # a second one closes it (neither stores)
 300 enc 2 -30
+# CC 5: both glides 40 (GLIDE2 is stored + 1: it must come back as 40)
+350 midi 0xB0 5 40
 400 shot
 600 btndown 9
 1000 shot
