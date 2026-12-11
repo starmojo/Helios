@@ -3,13 +3,14 @@
  * Copyright (C) 2026 illuminus5 (Skiff: the idea, a loader that draws, its 5 x 7 letters and the order of things) */
 /* The update loader's screen (loader.c; tests/ldr_screen_test.c). A unit whose install was cut off comes back to the
  * loader at every power-on and showed a black screen; now it says what it does, in the Firmware Hub's colours:
- *   the firmware's name, big, in its colour, a thin line under it
+ *   the firmware's name, big, in its colour, its maker under it in grey (LDR_BY, if given), a thin line under them
  *   what happens (UPDATE MODE, WRITING, UPDATE FAILED) and what to do, white and grey
  *   20 segments: a light running to and fro while it waits (ldr_anim), the share written while it writes, the percent
  *   thefirmwarehub.com at the foot, in the hub's lila
  * Drawn with the loader's own letters (the app area may be half written: never read), before USB starts (USB is
  * polled: the panel's ~0.3 s init would leave the host's enumeration unanswered). FM-1 only (the SMK-37's stays dark).
- * LDR_NAME / LDR_COLOUR: the firmware's name (at most 9 letters at size 4, more get smaller) and colour (RGB565). */
+ * LDR_NAME / LDR_COLOUR: the firmware's name (at most 9 letters at size 4, more get smaller) and colour (RGB565);
+ * LDR_BY: its maker's line, small, in capitals ("BY ..."; the font has no small y, l, p), none if not defined. */
 #ifndef LDR_NAME
 #define LDR_NAME "DINGHY"                  /* (tools/build.py: LOADER_NAME) */
 #endif
@@ -129,6 +130,9 @@ static void ldr_screen(void)
     lcd_init();                                     /* (the panel cleared, on) */
     lcd_fill(0, 0, 240, 240, LDR_BG);
     ldr_text(48u - 7u * s / 2u, s, LDR_COLOUR, LDR_NAME);
+#ifdef LDR_BY
+    ldr_text(66, 1, LDR_SUB, LDR_BY);
+#endif
     lcd_fill(60, 76, 120, 2, LDR_COLOUR);
     ldr_say("UPDATE MODE", "WAITING FOR THE INSTALL");
     for (i = 0; i < LDR_SEGS; i++)

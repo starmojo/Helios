@@ -19,7 +19,7 @@ A tag `vX.Y` on GitHub builds, tests and publishes the packages (`.github/workfl
 
 - **Package:** `FM-1_96XY`, `SMK-37 Pro_96XY` (and the Elite's, the MKE-P37's), X.Y the release (0.1: `FM-1_9601`), `00` a build of your own (`tools/build.py`: `BOARD_PREFIX`, `PRODUCT`). Four digits keep the `FM-1_9` form the installers resume. Taken by others on the hub: `900` SLOOP, `91N` Felucca, `93N` sloopDX, `9537`/`9538` OberVave, `963x`–`969x` Shine On, `97N` zp12, `98N`, `99N` Dinghy, and Meldream's own. The hub's submission page checks an identity again before listing.
 - **Data:** `STORE_MAGIC` `HLOS` (0x534F4C48), defined in `helios.c` before `store.h`, so a Dinghy's settings or blobs are not read and Helios starts fresh; the SMK-37 `DATA_FAMILY` `HELIOS` (a store of another family is cleared once at boot); the backup tag `HL` (`BACKUP_TAG0/1`).
-- **Names:** `helios.fwsc`, `helios-X.Y.fwsc`; `SCREEN_COLOUR` `C_GOLD` (RGB 212, 175, 55; RGB565 `0xD566`) on the loader screen; the logo `assets/logo.svg` from `tools/gen_logo.py`.
+- **Names:** `helios.fwsc`, `helios-X.Y.fwsc`; `SCREEN_COLOUR` `C_GOLD` (RGB 212, 175, 55; RGB565 `0xD566`) and `SCREEN_BY` `BY FILIPP D.` (the maker, under the name) on the loader screen; the logo `assets/logo.svg` from `tools/gen_logo.py`.
 - **Credits:** every source in `LICENSING.md` ([Sources](sources.md)).
 
 ## Risks

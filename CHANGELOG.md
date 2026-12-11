@@ -8,6 +8,8 @@ own history is in Dinghy's changelog.
 
 ## Unreleased
 
+- While Helios installs, the FM-1's update screen says who made it: BY FILIPP D. under the name.
+
 **Documentation**
 
 - Helios plays in the browser at [starmojo.github.io/Helios/emu](https://starmojo.github.io/Helios/emu/), with a

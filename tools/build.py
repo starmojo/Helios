@@ -61,6 +61,7 @@ MODELS = {"pro": "SMK-37 Pro", "elite": "SMK-37 Elite", "mke": "MKE-P37"}   # sm
 DATA_FAMILY = "HELIOS"              # the SMK store's owner tag (store.h): 1..7 of A-Z 0-9
 SCREEN_NAME = "HELIOS"             # the update loader's screen (FM-1, ldr_screen.c): the name and its colour (RGB565)
 SCREEN_COLOUR = 0xD566              # Helios's gold, #D4AF37
+SCREEN_BY = "BY FILIPP D."          # under the name: the maker (capitals: the loader's font)
 PRODUCT = "FM-1_9600"               # Helios: 96XY (every 96N is taken on the Firmware Hub; 960X and 961X are free)
 VERSION = None                      # APP_VER for release builds
 
@@ -136,7 +137,7 @@ def ldr_wrap(image):
 def build_loader():
     LDR.mkdir(parents=True, exist_ok=True)
     src = FW / "loader"
-    flags = [*CFLAGS, *BOARD_DEFS[BOARD], "-Ifirmware/hal", "-Ifirmware/src", f'-DLDR_NAME="{SCREEN_NAME}"',
+    flags = [*CFLAGS, *BOARD_DEFS[BOARD], "-Ifirmware/hal", "-Ifirmware/src", f'-DLDR_NAME="{SCREEN_NAME}"', f'-DLDR_BY="{SCREEN_BY}"',
              f"-DLDR_COLOUR={SCREEN_COLOUR:#x}u"]
     tc_all(("cc", "-c", src / "crt0_ldr.S", "-o", LDR / "crt0_ldr.o"),
            ("cc", *flags, "-c", src / "loader.c", "-o", LDR / "loader.o"))
