@@ -658,8 +658,9 @@ static void pre_store(pre_t *r, const cv_patch_t *c)
     if (!r->name[0]) memcpy(r->name, "HeliOS", 7);   /* (a name: an empty one means an empty preset) */
 }
 /* the factory sounds after HeliOS (specs/presets.md), each HeliOS with these bytes changed (a list ends at NCP) */
-#define FAC_N 6u
-static const struct { char name[11]; uint8_t e[22][2]; } FACTORY[FAC_N] = {
+typedef struct { char name[11]; uint8_t e[24][2]; } fac_t;
+#define FAC_N 14u
+static const fac_t FACTORY[FAC_N] = {
     {"FAT BASS", {{CP_O1_FOOT, CFT_16}, {CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_16}, {CP_O2_FINE, 70}, {CP_MIX, 64},
                   {CP_DRIVE, 60}, {CP_CUTOFF, 50}, {CP_RESO, 20}, {CP_FENV_AMT, 96}, {CP_FD, 50}, {CP_FS, 20},
                   {CP_AA, 0}, {CP_AD, 60}, {CP_AS, 100}, {CP_AR, 30}, {CP_DLY_MIX, 0}, {CP_REV_MIX, 12}, {CP_VINTAGE, 40},
@@ -680,16 +681,63 @@ static const struct { char name[11]; uint8_t e[22][2]; } FACTORY[FAC_N] = {
                     {CP_XMOD, 40}, {CP_FFM, 70}, {CP_CUTOFF, 62}, {CP_RESO, 55}, {CP_FENV_AMT, 100}, {CP_FD, 70},
                     {CP_FS, 30}, {CP_DRIVE, 50}, {CP_DLY_MIX, 20}, {CP_REV_MIX, 20}, {NCP, 0}}},   /* (X-MOD and FILTER
                                                  * FM: metal over a growl) */
+    /* added in 0.6: a sound for each corner of the voice */
+    {"ACID", {{CP_O1_FOOT, CFT_16}, {CP_MIX, 0}, {CP_DRIVE, 70}, {CP_BIAS, 40}, {CP_CUTOFF, 30}, {CP_RESO, 100},
+              {CP_FENV_AMT, 112}, {CP_FD, 38}, {CP_FS, 0}, {CP_AA, 0}, {CP_AD, 70}, {CP_AS, 90}, {CP_AR, 20},
+              {CP_GLIDE, 35}, {CP_GLIDE2, 35}, {CP_DLY_MIX, 22}, {CP_REV_MIX, 8}, {NCP, 0}}},   /* (one saw, the ladder
+                                                 * near its whistle, a snappy envelope, slides) */
+    {"SOFT PAD", {{CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_8}, {CP_O2_FINE, 70}, {CP_MIX, 64}, {CP_DRIVE, 8},
+                  {CP_FTYPE, CF_LP12}, {CP_CUTOFF, 58}, {CP_RESO, 12}, {CP_FENV_AMT, 76}, {CP_FA, 70}, {CP_FD, 90},
+                  {CP_FS, 70}, {CP_AA, 75}, {CP_AD, 80}, {CP_AS, 120}, {CP_AR, 95}, {CP_CHO_1, 1}, {CP_VINTAGE, 50},
+                  {CP_DLY_MIX, 14}, {CP_REV_SIZE, 100}, {CP_REV_MIX, 60}, {NCP, 0}}},
+    {"PLUCK", {{CP_O1_WAVE, CW_PLS}, {CP_O1_PW, 40}, {CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_4}, {CP_O2_FINE, 66},
+               {CP_MIX, 44}, {CP_DRIVE, 35}, {CP_CUTOFF, 56}, {CP_RESO, 40}, {CP_FENV_AMT, 108}, {CP_FD, 50},
+               {CP_FS, 0}, {CP_AA, 0}, {CP_AD, 72}, {CP_AS, 0}, {CP_VOLUME, 127}, {CP_AR, 48}, {CP_DLY_TIME, 69}, {CP_DLY_FB, 45},
+               {CP_DLY_MIX, 40}, {CP_REV_MIX, 30}, {NCP, 0}}},
+    {"BELLS", {{CP_O1_WAVE, CW_SAW}, {CP_O2_WAVE, CW_PLS}, {CP_O2_FOOT, CFT_4}, {CP_O2_FINE, 100}, {CP_XMOD, 85},
+               {CP_MIX, 20}, {CP_DRIVE, 30}, {CP_CUTOFF, 96}, {CP_RESO, 10}, {CP_FENV_AMT, 80}, {CP_FD, 70},
+               {CP_FS, 20}, {CP_AA, 0}, {CP_AD, 95}, {CP_AS, 0}, {CP_VOLUME, 127}, {CP_AR, 85}, {CP_DLY_MIX, 25}, {CP_REV_SIZE, 100},
+               {CP_REV_MIX, 55}, {NCP, 0}}},   /* (OSC2 off tune and two octaves up bends OSC1: partials off the
+                                                 * series) */
+    {"ORGAN", {{CP_O1_WAVE, CW_PLS}, {CP_O2_WAVE, CW_PLS}, {CP_O2_FOOT, CFT_4}, {CP_O2_FINE, 64}, {CP_MIX, 56},
+               {CP_DRIVE, 20}, {CP_CUTOFF, 100}, {CP_RESO, 0}, {CP_FENV_AMT, 64}, {CP_AA, 0}, {CP_AD, 64},
+               {CP_AS, 127}, {CP_AR, 12}, {CP_VINTAGE, 20}, {CP_ROT_AMT, 100}, {CP_ROT_DRIVE, 40}, {CP_DLY_MIX, 0},
+               {CP_REV_MIX, 24}, {NCP, 0}}},   /* (two squares, an octave apart, through the rotary) */
+    {"WOBBLE", {{CP_O1_FOOT, CFT_16}, {CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_16}, {CP_O2_FINE, 68}, {CP_MIX, 64},
+                {CP_DRIVE, 60}, {CP_CUTOFF, 40}, {CP_RESO, 70}, {CP_FENV_AMT, 64}, {CP_LFO_SHAPE, CL_TRI},
+                {CP_LFO_RATE, 75}, {CP_LFO_DEST, CD_CUT}, {CP_LFO_DEPTH, 105}, {CP_AA, 0}, {CP_AS, 127}, {CP_AR, 25},
+                {CP_DLY_MIX, 0}, {CP_REV_MIX, 10}, {NCP, 0}}},
+    {"WIND", {{CP_O1_WAVE, CW_OFF}, {CP_O2_WAVE, CW_OFF}, {CP_NOISE, 127}, {CP_NOISE_TYPE, CNZ_PINK},
+              {CP_FTYPE, CF_LP12}, {CP_CUTOFF, 62}, {CP_RESO, 95}, {CP_FENV_AMT, 64}, {CP_KEYTRK, 127},
+              {CP_LFO_SHAPE, CL_RND}, {CP_LFO_RATE, 18}, {CP_LFO_DEST, CD_CUT}, {CP_LFO_DEPTH, 80}, {CP_AA, 85},
+              {CP_AS, 127}, {CP_AR, 100}, {CP_DLY_MIX, 0}, {CP_REV_SIZE, 110}, {CP_REV_MIX, 70}, {NCP, 0}}},   /* (no
+                                                 * oscillator: noise through a ringing filter that the keys tune) */
+    {"STRINGS", {{CP_O1_WAVE, CW_PLS}, {CP_O2_WAVE, CW_PLS}, {CP_O2_FOOT, CFT_8}, {CP_O2_FINE, 71}, {CP_MIX, 64},
+                     {CP_DRIVE, 10}, {CP_LFO_RATE, 45}, {CP_LFO_DEST, CD_PWM}, {CP_LFO_DEPTH, 70}, {CP_CUTOFF, 66},
+                     {CP_RESO, 10}, {CP_FENV_AMT, 70}, {CP_FA, 40}, {CP_AA, 45}, {CP_AS, 120}, {CP_AR, 75},
+                     {CP_CHO_2, 1}, {CP_DLY_MIX, 10}, {CP_REV_MIX, 50}, {NCP, 0}}},
 };
-static void bank_factory(void)                  /* an empty preset 02..07 gets its factory sound (RAM: stored with the
+/* INIT: what an empty preset loads, a plain start for a sound of one's own: OSC1's saw alone, the filter open and
+ * still, an organ's envelope, no drive, no modulation, no effects (OSC2 an in-tune saw at 8', for MIX to bring in) */
+static const fac_t FAC_INIT = {"INIT", {{CP_O1_WAVE, CW_SAW}, {CP_O1_FOOT, CFT_8}, {CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_8},
+    {CP_O2_FINE, 64}, {CP_MIX, 0}, {CP_DRIVE, 0}, {CP_CUTOFF, 127}, {CP_RESO, 0}, {CP_FENV_AMT, 64}, {CP_FA, 0},
+    {CP_FD, 64}, {CP_FS, 127}, {CP_AA, 0}, {CP_AD, 64}, {CP_AS, 127}, {CP_AR, 10}, {CP_VEL_AMP, 0}, {CP_VEL_FLT, 0},
+    {CP_VINTAGE, 0}, {CP_DLY_MIX, 0}, {CP_REV_MIX, 0}, {NCP, 0}}};
+static void fac_patch(cv_patch_t *c, const fac_t *f)   /* HeliOS with f's bytes, under f's name */
+{
+    uint32_t k;
+    *c = CV_HELIOS;
+    for (k = 0; k < 24u && f->e[k][0] < NCP; k++) c->v[f->e[k][0]] = f->e[k][1];
+    memcpy(c->name, f->name, sizeof c->name);
+}
+static void bank_factory(void)                  /* an empty preset 02..15 gets its factory sound (RAM: stored with the
                                                  * next SAVE); one the player stored is never touched */
 {
-    uint32_t i, k;
+    uint32_t i;
     for (i = 0; i < FAC_N; i++) {
-        cv_patch_t c = CV_HELIOS;
+        cv_patch_t c;
         if (bank.p[1u + i].name[0]) continue;
-        for (k = 0; k < 22u && FACTORY[i].e[k][0] < NCP; k++) c.v[FACTORY[i].e[k][0]] = FACTORY[i].e[k][1];
-        memcpy(c.name, FACTORY[i].name, sizeof c.name);
+        fac_patch(&c, &FACTORY[i]);
         pre_store(&bank.p[1u + i], &c);
     }
 }
@@ -2377,7 +2425,7 @@ static void app_init(void)
     cv_init();
     set_load();
     bank_load();
-    pre_load(set.preset);                       /* (empty: HeliOS stays) */
+    if (pre_load(set.preset)) fac_patch(&cv_live, &FAC_INIT);   /* (empty: INIT, as when it was picked) */
 #ifdef HELIOS_DRY
     cv_live.v[CP_DLY_MIX] = 0;                  /* (host tests: the voice without its echo and hall) */
     cv_live.v[CP_REV_MIX] = 0;
@@ -2502,8 +2550,9 @@ static void app_loop(void)
     }
     if (rel & (1u << BTN_SEL)) {
         if (sel_turned && !sel_saved && !sel_cancelled) {
-            if (pre_load(pick)) say("EMPTY", pick);
-            else { set.preset = (uint8_t)pick; dirty = 1; t_change = fm1_ms; say("LOADED", pick); }
+            int empty = pre_load(pick);
+            if (empty) fac_patch(&cv_live, &FAC_INIT);   /* (an empty preset: INIT, to make a sound there) */
+            set.preset = (uint8_t)pick; dirty = 1; t_change = fm1_ms; say(empty ? "INIT" : "LOADED", pick);
         }
     }
     if ((selecting && !sel_cancelled) != browse) { browse ^= 1u; full = 1; }

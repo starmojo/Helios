@@ -1,0 +1,56 @@
+# Every factory sound and INIT (tests/factory_check.py). FM-1 ids: SEL 3; PRESETS encoder 6. Each sound: loaded
+# (program change n, or SEL + PRESETS onto an empty preset for INIT), then C4 (bit 7) held 1.5 s, 1.5 s to ring out.
+# CC 7 down a little: the output stage nearly straight.
+50 midi 0xB0 7 100
+100 midi 0xC0 0 0
+300 keys 0x80
+1800 keys 0
+3300 midi 0xC0 1 0
+3500 keys 0x80
+5000 keys 0
+6500 midi 0xC0 2 0
+6700 keys 0x80
+8200 keys 0
+9700 midi 0xC0 3 0
+9900 keys 0x80
+11400 keys 0
+12900 midi 0xC0 4 0
+13100 keys 0x80
+14600 keys 0
+16100 midi 0xC0 5 0
+16300 keys 0x80
+17800 keys 0
+19300 midi 0xC0 6 0
+19500 keys 0x80
+21000 keys 0
+22500 midi 0xC0 7 0
+22700 keys 0x80
+24200 keys 0
+25700 midi 0xC0 8 0
+25900 keys 0x80
+27400 keys 0
+28900 midi 0xC0 9 0
+29100 keys 0x80
+30600 keys 0
+32100 midi 0xC0 10 0
+32300 keys 0x80
+33800 keys 0
+35300 midi 0xC0 11 0
+35500 keys 0x80
+37000 keys 0
+38500 midi 0xC0 12 0
+38700 keys 0x80
+40200 keys 0
+41700 midi 0xC0 13 0
+41900 keys 0x80
+43400 keys 0
+44900 midi 0xC0 14 0
+45100 keys 0x80
+46600 keys 0
+# INIT: preset 20, empty
+48100 btndown 3
+48200 enc 6 19
+48250 btnup 3
+48300 keys 0x80
+49800 keys 0
+51300 end

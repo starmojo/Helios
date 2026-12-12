@@ -6,6 +6,11 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Unreleased
+
+- Eight new factory sounds, 08–15: ACID, SOFT PAD, PLUCK, BELLS, ORGAN, WOBBLE, WIND, STRINGS. A bank from before gets each in its place if that place is empty; a stored preset is never touched.
+- An empty preset (`---`) loads INIT: a plain saw with the filter open and every modulation and effect at zero, to build a sound from scratch and store it there. It used to load nothing (EMPTY).
+
 ## Helios 0.5 – 2026-12-12
 
 - HARMONICS' K4, FILT FM: OSC2 shakes the filter's cutoff at audio rate, growl and grit at an even brightness; with RESO

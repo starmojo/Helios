@@ -3,7 +3,7 @@
 """Helios's presets (firmware/src/helios.c, specs/presets.md) on the host: runs tests/scripts/presets.txt and reads
 what the app prints (its messages, the boot, the flash writes). Checks: SAVE held stores the sound into its own preset;
 a short SAVE (the name page) stores nothing; SEL + PRESETS + SAVE stores into another; a program change loads; an empty preset loads
-nothing; after a power cycle the last preset comes back with its sound; SEL + PRESETS, let go, loads; the name page renames and stores into the preset K3 picks."""
+INIT (its cutoff open); after a power cycle the last preset comes back with its sound; SEL + PRESETS, let go, loads; the name page renames and stores into the preset K3 picks."""
 import re
 import subprocess
 import sys
@@ -15,7 +15,7 @@ WANT = [                                          # (what the output must hold, 
     r"SAVED 03 HeliOS: preset 3 cutoff 60",
     r"LOADED 01 HeliOS: preset 1 cutoff 50 glide2 40",
     r"settings 0 saved",
-    r"EMPTY 20 ---: preset 1 cutoff 50",
+    r"INIT 20 ---: preset 20 cutoff 127",
     r"boot: preset 1 cutoff 50 glide2 40",
     r"LOADED 03 HeliOS: preset 3 cutoff 60",
     r"SAVED 04 IeliOS: preset 4 cutoff 60",
