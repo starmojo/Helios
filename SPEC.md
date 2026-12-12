@@ -13,6 +13,7 @@ firmware/src/helios_dsp.h     oscillators, the drive curve, the filters (from Ob
 firmware/src/helios_mod.h     chorus, phaser, tremolo, rotary; helios_fx.h the echo; helios_hall.h the hall;
                               helios_master.h MASTER (the output filter and compressor)
 firmware/src/helios_sun.h     the sun on HOME
+firmware/src/audio_out.h      the last step to the DAC (24 bits, MASTER at full precision) and USB audio (dithered)
 firmware/src/platform.c, hal/ Dinghy's platform: boot, USB, MIDI, updates, audio, storage; the second core
                               (hal/fm1_cpu1.*, from OberVave 3.8: the hall's tank runs there)
 firmware/src/kit_*.h          Dinghy's kits: clock sync, MIDI, FM-1 Mirror, backup

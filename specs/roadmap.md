@@ -9,7 +9,7 @@ Released without these (the author's call for a beta); each is worth doing befor
 - **On a physical FM-1:** save, power cycle and reload; back up and restore; USB rescue; return to stock firmware.
 - **The Firmware Hub:** an interrupted update. (Done with `tools/fm1_install.py`, 2026-12-11: Helios left for another firmware, Meldream 1.0.2, and for the stock V15, `FM-1_015`; the released `helios-0.1.fwsc` installed from each, `FM-1_9601` running.)
 - **Sound:** the [voice validation](voice.md#validation) phrases against the Erebus reference, by ear.
-- **CPU:** the second core runs on the device (GLOBAL does not say ONE CORE); GLOBAL's audio time with everything on and a chord held, under 2900 µs (half of the 5.8 ms block), not yet read. The next to move to the second core, if needed, is the rotary.
+- **CPU:** read on the device (the author, 2026-12-12, everything on with the rotary, a chord held): ~2900 µs on core 0 (at its limit: half of the 5.8 ms block), ~800 µs on the second core (the hall's tank). The rotary alone is ~1500 µs of core 0 (setBfree-fm1's figure). The hall's half-bands (Unreleased) add ~100 host instructions a sample to the second core's job, not yet read on the device. Oversampling the voice (docs/research/nonlinear-interaction.md §4.4) waits for room on core 0; moving the rotary to the second core would make it, at one block (5.8 ms) of latency on its sound.
 - **Screen:** the [stage UI](stage-ui.md#hardware-validation) and [screen](screen.md#validation) checks on the device, the colours on a newer panel.
 - **SMK-37:** its packages have not run on a keyboard (the release notes say so).
 

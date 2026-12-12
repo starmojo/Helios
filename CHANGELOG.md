@@ -9,7 +9,13 @@ own history is in Dinghy's changelog.
 ## Unreleased
 
 - Eight new factory sounds, 08–15: ACID, SOFT PAD, PLUCK, BELLS, ORGAN, WOBBLE, WIND, STRINGS. A bank from before gets each in its place if that place is empty; a stored preset is never touched.
-- An empty preset (`---`) loads INIT: a plain saw with the filter open and every modulation and effect at zero, to build a sound from scratch and store it there. It used to load nothing (EMPTY).
+- Cleaner output: the MASTER knob now turns the sound down at full precision into the DAC's 24 bits instead of cutting
+  it to 16 bits after the volume, so quiet tails and releases no longer grain at room volume. USB audio stays 16-bit,
+  now with dither.
+- A clearer, more open hall: it goes to its half rate and back through proper half-band filters (no more folded-back
+  top or images over a bright tail), and AIR opens its input from ~7 kHz up to ~10 kHz.
+- THROW LEAD and BELLS have the chorus's MODE 1, for width.
+- An empty preset (`---`) loads INIT: two plain saws, BLEND in the middle, with the filter open and every modulation and effect at zero, to build a sound from scratch and store it there. It used to load nothing (EMPTY).
 
 ## Helios 0.5 – 2026-12-12
 

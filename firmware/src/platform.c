@@ -78,6 +78,7 @@ static void fm1_led_key_glow(uint32_t id, int on)   /* as fm1_led_key, the dim l
 #include "fm1_timer.h"
 #include "fm1_lcd_hw.h"
 #include "fm1_audio.h"
+#include "audio_out.h"
 #if !BOARD_SMK37
 #include "fm1_adc.h"                            /* (SMK: smk_input.h stands in, MASTER = K1) */
 #endif
@@ -377,19 +378,26 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
     fm1_audio_ack_aux(p);
     if (p & FM1_AUDIO_HALF) {
         int32_t *o = &abuf[fm1_audio_free_half() * HALF_WORDS];
-        uint32_t i, b;
+        uint32_t i;
         for (i = 0; i < HALF_WORDS; i++)
             o[i] = 0;
         UAC_ONLY(uac_render_start());
         app_audio(o, HALF_FRAMES);
-        for (i = 0; i < HALF_WORDS; i++) {
-            int32_t v = (o[i] * master_q12) >> 12;
-            o[i] = v > 32767 ? 32767 : v < -32767 ? -32767 : v;
+        for (i = 0; i < HALF_WORDS; i++)        /* MASTER at full precision into the codec's 24 bits (audio_out.h) */
+            o[i] = audio_word(o[i], master_q12);
+#if FELUCCA_UAC
+        for (uint32_t b = 0; uac.feed && b < HALF_FRAMES; b += 32u) {   /* the computer records what the speaker plays,
+                                                 * in 16 bits, dithered */
+            static int32_t tap[64];
+            static uint32_t seed = 1u;
+            uint32_t any = 0;
+            for (i = 0; i < 64u; i++)
+                any |= (uint32_t)o[2u * b + i];
+            for (i = 0; i < 64u; i++)           /* (a run of exact silence stays silent) */
+                tap[i] = any ? audio_s16(o[2u * b + i], &seed) : 0;
+            uac_tap(tap, 32u);
         }
-        for (b = 0; b < HALF_FRAMES; b += 32u)
-            UAC_ONLY(uac_tap(o + 2u * b, 32u));   /* the computer records what the speaker plays */
-        for (i = 0; i < HALF_WORDS; i++)
-            o[i] <<= 7;
+#endif
         fm1_audio_ack_half();
     }
     in_audio = 0;

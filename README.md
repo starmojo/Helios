@@ -118,7 +118,7 @@ synth. The pages and their knobs, in the order of the signal:
 32 presets with names. 01 is HeliOS, the sound at first power-on; 02–15 come with Helios: FAT BASS, GLIDE BASS,
 CROSS MOD, DRONE, THROW LEAD, METAL BITE, ACID, SOFT PAD, PLUCK, BELLS, ORGAN, WOBBLE, WIND, STRINGS.
 
-- **Start from scratch:** pick an empty preset (`---`, 16–32): it loads INIT, a plain saw with the filter open and
+- **Start from scratch:** pick an empty preset (`---`, 16–32): it loads INIT, two plain saws (BLEND in the middle) with the filter open and
   every modulation and effect at zero. Build the sound, then hold SAVE to store it there.
 
 - **Load:** hold SEL, turn SELECT (or PRESETS), let go of SEL.

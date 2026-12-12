@@ -152,7 +152,9 @@ static void app_audio(int32_t *out, uint32_t n)
 
 - Runs in the audio interrupt, every 5.8 ms, with `n` = 256 frames at **44.1 kHz** (`FS`).
 - `out` is `L R L R ...`, **already zero**: add your sound to it. Full scale is **±32767** (Q15); more is clipped.
-- After you: the MASTER knob, the clip, the USB audio stream (the computer records exactly this), the DAC.
+- After you: the MASTER knob and the clip (`audio_out.h`), then the DAC and the USB audio stream. The MASTER knob is
+  applied at full precision into the DAC's 24 bits, so turning it down does not cut the sound to fewer bits; the
+  computer records the same in 16 bits, with TPDF dither (a run of exact silence stays silent).
   The DAC gets it 6 dB under its full scale, so the FM-1's output stage does not distort.
 - Keep it fast and simple: no flash, no screen, no waiting. Talk to the main loop through `volatile` variables
   (one writer each). If a render runs late the sound breaks up; see [RULES.md](RULES.md).

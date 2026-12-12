@@ -676,7 +676,7 @@ static const fac_t FACTORY[FAC_N] = {
                {CP_DLY_MIX, 20}, {NCP, 0}}},
     {"THROW LEAD", {{CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_8}, {CP_O2_FINE, 72}, {CP_CUTOFF, 85}, {CP_RESO, 27},
                     {CP_GLIDE, 20}, {CP_GLIDE2, 20}, {CP_DLY_TIME, 69}, {CP_DLY_FB, 70}, {CP_DLY_TONE, 71},
-                    {CP_DLY_MIX, 50}, {CP_REV_MIX, 30}, {NCP, 0}}},
+                    {CP_DLY_MIX, 50}, {CP_REV_MIX, 30}, {CP_CHO_1, 1}, {NCP, 0}}},
     {"METAL BITE", {{CP_O1_FOOT, CFT_16}, {CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_8}, {CP_O2_FINE, 66},
                     {CP_XMOD, 40}, {CP_FFM, 70}, {CP_CUTOFF, 62}, {CP_RESO, 55}, {CP_FENV_AMT, 100}, {CP_FD, 70},
                     {CP_FS, 30}, {CP_DRIVE, 50}, {CP_DLY_MIX, 20}, {CP_REV_MIX, 20}, {NCP, 0}}},   /* (X-MOD and FILTER
@@ -697,7 +697,7 @@ static const fac_t FACTORY[FAC_N] = {
     {"BELLS", {{CP_O1_WAVE, CW_SAW}, {CP_O2_WAVE, CW_PLS}, {CP_O2_FOOT, CFT_4}, {CP_O2_FINE, 100}, {CP_XMOD, 85},
                {CP_MIX, 20}, {CP_DRIVE, 30}, {CP_CUTOFF, 96}, {CP_RESO, 10}, {CP_FENV_AMT, 80}, {CP_FD, 70},
                {CP_FS, 20}, {CP_AA, 0}, {CP_AD, 95}, {CP_AS, 0}, {CP_VOLUME, 127}, {CP_AR, 85}, {CP_DLY_MIX, 25}, {CP_REV_SIZE, 100},
-               {CP_REV_MIX, 55}, {NCP, 0}}},   /* (OSC2 off tune and two octaves up bends OSC1: partials off the
+               {CP_REV_MIX, 55}, {CP_CHO_1, 1}, {NCP, 0}}},   /* (OSC2 off tune and two octaves up bends OSC1: partials off the
                                                  * series) */
     {"ORGAN", {{CP_O1_WAVE, CW_PLS}, {CP_O2_WAVE, CW_PLS}, {CP_O2_FOOT, CFT_4}, {CP_O2_FINE, 64}, {CP_MIX, 56},
                {CP_DRIVE, 20}, {CP_CUTOFF, 100}, {CP_RESO, 0}, {CP_FENV_AMT, 64}, {CP_AA, 0}, {CP_AD, 64},
@@ -717,10 +717,10 @@ static const fac_t FACTORY[FAC_N] = {
                      {CP_RESO, 10}, {CP_FENV_AMT, 70}, {CP_FA, 40}, {CP_AA, 45}, {CP_AS, 120}, {CP_AR, 75},
                      {CP_CHO_2, 1}, {CP_DLY_MIX, 10}, {CP_REV_MIX, 50}, {NCP, 0}}},
 };
-/* INIT: what an empty preset loads, a plain start for a sound of one's own: OSC1's saw alone, the filter open and
- * still, an organ's envelope, no drive, no modulation, no effects (OSC2 an in-tune saw at 8', for MIX to bring in) */
+/* INIT: what an empty preset loads, a plain start for a sound of one's own: two in-tune saws at 8', BLEND in the middle
+ * (both at full level), the filter open and still, an organ's envelope, no drive, no modulation, no effects */
 static const fac_t FAC_INIT = {"INIT", {{CP_O1_WAVE, CW_SAW}, {CP_O1_FOOT, CFT_8}, {CP_O2_WAVE, CW_SAW}, {CP_O2_FOOT, CFT_8},
-    {CP_O2_FINE, 64}, {CP_MIX, 0}, {CP_DRIVE, 0}, {CP_CUTOFF, 127}, {CP_RESO, 0}, {CP_FENV_AMT, 64}, {CP_FA, 0},
+    {CP_O2_FINE, 64}, {CP_MIX, 64}, {CP_DRIVE, 0}, {CP_CUTOFF, 127}, {CP_RESO, 0}, {CP_FENV_AMT, 64}, {CP_FA, 0},
     {CP_FD, 64}, {CP_FS, 127}, {CP_AA, 0}, {CP_AD, 64}, {CP_AS, 127}, {CP_AR, 10}, {CP_VEL_AMP, 0}, {CP_VEL_FLT, 0},
     {CP_VINTAGE, 0}, {CP_DLY_MIX, 0}, {CP_REV_MIX, 0}, {NCP, 0}}};
 static void fac_patch(cv_patch_t *c, const fac_t *f)   /* HeliOS with f's bytes, under f's name */

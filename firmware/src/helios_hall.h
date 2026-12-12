@@ -31,8 +31,9 @@
 #define HV_L(x) ((x) * 1037u / 1000u)          /* the paper's 29761 Hz lengths, x 1.4 in time at 22.05 kHz */
 #define HV_EXC 16u                              /* the tank's allpasses sway up to +-16 samples */
 #define HL_NMAX 256u                            /* the audio block, frames (platform.c HALF_FRAMES) */
-#define HV_PRE (441u - HL_NMAX / 2u)            /* 20 ms of pre-delay: the block the tank runs late (fx_hall), and the
-                                                 * rest in its line (313 at half rate: 14.2 ms) */
+#define HV_PRE (441u - HL_NMAX / 2u - 9u)       /* 20 ms of pre-delay: the block the tank runs late (fx_hall), the
+                                                 * half-bands' 18 samples (hl_tank), and the rest in its line (304 at
+                                                 * half rate: 13.8 ms) */
 enum { HV_IN1, HV_IN2, HV_IN3, HV_IN4, HV_AP1, HV_D1, HV_AP2, HV_D2, HV_AP3, HV_D3, HV_AP4, HV_D4, HV_PREL, HV_N };
 #define HV_AP1N HV_L(672u)
 #define HV_AP3N HV_L(908u)
@@ -44,10 +45,18 @@ static const uint16_t HV_LEN[HV_N] = {
                 + HV_AP3N + HV_L(4217u) + HV_L(2656u) + HV_L(3163u) + HV_PRE + 4u * HV_EXC + 4u)   /* (47 kB) */
 #define HV_LOOP 13000u                          /* a half's effective length, samples (for the decay: the lines and
                                                  * allpasses are 11040; measured, tests/hall_check.py) */
-#define HV_BW 14100                             /* the input's low-pass, the step's share Q14: ~7 kHz */
+#define HV_BW0 14100                            /* the input's low-pass, the step's share Q14: ~7 kHz at AIR 0, */
+#define HV_BW1 15434                            /* ~10 kHz at 127 (AIR opens the input with the damping) */
+/* the way to half rate and back: a 19-tap half-band (Kaiser, beta 6; Q15, the centre 1/2, the even taps 0): -0.5 dB
+ * at 8 kHz, -3 dB at 10 kHz, -40 dB past 15 kHz. It replaced a two-sample mean and a line between steps, which let
+ * the top fold back (-6 dB at 15 kHz into 7 kHz) and left images of the tail around 15 .. 20 kHz: grit over a
+ * bright hall. On core 1 its cost is the job's */
+static const int32_t HL_HB[5] = {10089, -2545, 837, -206, 17};   /* h[1], h[3] .. h[9]: their sum 1/4 (unity) */
 static int16_t hv_mem[HV_MEM] __attribute__((section(".pool")));
 static line_t hv[HV_N];
-static int32_t hv_bw, hv_lpl, hv_lpr, hl_hp, hl_x, hl_ol, hl_or, hl_gsize = -1, hv_dec;
+static int32_t hv_bw, hv_lpl, hv_lpr, hl_hp, hl_gsize = -1, hv_dec;
+static int32_t hl_xh[32], hl_wh[2][16];         /* the half-bands' histories: the input at full rate, the wet at half */
+static uint32_t hl_xi, hl_wi;
 static uint32_t hv_ph1, hv_ph2, hv_ph3, hl_odd, hl_active;
 static uint32_t hl_clear;                      /* tank samples still to clear with the effect bypassed */
 static int32_t hl_mix;
@@ -90,7 +99,9 @@ static void hl_init(void)                       /* the lines laid out, all silen
         o += HV_LEN[k];
     }
     for (k = 0; k < HV_MEM; k++) hv_mem[k] = 0;
-    hv_bw = hv_lpl = hv_lpr = hl_hp = hl_x = hl_ol = hl_or = 0;
+    hv_bw = hv_lpl = hv_lpr = hl_hp = 0;
+    memset(hl_xh, 0, sizeof hl_xh);
+    memset(hl_wh, 0, sizeof hl_wh);
 }
 static uint32_t exp2_neg(uint32_t x)            /* 2^-x, x Q16 (0 .. 16): Q15 (Felucca's: 2^u by a cubic) */
 {
@@ -116,12 +127,12 @@ static uint32_t hl_rt60_ms(uint32_t s)          /* (the screen) SIZE's RT60, ms:
 }
 
 /* one step (half rate): x in, e1 and e2 the sways (1/256 samples), the left and right out */
-static void hl_step(int32_t x, int32_t kd, int32_t e1, int32_t e2, int32_t *ol, int32_t *or_)
+static void hl_step(int32_t x, int32_t kd, int32_t kb, int32_t e1, int32_t e2, int32_t *ol, int32_t *or_)
 {
     int32_t a, b, dec = hv_dec;
     line_t *const L = hv;
     line_write(&L[HV_PREL], x);
-    hv_bw = lp1(hv_bw, hv_end(&L[HV_PREL]), HV_BW);
+    hv_bw = lp1(hv_bw, hv_end(&L[HV_PREL]), kb);
     x = hv_ap(&L[HV_IN1], hv_bw, 22938, hv_end(&L[HV_IN1]));
     x = hv_ap(&L[HV_IN2], x, 22938, hv_end(&L[HV_IN2]));
     x = hv_ap(&L[HV_IN3], x, 19661, hv_end(&L[HV_IN3]));
@@ -173,30 +184,44 @@ static void hl_step(int32_t x, int32_t kd, int32_t e1, int32_t e2, int32_t *ol, 
 #endif
 static int32_t hl_send[HL_NMAX], hl_wet[2u * HL_NMAX];   /* the tank's input (core 0 -> the job), its output (back) */
 static uint32_t hl_sn, hl_wn, hl_out;           /* the send's frames waiting; the wet's frames ready; the job is out */
-static int32_t hl_kd, hl_de1, hl_de2;           /* the job's settings: the damping, the sways' steps */
+static int32_t hl_kd, hl_kb, hl_de1, hl_de2;    /* the job's settings: the damping, the input's band, the sways' steps */
 static volatile uint32_t cv_c1_us;              /* (-> GLOBAL) the second core's time on its last job, us */
 
 static void hl_tank(uint32_t n)                 /* (the job) the tank over hl_send, into hl_wet */
 {
-    uint32_t i, t0 = C1_TICKS();
+    uint32_t i, k, t0 = C1_TICKS();
     for (i = 0; i < n; i++) {
-        int32_t in = hl_send[i], wl, wr, y;
+        int32_t in = hl_send[i];
         if (in) hl_active = 25u * FS;
         else if (hl_active) hl_active--;
-        if (!hl_active) { hl_ol = hl_or = 0; hl_wet[2u * i] = hl_wet[2u * i + 1u] = 0; continue; }   /* (asleep: the
-                                                 * input has been silent 25 s) */
-        if ((hl_odd ^= 1u) != 0u) {             /* every other sample: the two in, one step, the half way out */
-            hl_e1 += hl_de1, hl_e2 += hl_de2;
-            hl_step((hl_x + in) >> 1, hl_kd, hl_e1, hl_e2, &wl, &wr);
-            y = wl, wl = tz(hl_ol + wl, 1u), hl_ol = y;
-            y = wr, wr = tz(hl_or + wr, 1u), hl_or = y;
-        } else {
-            hl_x = in;
-            wl = hl_ol;
-            wr = hl_or;
+        if (!hl_active) {                       /* (asleep: the input has been silent 25 s; the histories are silent too) */
+            hl_wet[2u * i] = hl_wet[2u * i + 1u] = 0;
+            continue;
         }
-        hl_wet[2u * i] = wl;
-        hl_wet[2u * i + 1u] = wr;
+        hl_xh[hl_xi++ & 31u] = in;
+        if ((hl_odd ^= 1u) != 0u) {             /* every other sample: the half-band down, one step, the half-band up
+                                                 * between the wet's samples 4 and 5 ago */
+            const int32_t *x = hl_xh;
+            uint32_t c = hl_xi - 10u;           /* (the input's centre, 9 samples ago) */
+            int32_t acc = x[c & 31u] * 16384, al = 0, ar = 0, wl, wr, *hl = hl_wh[0], *hr = hl_wh[1];
+            for (k = 0; k < 5u; k++)            /* (the input within +-32767, fx_hall: the sum under 2^31) */
+                acc += HL_HB[k] * (x[(c - 2u * k - 1u) & 31u] + x[(c + 2u * k + 1u) & 31u]);
+            hl_e1 += hl_de1, hl_e2 += hl_de2;
+            hl_step(tz(acc, 15u), hl_kd, hl_kb, hl_e1, hl_e2, &wl, &wr);
+            hl_wi++;
+            hl[hl_wi & 15u] = clampi(wl, -65535, 65535);   /* (a tank's peak is a sixth of that: the sums under 2^31) */
+            hr[hl_wi & 15u] = clampi(wr, -65535, 65535);
+            for (k = 0; k < 5u; k++) {          /* (the pairs either side of the gap between 5 and 4 ago) */
+                uint32_t a = (hl_wi - 5u - k) & 15u, b = (hl_wi - 4u + k) & 15u;
+                al += HL_HB[k] * (hl[a] + hl[b]);
+                ar += HL_HB[k] * (hr[a] + hr[b]);
+            }
+            hl_wet[2u * i] = tz(al, 14u);       /* (x 2: the half-band's gain up, as a zero between) */
+            hl_wet[2u * i + 1u] = tz(ar, 14u);
+        } else {                                /* the wet's sample 4 ago, as it is */
+            hl_wet[2u * i] = hl_wh[0][(hl_wi - 4u) & 15u];
+            hl_wet[2u * i + 1u] = hl_wh[1][(hl_wi - 4u) & 15u];
+        }
     }
     if (C1_OK()) cv_c1_us = (C1_TICKS() - t0) / C1_TPU;
 }
@@ -240,6 +265,7 @@ static void fx_hall(int32_t *out, uint32_t n)
         hl_de1 = ((((sine(hv_ph1) * 3 + s3) >> 2) * exc >> 15) - hl_e1) / ns;
         hl_de2 = ((((sine(hv_ph2) * 3 - s3) >> 2) * exc >> 15) - hl_e2) / ns;
         hl_kd = 2600 + (int32_t)pv[CP_REV_CHAR] * 108;
+        hl_kb = HV_BW0 + (int32_t)pv[CP_REV_CHAR] * (HV_BW1 - HV_BW0) / 127;
     }
     for (i = 0; i < n; i++) {
         int32_t l = out[2u * i], r = out[2u * i + 1u], in, wl = 0, wr = 0, y;
@@ -251,7 +277,7 @@ static void fx_hall(int32_t *out, uint32_t n)
         }
         in = tz(l + r, 1u);
         hl_hp = lp1(hl_hp, in, 280);            /* (120 Hz) */
-        if (i < HL_NMAX) hl_send[i] = tz(in - hl_hp, 3u);        /* the rumble out, then the whole at an eighth: 12 dB of headroom in
+        if (i < HL_NMAX) hl_send[i] = clampi(tz(in - hl_hp, 3u), -32767, 32767);        /* the rumble out, then the whole at an eighth: 12 dB of headroom in
                                                  * the 16-bit lines (at a half, a self-oscillating filter, one pure tone
                                                  * the tank piles up, reached 1.6 x full scale and clipped, the author) */
         if (i < hl_wn) wl = hl_wet[2u * i], wr = hl_wet[2u * i + 1u];
@@ -266,7 +292,9 @@ static void fx_hall(int32_t *out, uint32_t n)
         /* The job has finished and no more input is queued. Clear the tank in bounded slices. */
         hl_clear = HV_MEM;
         hl_active = hl_odd = hl_sn = 0;
-        hv_bw = hv_lpl = hv_lpr = hl_hp = hl_x = hl_ol = hl_or = 0;
+        hv_bw = hv_lpl = hv_lpr = hl_hp = 0;
+        memset(hl_xh, 0, sizeof hl_xh);
+        memset(hl_wh, 0, sizeof hl_wh);
         pk = 0;
     } else hl_sn = n < HL_NMAX ? n : HL_NMAX;
     cv_ui_hall = (uint32_t)pk << 2;             /* (the screen's scale, as before the headroom) */
