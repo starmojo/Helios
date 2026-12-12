@@ -6,7 +6,7 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
-## Unreleased
+## Helios 0.6 – 2026-12-13
 
 - Eight new factory sounds, 08–15: ACID, SOFT PAD, PLUCK, BELLS, ORGAN, WOBBLE, WIND, STRINGS. A bank from before gets each in its place if that place is empty; a stored preset is never touched.
 - Cleaner output: the MASTER knob now turns the sound down at full precision into the DAC's 24 bits instead of cutting
