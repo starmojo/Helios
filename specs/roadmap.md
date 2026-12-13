@@ -1,6 +1,6 @@
 # Release
 
-Helios runs on an FM-1 (installed with `tools/fm1_install.py` and played). Everything in the specifications is built and passes the host tests (`sh tests/run_tests.sh`). 0.8 is the latest release (2026-12-13), a beta.
+Helios runs on an FM-1 (installed with `tools/fm1_install.py` and played). Everything in the specifications is built and passes the host tests (`sh tests/run_tests.sh`). 0.9 is the latest release (2026-12-13), a beta.
 
 ## HOME animation
 
@@ -9,6 +9,7 @@ On FM-1 and SMK-37, GLO → GLOBAL → K4 selects [one of four HOME animations](
 ## Not checked on a device
 
 - Check all four HOME animations during playback and after a power cycle on FM-1 and SMK-37.
+- Listen to SUB OSC, SINE, TRI and the new ECHO on FM-1.
 
 Released without these (the author's call for a beta); each is worth doing before the next release:
 
