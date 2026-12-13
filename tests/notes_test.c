@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Helios: the held notes and the paraphonic assignment (helios_notes.h), and how the voice takes them
  * (helios_voice.h): legato envelopes, the shared release, each oscillator's glide with the offsets after it; the
- * arpeggiator (helios_arp.h): its modes and octaves, its steps and gate, the voice playing them.
+ * arpeggiator (helios_arp.h): its modes and octaves, its steps and gate, the voice playing them; the sequencer
+ * (helios_seq.h): its grid, gate, rests, two-note steps and transposition.
  *   cc -O1 -Wall -Ifirmware/src -Ifirmware/gen -o build/host/notes_test tests/notes_test.c && build/host/notes_test */
 #include <stdio.h>
 #include <string.h>
@@ -277,13 +278,53 @@ static void test_xmod(void)
     CHECK(cv.o1.ph == 0x7f000000u * CTL, "X-MOD: a high positive peak reaches the upper phase step limit");
 }
 
+/* ---- the sequencer (helios_seq.h): steps on the grid only, the gate's gap, a tie at 100 %, a two-note step, a rest,
+ * the length's wrap, the transposition, stopped silent */
+static void test_seq(void)
+{
+    static seq_t q;
+    static cn_stack_t h;
+    const cn_stack_t *o;
+    memset(&q, 0, sizeof q);
+    memset(&h, 0, sizeof h);
+    q.len = 3; q.gate = 50; q.step_len = 100; q.running = 1;
+    memset(q.lo, SEQ_REST, SEQ_N); memset(q.hi, SEQ_REST, SEQ_N);
+    q.lo[0] = q.hi[0] = 48; q.lo[1] = 60; q.hi[1] = 67;   /* (step 2 a rest) */
+    seq_start(&q);
+    o = seq_block(&q, &h, 16, 0, 0);
+    CHECK(o->n == 0, "no grid step yet: silent (%u)", o->n);
+    o = seq_block(&q, &h, 16, 1, 0);
+    CHECK(o->n == 1 && o->note[0] == 48 && q.idx == 0, "the first grid step: step 1, C3 (n %u note %u)", o->n, o->note[0]);
+    o = seq_block(&q, &h, 16, 0, 0); o = seq_block(&q, &h, 16, 0, 0);
+    CHECK(o->n == 1, "under half a step: it sounds");
+    o = seq_block(&q, &h, 16, 0, 0); o = seq_block(&q, &h, 16, 0, 0);
+    CHECK(o->n == 0, "past GATE 50 %%: let go");
+    o = seq_block(&q, &h, 16, 1, 0);
+    CHECK(o->n == 2 && o->note[0] == 60 && o->note[1] == 67, "step 2: C4 + G4 (n %u)", o->n);
+    o = seq_block(&q, &h, 16, 1, 0);
+    CHECK(o->n == 0 && q.idx == 2, "step 3: a rest");
+    o = seq_block(&q, &h, 16, 1, 0);
+    CHECK(o->n == 1 && q.idx == 0, "STEPS 3: round to step 1 (idx %u)", q.idx);
+    q.gate = 100;
+    o = seq_block(&q, &h, 16, 0, 0); o = seq_block(&q, &h, 16, 0, 0); o = seq_block(&q, &h, 16, 0, 0);
+    o = seq_block(&q, &h, 16, 0, 0); o = seq_block(&q, &h, 16, 0, 0); o = seq_block(&q, &h, 16, 0, 0);
+    CHECK(o->n == 1, "GATE 100 %%: tied, never let go");
+    cn_on(&h, 50, 100);                         /* D3 struck: the first step's C3 to D3 */
+    o = seq_block(&q, &h, 16, 1, 1);
+    CHECK(q.tr == 2 && o->note[0] == 62 && o->note[1] == 69, "D3 struck: up a whole tone (tr %d, %u %u)", q.tr, o->note[0], o->note[1]);
+    q.running = 0;
+    o = seq_block(&q, &h, 16, 0, 0);
+    CHECK(o->n == 0 && q.idx == SEQ_N, "the transport stopped: silent, from the top again");
+}
+
 int main(void)
 {
     test_stack();
     test_ring();
     test_voice();
     test_arp();
+    test_seq();
     test_xmod();
-    printf("notes: %s\n", fails ? "FAIL" : "ok (one, two, three keys; any let go; ring, panic; legato, release, glide; the arpeggiator)");
+    printf("notes: %s\n", fails ? "FAIL" : "ok (one, two, three keys; any let go; ring, panic; legato, release, glide; the arpeggiator; the sequencer)");
     return fails != 0;
 }

@@ -3,7 +3,7 @@
 """Renders the voice validation's listening phrases (specs/voice.md#validation) on the host, to compare by ear with
 the Erebus reference at matched level. Not a test: nothing is checked here.
   build/host/val-bass.wav    a dry detuned bass: OSC2 +20 cents, a two-bar line at 120 BPM (MIDI)
-  build/host/val-sync.wav    a dry hard-sync lead (SEQ on, OSC2 at 4' over OSC1 at 8') with a filter sweep: CC 74 up over 4 s, resonance 80
+  build/host/val-sync.wav    a dry hard-sync lead (SYNC on HARMONICS, OSC2 at 4' over OSC1 at 8') with a filter sweep: CC 74 up over 4 s, resonance 80
   build/host/val-echo.wav    a short phrase through the lo-fi echo (HeliOS as it is), then DELAY THROW (REC held)
 Run from the repo root: python3 tests/validation.py"""
 import os
@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import sys
 
-# FM-1 ids: buttons SEQ 11 (SYNC), REC 13 (DELAY THROW); encoders ALGORITHM 1 (OSC2 footage), HOME's K4 FINE 5
+# FM-1 ids: buttons EDIT 6 (HARMONICS: K3 SYNC), HOME 8, REC 13 (DELAY THROW); encoders ALGORITHM 1 (OSC2 footage), HOME's K4 FINE 5
 
 
 def notes(t0, step, seq, gate=0.8):
@@ -31,7 +31,7 @@ def bass():
 
 
 def sync():
-    s = ["100 btn 11", "120 enc 1 2", "150 midi 0xB0 71 80", "200 midi 0xB0 74 20"]
+    s = ["100 btn 6", "105 btn 6", "110 btn 6", "115 btn 6", "118 enc 4 1", "119 btn 8", "120 enc 1 2", "150 midi 0xB0 71 80", "200 midi 0xB0 74 20"]
     s += [f"{600 + k * 50} midi 0xB0 74 {20 + k}" for k in range(81)]   # 20 -> 100 over 4 s
     s += notes(500, 500, [60, 63, 67, 72, 70, 67, 63, 60], 0.95) + ["5500 end"]
     return s

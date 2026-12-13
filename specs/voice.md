@@ -40,14 +40,13 @@ Implemented in `firmware/src/helios_notes.h` (the stack, a ring from the main lo
 
 ## Oscillators
 
-PolyBLEP saw and pulse (OberVave's), each oscillator OFF, SAW, PULSE or BOTH (saw + pulse). One pulse width for both (WIDTH, EDIT). Footage 32′ 16′ 8′ 4′ on PRESETS (OSC1) and ALGORITHM (OSC2). OSC2: DETUNE ±50 cents (CHARACTER), hard sync to OSC1 (SEQ), the noise on its side of the mix. The noise is WHITE or PINK (COLOR, GLIDE NOISE): PINK is the white through Paul Kellet's three-pole economy filter (−3 dB an octave), scaled to the white's RMS, so COLOR changes the hiss's colour, not its level (1.9 dB apart in the knob check). X-MOD: OSC2 modulates OSC1's frequency (linear FM), with the phase step limited below Nyquist at extreme pitches. VINTAGE: each oscillator's slow drift and fixed offset, and a small cutoff offset; and every note struck from silence is a little different, as on an analog synth whose parts never sit still: its own draw of up to ±4 cents on each oscillator, ±1 semitone on the cutoff and ±10 % on the envelopes' times, all scaled by VINTAGE (at 0 none, bit for bit as before). A legato note keeps the draw. The draws come from a generator of their own, so the noise and the drifts are not moved by them, and a render on the host repeats exactly. BLEND: 0 OSC1 alone, 64 both at full level, 127 OSC2 alone. HOME's PITCH bends both by up to ±12 semitones (64 steps, eased over ~45 ms), added to MIDI's bend and the SMK-37's wheel; it is not part of a preset.
+PolyBLEP saw and pulse (OberVave's), each oscillator OFF, SAW, PULSE or BOTH (saw + pulse). One pulse width for both (WIDTH, EDIT). Footage 32′ 16′ 8′ 4′ on PRESETS (OSC1) and ALGORITHM (OSC2). OSC2: DETUNE ±50 cents (CHARACTER), hard sync to OSC1 (SYNC, on HARMONICS), the noise on its side of the mix. The noise is WHITE or PINK (COLOR, GLIDE NOISE): PINK is the white through Paul Kellet's three-pole economy filter (−3 dB an octave), scaled to the white's RMS, so COLOR changes the hiss's colour, not its level (1.9 dB apart in the knob check). X-MOD: OSC2 modulates OSC1's frequency (linear FM), with the phase step limited below Nyquist at extreme pitches. VINTAGE: each oscillator's slow drift and fixed offset, and a small cutoff offset; and every note struck from silence is a little different, as on an analog synth whose parts never sit still: its own draw of up to ±4 cents on each oscillator, ±1 semitone on the cutoff and ±10 % on the envelopes' times, all scaled by VINTAGE (at 0 none, bit for bit as before). A legato note keeps the draw. The draws come from a generator of their own, so the noise and the drifts are not moved by them, and a render on the host repeats exactly. BLEND: 0 OSC1 alone, 64 both at full level, 127 OSC2 alone. HOME's PITCH bends both by up to ±12 semitones (64 steps, eased over ~45 ms), added to MIDI's bend and the SMK-37's wheel; it is not part of a preset.
 
 ## Drive stage
 
-The two oscillators meet in the drive stage, before the filter (`helios_voice.h`; the research in [nonlinear-interaction](../docs/research/nonlinear-interaction.md)). It is one curve on their sum, so it makes difference and sum tones that neither oscillator has. EDIT's fourth page, HARMONICS, holds its knobs, PULL, which makes the oscillators themselves meet, and FILTER FM (K4), where OSC2 meets the filter ([Filter](#filter)):
+The two oscillators meet in the drive stage, before the filter (`helios_voice.h`; the research in [nonlinear-interaction](../docs/research/nonlinear-interaction.md)). It is one curve on their sum, so it makes difference and sum tones that neither oscillator has. EDIT's fourth page, HARMONICS, holds its knobs, SYNC (K3, OSC2 hard-synced to OSC1: OFF or ON) and FILTER FM (K4), where OSC2 meets the filter ([Filter](#filter)).
 
 - **DRIVE** (×1–×16, shown with a tenth below ×10): the gain into the curve, a tanh. HeliOS's 28 is ×1.7.
-- **PULL** (0–100 %, K3): the oscillators pull each other, as two saw cores on one supply do ([paraphonic-voice](../docs/research/paraphonic-voice.md#31-pulled-oscillators)). At each wrap an oscillator sets its next cycle's length by the other's level then: K × the other's output (a saw −1…1) longer, K = 0.005 × PULL / 127. Near the unison and the octave (less near the fifth) the pair locks to one frequency; a little outside the lock it beats slower and unevenly, dwelling in phase and then slipping. At 100 % a unison locks over about ±12 cents, an octave a little less; HeliOS's OSC2, 8 cents off at the octave below, locks from about 60 %. Thirds, sixths and seconds hardly feel it: there the drive curve makes the interaction. Off while SYNC is on (OSC2 follows OSC1 already). The cycle's length changes, not its waveform, so nothing is added that aliases. At 0 the oscillators run as before, bit for bit; on, it costs about 20 host instructions a sample. `tests/pull_check.py`: one key, OSC2 a saw 8 cents off the octave below, VINTAGE 0: at PULL 0 the band where OSC2's second harmonic meets OSC1 swings by 6 dB or more, at 127 by 1.5 dB or less, as loud.
 - **BIAS** (0–100 %): tilts the curve off its middle, so the even orders come in, and with them f₂ − f₁, the interval's root below the chord. The tilt is set before the gain, up to 0.5 × DRIVE's gain and at most 1.0, and BIAS spans that over its whole turn (a hard drive does not drown it, and the top of the turn is never dead). The curve is shifted back through 0, and its slope there is made up in full at ×1 and less as the drive squares the wave off.
 
 The curve has first-order antiderivative anti-aliasing (ADAA, `tanh_adaa` in `helios_dsp.h`): about 10 dB less aliasing for about 20 instructions a sample. A DC blocker (~14 Hz) follows the curve, and a second one follows the knee after the filter, which bends a tilted wave unevenly and makes DC again.
@@ -107,6 +106,23 @@ While ARP is on, the held-note stack (keys, MIDI, the pedal, HOLD) makes an arpe
 
 Implemented in `firmware/src/helios_arp.h` (pure C, run by `cv_block` in the audio ISR) with the tempo and the grid from `helios.c`; tested by `tests/notes_test.c` and `tests/arp_check.py`.
 
+## Sequencer
+
+One pattern of up to 16 steps, simple enough to use without looking it up. A step is one note, two notes (struck together: the lower on OSC1, the higher on OSC2, as the paraphony plays two keys) or a rest. While it plays, the voice plays its steps instead of the held notes, and the keys transpose it.
+
+- **TEMPO:** 40–240 BPM, the same setting as GLOBAL's TEMPO (one tempo for the arpeggiator and the sequencer). A MIDI clock's tempo leads when one comes.
+- **STEPS:** 1–16, the pattern's length. Default 16.
+- **GATE:** 1–100 % of a step. Under 100 each step strikes the envelopes again; 100 ties the steps (legato, the glides apply). A rest always lets go. Default 50 %.
+- **RATE:** 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32, as the arpeggiator's. Default 1/16.
+- **Timing:** the steps fall only on the transport's grid (`kit_clock.h`, 24 ticks a quarter). SEQ starts our own transport, from step 1; with a MIDI clock leading, SEQ arms the sequence and the master's START and STOP run it (from step 1 at each START). The transport stopped, it is silent.
+- **Transposition:** a note struck while it plays (the keys, MIDI) moves the whole pattern so its first note (the first step that is not a rest) lands on the note struck. It stays until the next note, and a new start clears it. The notes struck do not sound themselves.
+- **Step entry:** on its page while it is stopped ([stage UI](stage-ui.md#sequencer)).
+- **ARP and SEQ** are one or the other: starting the sequencer turns the arpeggiator off, and turning ARP on stops the sequencer.
+- **Storage:** the pattern, STEPS, GATE and RATE are kept in flash (blob 1), one pattern for every sound: a change of preset keeps the tune. They are saved as the settings are, two seconds after a change once nothing sounds and the transport is stopped. With nothing stored, a factory bass line in C plays. Playing is not kept: the sequencer is stopped at every start.
+- The sequence's notes are not sent over MIDI; the keys still are.
+
+Implemented in `firmware/src/helios_seq.h` (pure C, run by `cv_block` in the audio ISR) with the grid, the page and the storage in `helios.c`; tested by `tests/notes_test.c` and `tests/seq_check.py`.
+
 ## Parameters
 
 | Block | Parameters |
@@ -115,7 +131,7 @@ Implemented in `firmware/src/helios_arp.h` (pure C, run by `cv_block` in the aud
 | OSC2 | Wave, footage, detune ±50 cents, hard sync to OSC1, X-MOD into OSC1, FILTER FM into the cutoff |
 | Both | Glide (one each: GLIDE 1, GLIDE 2) |
 | Mixer | Blend, noise (white or pink), VINTAGE |
-| Drive (HARMONICS) | Drive ×1–×16, bias, pull |
+| Drive (HARMONICS) | Drive ×1–×16, bias; SYNC on the same page |
 | Filter | Type (24 dB, 12 dB, HP), cutoff, resonance, envelope amount (±63), key tracking, velocity (SMK-37) |
 | Filter envelope | Attack, decay, sustain (the release: the amp's) |
 | Amp envelope | Attack, decay, sustain, release, velocity (SMK-37) |

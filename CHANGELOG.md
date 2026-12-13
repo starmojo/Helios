@@ -6,6 +6,16 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Unreleased
+
+- SEQ is a step sequencer: one pattern of up to 16 steps, kept in flash and the same for every preset, with TEMPO
+  (BPM), STEPS, GATE and RATE on its page. SEQ opens the page (again: back), PLAY there starts or stops it; while it
+  plays, a key transposes it. To write a pattern, stop it on its page: each key fills a step (two keys together, a two-note step), REC puts a rest, SELECT
+  moves the cursor, REC held clears it. The keys light up with the notes it plays. It follows a MIDI clock and the DAW's start and stop. A bass line in C comes
+  with it.
+- SYNC moved from the SEQ button to EDIT → HARMONICS, K3. It is still part of the preset.
+- PULL is gone: a setting no other synth has. Presets that used it play their oscillators free.
+
 ## Helios 0.6 – 2026-12-13
 
 - Eight new factory sounds, 08–15: ACID, SOFT PAD, PLUCK, BELLS, ORGAN, WOBBLE, WIND, STRINGS. A bank from before gets each in its place if that place is empty; a stored preset is never touched.

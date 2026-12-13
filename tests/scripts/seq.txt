@@ -1,0 +1,39 @@
+# The sequencer (tests/seq_check.py). FM-1 ids: SEQ 11, PLAY 12, REC 13, KNOB2 (STEPS) 3. Keys: C4 = bit 7, D4 = bit 9,
+# E4 = bit 11, G4 = bit 14. GLOBAL's tempo 120, RATE 1/16 (its default): a step every 125 ms, GATE half a step.
+# SEQ: its page, stopped, the cursor on step 1 (PLAY there: start / stop)
+100 btn 11
+# step entry: C4; REC a rest; C4 + G4 together; E4
+300 keys 0x80
+400 keys 0
+500 btn 13
+600 keys 0x4080
+700 keys 0
+800 keys 0x800
+900 keys 0
+# STEPS 16 -> 4, a step a detent
+1000 enc 3 -1
+1010 enc 3 -1
+1020 enc 3 -1
+1030 enc 3 -1
+1040 enc 3 -1
+1050 enc 3 -1
+1060 enc 3 -1
+1070 enc 3 -1
+1080 enc 3 -1
+1090 enc 3 -1
+1100 enc 3 -1
+1110 enc 3 -1
+1200 shot
+# PLAY: it plays C4, rest, C4 + G4, E4, round
+1500 btn 12
+2000 shot
+# D4 struck: the pattern up a whole tone
+2500 keys 0x200
+2600 keys 0
+3000 btn 12
+# a power cycle once it is kept: the pattern again, from C4
+5000 boot
+5200 btn 11
+5300 btn 12
+6600 btn 12
+6800 end

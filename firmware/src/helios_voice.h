@@ -24,6 +24,7 @@
 #include "helios_dsp.h"
 #include "helios_notes.h"
 #include "helios_arp.h"
+#include "helios_seq.h"
 
 /* ---- the sound's parameters, one byte each. Every knob moves the sound over its whole turn (specs/voice.md#knobs,
  * tests/knob_check.py). A retired parameter (CP_OLD_*) keeps its byte, so a stored preset keeps its places; nothing
@@ -48,9 +49,9 @@ enum {
     CP_VEL_AMP, CP_VEL_FLT, CP_VINTAGE, CP_VOLUME,
     CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX,   /* the echo (helios_fx.h) */
     CP_REV_SIZE, CP_REV_CHAR, CP_REV_MIX,       /* the hall (helios_hall.h); CHAR: its damping and its sway together */
-    CP_PULL, CP_OLD_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* PULL: the oscillators pull each other (the chorus's
-                                                 * MODE's byte, then SWEEP's, the filter envelope on OSC2's pitch: out,
-                                                 * the author; and the chorus's AMOUNT was here: its four buttons,
+    CP_OLD_PULL, CP_OLD_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* (the chorus's MODE's byte, then SWEEP's, then PULL's:
+                                                 * the oscillators pulling each other, out, the author: no synth has
+                                                 * it; and the chorus's AMOUNT was here: its four buttons,
                                                  * CP_CHO_1..4); the phaser (helios_mod.h) */
     CP_CHO_3,
     CP_TRM_RATE, CP_TRM_DEPTH, CP_TRM_SHAPE, CP_TRM_HARM,   /* the tremolo (helios_mod.h); HARM: SPREAD's byte, 1 on */
@@ -63,7 +64,7 @@ enum {
     CP_NOISE_TYPE, CP_ROT_DRIVE,                /* the noise's colour (WHITE 0, so an older preset's 0 is
                                                  * the white it had; the rotary's old rate byte); its amp's overdrive
                                                  * (the 64 bytes of a preset are full now: the next parameter takes a
-                                                 * CP_OLD_* byte (three are free) or a new bank format) */
+                                                 * CP_OLD_* byte (four are free) or a new bank format) */
     NCP
 };
 enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH };      /* waves: the bits are OSC_SAW / OSC_PLS (helios_dsp.h) */
@@ -99,7 +100,6 @@ static const cv_patch_t CV_HELIOS = {{
     [CP_PHS_SCRIPT] = 1, [CP_PHS_TYPE] = CPT_90, [CP_ROT_SPEED] = 13, [CP_ROT_AMT] = 0,   /* (13: 0.67 Hz, setBfree's slow) */
     [CP_ROT_DRIVE] = 0, [CP_ROT_BAL] = 64,
     [CP_BIAS] = 0,                              /* (the drive stage as it was: symmetric) */
-    [CP_PULL] = 0,                              /* (the oscillators free) */
     [CP_FFM] = 0,                               /* (the cutoff still) */
 }, "HeliOS"};
 
@@ -180,8 +180,6 @@ static struct {
     uint32_t rnd3;                              /* the notes' VINTAGE draws (their own, so the drifts and S+H keep theirs) */
     int32_t nv_tune[2], nv_cut, nv_env;         /* this note's VINTAGE draws, at VINTAGE 127 */
     int32_t pink[3];                            /* the pink noise's three filters (Paul Kellet's economy one) */
-    int32_t pull[2];                            /* PULL: each oscillator's increment off by this (Q16) until its next
-                                                 * wrap, set at the wrap by the other's level */
 } cv;
 
 static cv_patch_t cv_live;                      /* the sound playing: the main loop edits it (a byte at a time) */
@@ -189,6 +187,8 @@ static const cv_patch_t *cv_p = &cv_live;       /* (tests point it at their own)
 static cn_stack_t cv_held;                      /* (ISR) the held notes */
 static arp_t cv_arp;                            /* the arpeggiator: while on, it plays the held notes one at a time */
 static volatile int32_t cv_arp_at = -1;         /* (ISR) a master's grid step in this audio block: its frame, -1 none */
+static seq_t cv_seq;                            /* the sequencer: while on, it plays its pattern instead of the keys */
+static volatile int32_t cv_seq_at = -1;         /* (ISR) the sequencer's grid step in this audio block: its frame, -1 none */
 static uint32_t cv_blk;                         /* (ISR) the control block's first frame in the audio block */
 
 /* the controllers, written by the app (main loop or the ISR before cv_render) */
@@ -260,11 +260,14 @@ static void cv_block(void)
     int32_t d, fenv, lfo, lfo_to, ld, p1, p2, kp, cut, vint = pv[CP_VINTAGE], a, velg, sus_f, sus_a, reso_k, vt;
 
     /* the notes: the first key starts the envelopes, more keys only move the oscillators (legato). KILL: silent
-     * within this control block (the amp ramps to 0 over its 16 frames). ARP on: the voice plays its step instead */
+     * within this control block (the amp ramps to 0 over its 16 frames). ARP on: the voice plays its step instead;
+     * SEQ on: the pattern's step, the keys only transposing it */
     const cn_stack_t *src = &cv_held;
+    uint32_t ons;
     {
-        uint32_t kill = 0, ons = cn_drain(&cv_held, &kill);
-        if (ons && !cv_arp.on) cv_ui_attacks += ons;
+        uint32_t kill = 0;
+        ons = cn_drain(&cv_held, &kill);
+        if (ons && !cv_arp.on && !cv_seq.on) cv_ui_attacks += ons;
         if (kill) {
             cv.ae.stage = cv.fe.stage = E_IDLE;
             cv.ae.level = cv.fe.level = 0;
@@ -272,7 +275,12 @@ static void cv_block(void)
             cv_ui_kills++;
         }
     }
-    if (cv_arp.on) {
+    if (cv_seq.on) {
+        uint32_t f = cv_seq.fired, due = cv_seq_at >= 0 && (uint32_t)cv_seq_at < cv_blk + CTL;
+        if (due) cv_seq_at = -1;
+        src = seq_block(&cv_seq, &cv_held, CTL, due, ons);
+        if (cv_seq.fired != f) cv_ui_attacks++;  /* (each step a flare from the sun) */
+    } else if (cv_arp.on) {
         uint32_t f = cv_arp.fired, due = cv_arp_at >= 0 && (uint32_t)cv_arp_at < cv_blk + CTL;
         if (due) cv_arp_at = -1;
         src = arp_block(&cv_arp, &cv_held, CTL, due);
@@ -409,37 +417,21 @@ static void cv_render_block(int32_t *out)
     int32_t beta = cv.beta, tb = cv.tb, comp = cv.comp, pk = cv.pk;
     int32_t hw1 = (w1 & OSC_SAW ? -65536 : 0) + (w1 & OSC_PLS ? -65536 : 0);
     int32_t hw2 = (w2 & OSC_SAW ? -65536 : 0) + (w2 & OSC_PLS ? -65536 : 0);
-    /* PULL (docs/research/paraphonic-voice.md 3.1): at each wrap an oscillator makes its next cycle K x the other's
-     * level then (a saw's -1..1) longer, as a saw core whose comparator the other moves through a shared supply: near
-     * a unison or an octave they lock, a little apart they beat slower and unevenly. The cycle's length, not a jump in
-     * the wave: nothing that aliases. K = 0.005 x PULL / 127, kq = K x 2^21. Not with SYNC (OSC2 follows OSC1 already) */
-    int32_t kq = sy ? 0 : (int32_t)pv[CP_PULL] * 10486 / 127;
-    if (!kq) cv.pull[0] = cv.pull[1] = 0;       /* (on again: from free) */
     for (i = 0; i < CTL; i++) {
         int32_t s1, s2, mix, lp, bp, hp, y, rt = -1;
-        uint32_t ie = inc1, ie2 = inc2;
+        uint32_t ie = inc1;
         if (xq) {                               /* OSC2 -> OSC1 linear FM, the step never below inc/16 */
             int32_t base = (int32_t)inc1;
             int32_t m = (int32_t)(inc1 >> 8 > 0x200000u ? 0x200000u : inc1 >> 8) * (((o2n >> 8) * (int32_t)xq) >> 6);
-            /* Leave room below Nyquist for PULL. Limit the offset before the signed sum. */
+            /* Keep the step below the top of its range. Limit the offset before the signed sum. */
             ie = (uint32_t)(base + clampi(m, (int32_t)(inc1 >> 4) - base, 0x7f000000 - base));
             d1 = ie >> 15;
-        }
-        if (kq) {                               /* (this cycle's length, from the other at the last wrap) */
-            ie += (uint32_t)(int32_t)(((int64_t)ie * cv.pull[0]) >> 16);
-            ie2 = inc2 + (uint32_t)(int32_t)(((int64_t)inc2 * cv.pull[1]) >> 16);
-            d1 = ie >> 15;
-            d2 = ie2 >> 15;
         }
         s1 = osc_step(&cv.o1, ie, d1, pw1, w1, hw1, -1);
         if (sy && cv.o1.ph < ie && d1)          /* hard sync: OSC1's wrap resets OSC2 */
             rt = (int32_t)(cv.o1.ph / d1);
-        s2 = osc_step(&cv.o2, ie2, d2, pw2, w2, hw2, rt);
+        s2 = osc_step(&cv.o2, inc2, d2, pw2, w2, hw2, rt);
         o2n = cv.o2.prev;
-        if (kq) {                               /* a wrap: the next cycle longer when the other stands high (Q16) */
-            if (cv.o1.ph < ie) cv.pull[0] = -((kq * (cv.o2.prev >> 2)) >> 18);
-            if (cv.o2.ph < ie2) cv.pull[1] = -((kq * (cv.o1.prev >> 2)) >> 18);
-        }
         {                                       /* the drive stage: DRIVE's gain, the curve(s), never a hard clip */
             int32_t m1 = s1 * l1, m2 = s2 * l2, u, a, yd;
             if (ln) {                           /* (the noise on OSC2's side) */

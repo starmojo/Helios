@@ -8,7 +8,7 @@ Helios is an application on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1. T
 
 ```text
 firmware/src/helios.c         the app: pages, gestures, presets, settings, the screen
-firmware/src/helios_voice.h   the voice; helios_notes.h the held notes; helios_arp.h the arpeggiator
+firmware/src/helios_voice.h   the voice; helios_notes.h the held notes; helios_arp.h the arpeggiator; helios_seq.h the sequencer
 firmware/src/helios_dsp.h     oscillators, the drive curve, the filters (from OberVave's obv_dsp.h)
 firmware/src/helios_mod.h     chorus, phaser, tremolo, rotary; helios_fx.h the echo; helios_hall.h the hall;
                               helios_master.h MASTER (the output filter and compressor)
@@ -25,7 +25,7 @@ tests/                        host tests: tests/run_tests.sh runs them all
 
 ## Specifications
 
-- [Voice](specs/voice.md) — sound reference, signal path, the knobs rule (every knob moves the sound), note assignment, each block's behaviour, the arpeggiator, the factory sound.
+- [Voice](specs/voice.md) — sound reference, signal path, the knobs rule (every knob moves the sound), note assignment, each block's behaviour, the arpeggiator, the sequencer, the factory sound.
 - [Stage UI](specs/stage-ui.md) — FM-1 panel, control map, pages, performance gestures.
 - [Screen](specs/screen.md) — visual language (gold on black), the sun on HOME, the page graphs, the strip and the settings.
 - [Presets](specs/presets.md) — the bank of 32 sounds, SAVE and the browser on SEL, the stored format.
@@ -38,7 +38,7 @@ Platform documentation from Dinghy: [API](docs/API.md), [rules for the chip](doc
 
 ## Scope
 
-- **In:** one voice (two oscillators, paraphony), filter and envelopes, modulation, echo and reverb, the stage gestures (HOLD, DELAY THROW, SYNC), the arpeggiator, presets, the sun screen, MIDI, backup, and everything Dinghy's platform gives (updater, rescue, USB audio, storage).
-- **Out:** sequencer, song chains, projects, multiple parts and mixer, mod matrix, MIDI learn, menu systems.
+- **In:** one voice (two oscillators, paraphony), filter and envelopes, modulation, echo and reverb, the stage gestures (HOLD, DELAY THROW), the arpeggiator, a simple step sequencer (one pattern of 16 steps), presets, the sun screen, MIDI, backup, and everything Dinghy's platform gives (updater, rescue, USB audio, storage).
+- **Out:** a sequencer beyond one pattern (tracks, patterns, live recording), song chains, projects, multiple parts and mixer, mod matrix, MIDI learn, menu systems.
 - **SMK-37:** the platform builds for it, with velocity on FILTER MOD; its extra controls need their own design pass.
 - **No compatibility** with Terracotta, Felucca, OberVave or Meldream data. Helios has its own `STORE_MAGIC`.

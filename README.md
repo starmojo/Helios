@@ -5,7 +5,8 @@
 **A live synth for the M-VAVE FM-1: one fat, paraphonic voice, played with your hands.**
 
 Helios turns the FM-1 into a single instrument in the spirit of a two-oscillator Erebus. Two oscillators with their
-own pitch and hard sync go through one resonant filter: one key plays both, two keys split them. A lo-fi echo you can
+own pitch and hard sync go through one resonant filter: one key plays both, two keys split them. An arpeggiator and a
+simple 16-step sequencer play it for you. A lo-fi echo you can
 throw into self-oscillation, a hall, a chorus, a phaser, a tremolo and a rotary are always under your fingers. On the screen a
 gold sun moves with the sound: the filter is a moon over it, the oscillators are planets on their octaves' orbits and
 the effects are stars.
@@ -53,12 +54,12 @@ you switch away.
 | ENV | AMP ENVELOPE → FILTER ENVELOPE → FILTER MOD → CHARACTER, a page a press. |
 | LFO | LFO → CHORUS → PHASER → TREMOLO → ROTARY. |
 | FX | ECHO → HALL REVERB → MASTER. |
-| EDIT | OSCILLATORS → GLIDE NOISE → HARMONICS. |
+| EDIT | OSCILLATORS → GLIDE NOISE → HARMONICS (SYNC is there). |
 | GLO | Settings: GLOBAL (MIDI channel, clock sync, tempo), then BACKLIGHT (brightness and which buttons glow), then OUTPUT (STEREO, or MONO for one cable). |
-| PLAY | HOLD: the first note stays on OSC1 as a bass drone. OSC2 plays and holds the latest other note. Strike either held note again: it ends when you let go (a new bass, without turning HOLD off). With ARP on, HOLD keeps the whole chord. |
+| PLAY | On the sequencer's page: start / stop. Elsewhere, HOLD: the first note stays on OSC1 as a bass drone. OSC2 plays and holds the latest other note. Strike either held note again: it ends when you let go (a new bass, without turning HOLD off). With ARP on, HOLD keeps the whole chord. |
 | REC, held | DELAY THROW: the echo opens fully and its feedback climbs, repeat by repeat, into self-oscillation, even with nothing played; on HOME, K3 sets the repeats and K4 the time (turn it for a tape-pitch bend). Let go: it howls on a moment and its tail fades over a few seconds. |
 | FX + REC | Steps what REC does: the delay throw, the tremolo (full depth while held; on HOME, K3 its depth, K4 its rate), or the rotary (FAST while held, or SLOW if SPEED is past its middle, as a rotary speaker's footswitch). While REC acts, the sun turns angry: red, shaking, its rays lashing. |
-| SEQ | SYNC: OSC2 hard-synced to OSC1. |
+| SEQ | The sequencer's page; SEQ again goes back. On that page PLAY starts and stops it. See [The sequencer](#the-sequencer). |
 | ARP | The arpeggiator on, and its page. ARP on its page: off. |
 | SEL held + SELECT | Pick a preset. Release SEL to load it, press SAVE to store the sound there, or press HOME to cancel. |
 | SAVE | Name the sound (K1 position, K2 letter, K3 the preset to store into); hold SAVE to store. |
@@ -66,7 +67,7 @@ you switch away.
 ## The sound
 
 ```text
-                        footage (PRESETS, ALGORITHM)   sync (SEQ)
+                        footage (PRESETS, ALGORITHM)   sync (HARMONICS)
                                        │                    │
  keys ──► OSC1 ─┐                      ▼                    ▼
           OSC2 ─┼─► BLEND ─► DRIVE ─► FILTER ─► AMP ─► CHORUS ─► PHASER ─► TREMOLO ─► ROTARY ─► ECHO ─► HALL ─► out
@@ -93,7 +94,7 @@ synth. The pages and their knobs, in the order of the signal:
 | | NOISE | The noise's level in the mix. |
 | HARMONICS (EDIT) | DRIVE | The gain into the saturation before the filter, ×1–×16. The two oscillators meet there, so an interval grows sum and difference tones. |
 | | BIAS | Tilts the saturation's curve: even harmonics come in, and with them the interval's root below the chord. |
-| | PULL | The oscillators pull each other, as analog ones on one power supply do. Near a unison or an octave they lock into one tone; a little apart, they beat slower and unevenly, holding in phase and then slipping. 0: they run free. |
+| | SYNC | OSC2 hard-synced to OSC1: it restarts on each of OSC1's cycles, so OSC1 sets the pitch and OSC2's note (the second key, or its footage) moves a bright, vocal formant. OFF or ON. |
 | | FILT FM | OSC2 shakes the filter's cutoff at audio rate: growl and grit, and with RESO up the resonance sings in time with the note. OSC2 works even when BLEND hides it. OFF: the filter as it was. |
 | HOME | CUTOFF | The filter's cutoff, shown in Hz (before the envelope, the keys and the LFO move it). |
 | | RESO | The resonance, in %. The peak grows from the middle of the turn; from about 90 % the filter sings on its own, a tone at the cutoff over the notes. |
@@ -112,6 +113,21 @@ synth. The pages and their knobs, in the order of the signal:
 | HALL REVERB (FX) | SIZE, AIR, MIX (K4) | A warm hall: decay 0.9–9.4 s; AIR from dark and still to bright and alive (the damping and the tail's sway together); the blend. |
 | MASTER (FX) | FILTER, DRIVE, COMP, MIX | The whole output, echo and hall too; settings, not part of a preset, so they stay when you change sounds. FILTER: a DJ filter, OFF in the middle, turn left for a low-pass down to ~55 Hz, right for a high-pass up to ~6 kHz. DRIVE: saturation; OFF is the sound as it was, up it gets warmer and denser at an even level. COMP: a compressor; up, quiet tails come up and the sound gets denser. MIX: how much of the compressed sound, the rest dry: below 100 % the attacks stay as played. |
 | ARPEGGIATOR (ARP) | MODE, RATE, OCTAVES, GATE | UP, DOWN, UP+DN, RANDOM or PLAYED; 1/4 to 1/32 of the tempo (or of a MIDI clock); 1–4 octaves; the step's length, from staccato to tied. |
+| SEQUENCER (SEQ) | TEMPO, STEPS, GATE, RATE | The tempo in BPM (the same as GLOBAL's); the pattern's length, 1–16 steps; the step's length, from staccato to tied; 1/4 to 1/32 of the tempo. |
+
+## The sequencer
+
+One pattern of up to 16 steps, kept in flash and the same for every preset: change the sound, the tune plays on.
+It comes with a bass line in C.
+
+- **Play / stop:** SEQ opens its page, PLAY there starts it from step 1 or stops it; SEQ again goes back to where you
+  were, and it plays on. The SEQ light is on while it plays. With a MIDI clock coming in, SEQ arms it and the DAW's start and stop run it.
+- **Lights:** the keys light up with the notes it plays.
+- **Transpose:** while it plays, a key moves the whole pattern: its first note goes to the key you strike.
+- **Write a pattern:** on its page, with the sequencer stopped. Each key you strike goes into the step under the cursor, and the cursor
+  moves on when you let go; strike two keys together for a two-note step (OSC1 the lower, OSC2 the higher). REC puts a
+  rest and moves on; SELECT moves the cursor; hold REC for 1.2 s to clear every step. STEPS sets the length.
+- The sequencer and the arpeggiator take turns: starting one stops the other.
 
 ## Presets
 
@@ -127,15 +143,15 @@ CROSS MOD, DRONE, THROW LEAD, METAL BITE, ACID, SOFT PAD, PLUCK, BELLS, ORGAN, W
 - An edited sound shows `*` after its name on HOME. Edits that were not stored are lost at power-off.
 - MIDI program change *n* loads preset *n* + 1.
 
-A preset holds the whole sound. The octave, MIDI channel, tempo, the arpeggiator's settings, MASTER, the output,
+A preset holds the whole sound. The octave, MIDI channel, tempo, the arpeggiator's settings, the sequencer's pattern, MASTER, the output,
 what REC does, the backlight and the scale guide are settings: they stay as they are when a preset loads, and are
 kept at power-off once the FM-1 has been silent for 2 s after the last change.
 
 ## MIDI and audio
 
 MIDI over USB and the TRS jack: notes, pitch bend, mod wheel (vibrato), sustain pedal, CC 7 volume, CC 74 cutoff,
-CC 71 resonance, CC 5 both glides, program change, and the MIDI clock (GLOBAL's SYNC: the tempo and the arpeggiator follow
-it). The FM-1 is also a USB audio input to record from.
+CC 71 resonance, CC 5 both glides, program change, and the MIDI clock (GLOBAL's SYNC: the tempo, the arpeggiator and the
+sequencer follow it, and its start and stop run the sequencer). The FM-1 is also a USB audio input to record from.
 
 ## Try it in the browser
 

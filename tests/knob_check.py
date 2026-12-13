@@ -85,7 +85,7 @@ P = {
     "NOISE": (EDIT, 3, 4, 0, []),
     "DRIVE": (EDIT, 4, 1, 0, []),
     "BIAS": (EDIT, 4, 2, 0, [(EDIT, 4, 1, 64)]),   # (the tilt shows through a curve that bends)
-    "PULL": (EDIT, 4, 3, 0, [(EDIT, 1, 2, 1, 4)]),   # (OSC2 a saw: its octave below OSC1 beats, and locks)
+    "SYNC": (EDIT, 4, 3, 2, []),   # (OSC2 restarting on OSC1's cycle: HeliOS's 16' pulse at 8')
     "FILTER FM": (EDIT, 4, 4, 0, []),
 }
 EXEMPT = {"AMP ATTACK": "time", "AMP DECAY": "time", "AMP RELEASE": "time", "FILTER ATTACK": "time",

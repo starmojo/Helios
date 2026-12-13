@@ -7,7 +7,8 @@ a new knob, or more than a few dozen instructions a sample has to beat something
 
 **Status:** 2026-12-11. The research came first; then pulled oscillators (§5.1) were built as their own knob, PULL on
 HARMONICS (the author's choice, rather than on VINTAGE: older presets keep their sound, and the range can reach a
-deliberate lock), in the cycle-length form below ([voice](../../specs/voice.md#drive-stage)). The rest are proposals. Every number
+deliberate lock), in the cycle-length form below; after 0.6 the author took PULL out again (no synth has such a
+setting) and gave its place to SYNC. The rest are proposals. Every number
 comes from [`paraphonic/lab.py`](paraphonic/lab.py) (numbers in [`paraphonic/results.json`](paraphonic/results.json),
 figures in [`paraphonic/fig/`](paraphonic/fig/), audio in `build/research/para-*.wav`). Section 9 gives the commands.
 

@@ -15,8 +15,13 @@
 1500 btn 12
 1600 keys 0
 1900 shot
-# SYNC on: the long rays flicker
-2000 btn 11
+# SYNC on (EDIT's fourth page, HARMONICS, K3), back HOME: the long rays flicker
+2000 btn 6
+2010 btn 6
+2020 btn 6
+2030 btn 6
+2040 enc 4 1
+2050 btn 8
 2300 shot
 # DELAY THROW held: the burst
 2400 btndown 13
@@ -111,4 +116,18 @@
 9450 enc 4 4
 9600 shot
 9700 btn 9
-9800 end
+# HARMONICS with SYNC on: OSC2 standing on OSC1's cycle
+9800 btn 8
+9810 btn 6
+9820 btn 6
+9830 btn 6
+9840 btn 6
+9900 shot
+# SEQ: its page; PLAY: the factory pattern plays (the step gilt, a point over it); PLAY again: stopped, the cursor
+9950 btn 11
+10000 btn 12
+10600 shot
+10700 btn 12
+10800 shot
+10900 btn 11
+11000 end
