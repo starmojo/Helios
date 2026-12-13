@@ -6,7 +6,7 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
-## Unreleased
+## Helios 0.7 – 2026-12-13
 
 - SEQ is a step sequencer: one pattern of up to 16 steps, kept in flash and the same for every preset, with TEMPO
   (BPM), STEPS, GATE and RATE on its page. SEQ opens the page (again: back), PLAY there starts or stops it; while it
