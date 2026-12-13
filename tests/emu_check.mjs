@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 
 const path = process.argv[2] || "build/emu/helios.wasm";
-const { instance } = await WebAssembly.instantiate(readFileSync(path), {});
+const { instance, module } = await WebAssembly.instantiate(readFileSync(path), {});
 const ex = instance.exports;
 let fail = 0;
 const check = (ok, what) => { console.log(`${what.padEnd(64)} ${ok ? "ok" : "FAIL"}`); fail |= !ok; };
@@ -57,5 +57,50 @@ ex.web_enc(ENC_PRESETS, 1); render(30);
 tap(SAVE);
 ex.web_button(SEL, 0); render(30);
 check(ex.web_blob_writes() === 1 && ex.web_blob_len(0) > 0, `presets: SEL + PRESETS + SAVE writes the bank (${ex.web_blob_len(0)} B)`);
+// Start a fresh module for each power cycle, restoring only the settings from flash.
+function homeDevice(settings) {
+  const e = new WebAssembly.Instance(module).exports;
+  if (settings) {
+    new Uint8Array(e.memory.buffer, e.web_settings(), settings.length).set(settings);
+    e.web_settings_set_len(settings.length);
+  }
+  const run = ms => {
+    const start = e.web_now_ms();
+    while (e.web_now_ms() - start < ms) e.web_render(128);
+  };
+  const press = id => { e.web_button(id, 1); run(60); e.web_button(id, 0); run(60); };
+  e.web_boot();
+  run(400);
+  return {
+    stage: Buffer.from(new Uint8Array(e.memory.buffer, e.web_screen() + 240 * 24 * 2, 240 * 120 * 2)),
+    save(steps, changePreset = false) {
+      press(7); // GLOBAL
+      e.web_enc(5, steps);
+      run(100);
+      press(8); // HOME
+      if (changePreset) e.web_midi(0xc0, 1, 0);
+      run(2500);
+      return Array.from(new Uint8Array(e.memory.buffer, e.web_settings(), e.web_settings_len()));
+    }
+  };
+}
+const original = homeDevice().stage;
+const stages = [];
+for (let i = 0; i < 4; i++) {
+  const saved = homeDevice().save(i, true);
+  check(saved.length === 25 && saved[2] === 10 && saved[13] === 1 && saved[24] === i,
+        `HOME ${i}: GLOBAL K4 survives program change and autosave`);
+  const booted = homeDevice(saved);
+  stages.push(booted.stage);
+  check(booted.save(i ? -1 : 1)[24] === (i ? i - 1 : 1), `HOME ${i}: K4 resumes at the saved position`);
+}
+check(stages.every((s, i) => stages.findIndex(t => t.equals(s)) === i), "HOME: four different pictures after reboot");
+const v9 = [0, 0, 9, 0, 132, 0, 0, 0, 60, 2, 0, 0, 0, 0, 0, 0, 3, 1, 50, 1, 73, 4, 33, 99];
+const upgraded = homeDevice(v9);
+const migrated = upgraded.save(1);
+check(upgraded.stage.equals(original) && migrated[24] === 1 &&
+      v9.every((v, i) => i === 2 || migrated[i] === v), "HOME: v9 starts on ORIGINAL and retains settings");
+check(homeDevice([...v9.slice(0, 2), 10, ...v9.slice(3), 255]).stage.equals(original),
+      "HOME: invalid setting falls back to ORIGINAL");
 console.log("emu: " + (fail ? "FAIL" : "ok"));
 process.exit(fail ? 1 : 0);

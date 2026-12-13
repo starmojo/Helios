@@ -318,12 +318,12 @@ static void host_trace_osc(void)                /* each change of the oscillator
 
 /* ---- what survives a power-off (add yours, up to SECTOR_MAX bytes) */
 #define NPRE 32u                                /* presets in the bank (blob 0) */
-#define SET_VER 9u
+#define SET_VER 10u
 /* 3 added the lights (bright 0..100 %, area: LIGHT_*) and the scale guide (on, root 0..11, mode: SCALE_MASK);
  * 4 the preset last loaded or saved (0..NPRE-1); 5 what REC does while held (0 the echo's throw, 1 the tremolo, 2 the rotary's other speed);
  * 6 the arpeggiator's MODE, RATE, OCTAVES (1..4), GATE (1..100 %); 7 the OUTPUT (0 stereo, 1 mono); 8 MASTER's FILTER
  * (0..127, 64 off) and COMP (0..127, 0 off); 9 MASTER's DRIVE (0..127, 0 off) and the compressor's MIX (0..127, 127 all
- * compressed). click and link: reserved (the click and VIBE LINK are gone) */
+ * compressed). 10 adds the HOME picture. click and link: reserved (the click and VIBE LINK are gone) */
 typedef struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr; } set2_t;
 typedef struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode; } set3_t;
 typedef struct { uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset; } set4_t;
@@ -340,10 +340,14 @@ typedef struct {
     uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset, rec;
     uint8_t arp_mode, arp_rate, arp_oct, arp_gate, out, m_filt, m_comp;
 } set8_t;
-static struct {
+typedef struct {
     uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset, rec;
     uint8_t arp_mode, arp_rate, arp_oct, arp_gate, out, m_filt, m_comp, m_drive, m_cmix;
-} set = {0, 0, SET_VER, 0, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ARP_UP, 3, 1, 50, 0, 64, 0, 0, 127};
+} set9_t;
+static struct {
+    uint8_t oct, ch, ver, sync_int, tempo, click, link, tr, bright, area, scale, root, mode, preset, rec;
+    uint8_t arp_mode, arp_rate, arp_oct, arp_gate, out, m_filt, m_comp, m_drive, m_cmix, home;
+} set = {0, 0, SET_VER, 0, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ARP_UP, 3, 1, 50, 0, 64, 0, 0, 127, HOME_ORIGINAL};
 
 static void set_check(void)
 {
@@ -352,6 +356,7 @@ static void set_check(void)
     if (set.ch > 16u) set.ch = 0;
     if (set.tempo < 40u || set.tempo > 240u) set.tempo = 120;
     set.sync_int &= 1u; set.out &= 1u;
+    if (set.home >= HOME_COUNT) set.home = HOME_ORIGINAL;
     set.click = set.link = 0;                   /* (reserved) */
     if (set.m_filt > 127u) set.m_filt = 64;
     if (set.m_comp > 127u) set.m_comp = 0;
@@ -372,6 +377,7 @@ static void set_check(void)
 static void set_load(void)
 {
     if (settings_load(&set, sizeof set) || set.ver != SET_VER) {
+        set9_t v9;
         set8_t v8;
         set7_t v7;
         set6_t v6;
@@ -383,6 +389,12 @@ static void set_load(void)
         memset(&set, 0, sizeof set);
         set.m_filt = 64;                        /* (MASTER: off) */
         set.m_cmix = 127;                       /* (the compressor all wet, as before MIX) */
+        if (!settings_load(&v9, sizeof v9) && v9.ver == 9u) {
+            memcpy(&set, &v9, sizeof v9);
+            set.ver = SET_VER;
+            set_check();
+            return;
+        }
         if (!settings_load(&v8, sizeof v8) && v8.ver == 8u) {   /* (DRIVE off) */
             memcpy(&set, &v8, sizeof v8);
             set.ver = SET_VER;
@@ -1814,7 +1826,7 @@ static void stage_master(void)
     }
 }
 /* GLIDE NOISE: above, the glides: a note's pitch on its way up to the next (the line over it), over 5 ms .. 5 s on a
- * log scale (ticks at 10 ms, 100 ms, 1 s), OSC1's gold, OSC2's sand, each with a gilt point where it lands (within
+ * log scale (times above each landing), OSC1's gold, OSC2's sand, each with a gilt point where it lands (within
  * 5 %); OFF a jump at the start. Below, NOISE: the hiss, as tall and as bright as its level in the voice, flat at 0;
  * WHITE a dense flicker, PINK a line that wanders, its slow swings the larger (-3 dB an octave) */
 static int32_t noise_layer(int32_t x, int32_t span, uint32_t seed)   /* a value every span px, joined straight */
@@ -1823,32 +1835,46 @@ static int32_t noise_layer(int32_t x, int32_t span, uint32_t seed)   /* a value 
     int32_t a = (int32_t)(hash32(i * 2654435761u ^ seed) & 255u) - 128, b = (int32_t)(hash32((i + 1u) * 2654435761u ^ seed) & 255u) - 128;
     return a + (b - a) * (x % span) / span;
 }
+static void edit_label(int32_t x, int32_t y, const char *s, uint16_t color)
+{
+    int32_t half = text_w(&FONT_S, s) / 2;
+    cv_text(clampi(x, half + 2, 238 - half) - half, y, &FONT_S, s, color);
+}
 static void stage_glide(void)
 {
     const uint8_t *pv = cv_live.v;
-    uint32_t ln = pv[CP_NOISE] * pv[CP_NOISE] >> 7, k, o, seed = (fm1_ms / 60u) * 40503u;
-    int32_t x, y, px = 0, py = 0, top = 30, bot = 86, mid = 128, hgt = (int32_t)ln * 26 / 127;
+    uint32_t ln = pv[CP_NOISE] * pv[CP_NOISE] >> 7, o, seed = (fm1_ms / 60u) * 40503u;
+    int32_t x, y, px = 0, py = 0, mid = 137, hgt = (int32_t)ln * 25 / 127;
     uint16_t nc = mix565(C_BRONZE, C_SAND, 4u + ln * 12u / 127u);
-    cv_rect(G_X0, top, G_W + 1, 1, C_HATCH);    /* (the next note) */
-    g_axis(bot);                                /* (the note before) */
-    for (k = 0; k < 3u; k++) {                  /* the ticks: 10 ms, 100 ms, 1 s (x for 2, 20, 200 times 5 ms) */
-        static const char *const TK[3] = {"10MS", "100MS", "1S"};
-        int32_t tx = G_X0 + (int32_t)(1000u + k * 3322u) * G_W / 9966;
-        cv_rect(tx, bot + 2, 1, 4, C_BRONZE);
-        cv_text(tx - text_w(&FONT_S, TK[k]) / 2, bot + 6, &FONT_S, TK[k], C_BRONZE);
-    }
-    for (o = 2; o-- > 0;) {                     /* OSC2 behind, OSC1 over it */
+    int32_t mark[2], top, bot = 88;
+    uint32_t same = pv[CP_GLIDE] == pv[CP_GLIDE2], stagger;
+    /* Each step is 5143/65536 octaves and a pixel spans 3081/65536. */
+    mark[0] = G_X0 + pv[CP_GLIDE] * 5143 / 3081;
+    mark[1] = G_X0 + pv[CP_GLIDE2] * 5143 / 3081;
+    stagger = !same && mark[0] - mark[1] < 54 && mark[1] - mark[0] < 54;
+    top = stagger ? 56 : 40;
+    cv_rect(G_X0, top, G_W + 1, 1, C_HATCH);
+    for (o = same ? 1u : 2u; o-- > 0;) {
         uint32_t gl = pv[o ? CP_GLIDE2 : CP_GLIDE], T = GLIDE_US(gl);
-        for (x = 0; x <= G_W; x++) {
-            uint32_t t = exp_us(5000u, (uint32_t)x * 3081u), r8 = gl ? t * 768u / T : 4095u;   /* (t: 5 ms .. 5 s; r: 3 t / T, Q8) */
-            int32_t e = r8 >= 2800u ? 0 : (int32_t)exp2_neg(r8 * 369u);   /* exp(-r) = 2^(-1.4427 r), Q15 */
-            y = bot - (32767 - e) * (bot - top) / 32767;
-            if (x) g_line(G_X0 + px, py, G_X0 + x, y, gl ? (o ? C_SAND : C_GOLD) : C_BRONZE);
-            px = x; py = y;
+        uint16_t color = o ? C_SAND : C_GOLD;
+        char label[12];
+        if (gl) put_time(label, T); else put(label, "OFF");
+        edit_label(mark[o], 20 + (o && stagger ? 16 : 0), label, o ? C_SAND : C_GILT);
+        if (!gl) {
+            cv_rect(G_X0, top, 2, bot - top + 1, color);
+            continue;
         }
-        if (gl) g_bead(G_X0 + (int32_t)(gl * 5143u / 3081u), top + (bot - top) / 20);   /* (GLIDE_US: gl x 5143 /
-                                                 * 65536 octaves over 5 ms; a pixel 3081 / 65536) */
+        for (x = 0; x <= G_W; x++) {
+            uint32_t t = exp_us(5000u, (uint32_t)x * 3081u), r8 = t * 768u / T;
+            int32_t e = r8 >= 2800u ? 0 : (int32_t)exp2_neg(r8 * 369u);
+            y = bot - (32767 - e) * (bot - top) / 32767;
+            if (x) g_line(G_X0 + px, py, G_X0 + x, y, color);
+            px = x; py = y;
+            if (G_X0 + x >= mark[o]) break;
+        }
     }
+    for (o = 0; o < (same ? 1u : 2u); o++) g_bead(mark[o], top + (bot - top) / 20);
+    edit_label(120, 93, pv[CP_NOISE_TYPE] == CNZ_PINK ? "PINK" : "WHITE", C_SAND);
     if (!ln) { g_axis(mid); return; }           /* NOISE */
     if (pv[CP_NOISE_TYPE] == CNZ_PINK) {        /* (three octaves of slower values: the slow ones the larger) */
         for (x = 0; x <= G_W; x++) {
@@ -1941,16 +1967,16 @@ static void stage_osc(void)
     }
 }
 /* HARMONICS: a slow scope (the author picked it over the drive curve with FILTER FM tucked under it): the two
- * oscillators' sum going in (dim) and what the drive stage makes of it (gold), two of OSC1's cycles across, running
+ * oscillators' sum going in (sand) and what the drive stage makes of it (gold), two of OSC1's cycles across, running
  * left at a quarter turn a second. Two sines stand for the oscillators, at their footages' octaves; DETUNE slides OSC2
  * against OSC1 (slowed); with SYNC, OSC2 starts again on each of OSC1's cycles and stands still against it. DRIVE
  * flattens the tops, BIAS lifts one side off the other (the curve is the voice's: its gain, bias, tanh and make-up);
- * FILTER FM shakes the edge in time with the wave. Under it: IN, OUT, and SYNC or FREE */
+ * FILTER FM shakes the edge in time with the wave. Hatch only the gap between the traces */
 static void stage_harm(void)
 {
     const uint8_t *pv = cv_live.v;
-    int32_t dr = pv[CP_DRIVE], g = 4096 + dr * dr * 15 * 4096 / 16129, x, k, px = 0, py = 0, sy = pv[CP_SYNC], ff = pv[CP_FFM];
-    int32_t beta = cv.beta, tb = cv.tb, comp = cv.comp, ad = (int32_t)pv[CP_O2_FINE] - 64, M = 80;
+    int32_t dr = pv[CP_DRIVE], g = 4096 + dr * dr * 15 * 4096 / 16129, x, prev_in = 0, prev_out = 0, sy = pv[CP_SYNC], ff = pv[CP_FFM];
+    int32_t beta = cv.beta, tb = cv.tb, comp = cv.comp, ad = (int32_t)pv[CP_O2_FINE] - 64, M = 100;
     int32_t oct = (int32_t)(pv[CP_O2_FOOT] & 3u) - (int32_t)(pv[CP_O1_FOOT] & 3u);
     uint32_t run = fm1_ms * 1073742u, shake = fm1_ms * 7516192u;   /* (a quarter turn a second; 1.75) */
     static uint32_t slip, last_ms;              /* OSC2's slide, run on a step at a time (0.35 turn a second at DETUNE's
@@ -1958,42 +1984,25 @@ static void stage_harm(void)
     uint32_t dt = fm1_ms - last_ms;
     last_ms = fm1_ms;
     slip += (dt > 200u ? 50u : dt) * (uint32_t)(ad * 127 * 185);
-    cv_rect(G_X0, M, G_W, 1, C_HATCH);
-    for (k = 0; k < 2; k++) {                   /* the input, then the output */
-        for (x = 0; x <= G_W; x++) {
-            uint32_t ph1 = (uint32_t)x * 40518559u - run, ph2 = (oct >= 0 ? ph1 << oct : ph1 >> -oct) + (sy ? 0u : slip);
-            int32_t sm = (sine(ph1) + sine(ph2)) / 2, y;   /* (Q15) */
-            int32_t u = ((sm * 47 / 100) * (g >> 4)) >> 8;   /* (Q15 at the curve's input x the gain: two saws peak at ~0.47) */
-            if (!k) y = M - (sm * 47 / 100) * 46 / 32768;
-            else {
-                int32_t o = ((softclip(u + beta) - tb) * comp) >> 12;
-                if (ff)                         /* (FILTER FM: the edge shaking, as far as the wave stands off 0) */
-                    o += sine((uint32_t)x * 429496730u + shake) / 32 * ff / 127 * (o < 0 ? -o : o) / 12288;   /* (10 px a ripple) */
-                y = M - o * 46 / 32768;
-            }
-            y = clampi(y, 26, 134);
-            if (x) { if (k) g_line(G_X0 + px, py, G_X0 + x, y, C_GOLD); else cv_line(G_X0 + px, py, G_X0 + x, y, C_HATCH); }
-            px = x; py = y;
+    edit_label(44, 21, "INPUT", C_SAND);
+    edit_label(185, 21, "OUTPUT", C_GOLD);
+    for (x = 0; x <= G_W; x++) {
+        uint32_t ph1 = (uint32_t)x * 40518559u - run, ph2 = (oct >= 0 ? ph1 << oct : ph1 >> -oct) + (sy ? 0u : slip);
+        int32_t sm = (sine(ph1) + sine(ph2)) / 2 * 47 / 100;
+        int32_t u = (sm * (g >> 4)) >> 8;
+        int32_t o = ((softclip(u + beta) - tb) * comp) >> 12;
+        int32_t in = M - sm * 54 / 32768, out, col = G_X0 + x;
+        if (ff) o += sine((uint32_t)x * 429496730u + shake) / 32 * ff / 127 * (o < 0 ? -o : o) / 12288;
+        out = clampi(M - o * 54 / 32768, 41, 159);
+        if (!(x % 3) && in != out) cv_line(col, in, col, out, C_BRONZE);
+        if (x) {
+            cv_line(col - 1, prev_in, col, in, C_SAND);
+            g_line(col - 1, prev_out, col, out, C_GOLD);
         }
-    }
-    cv_text(G_X0, 138, &FONT_S, "IN", C_BRONZE);
-    cv_text(G_X0 + 24, 138, &FONT_S, "OUT", C_GOLD);
-    {
-        const char *w = sy ? "SYNC" : "FREE";
-        cv_text(G_X0 + G_W - text_w(&FONT_S, w), 138, &FONT_S, w, C_SAND);
+        prev_in = in; prev_out = out;
     }
 }
-/* CHARACTER: four signs, each over its knob (the strip's columns, 60 px apart), so a turn shows where it acts:
- *   K1 FILTER   the three types stacked (24, 12, HP), each its response around the cutoff (CUTOFF moves it across)
- *               with RESO's peak; the one in use large, gilt and hatched under, the others thin and dim;
- *   K2 X-MOD    a Lissajous figure, OSC2 across and OSC1 up (an octave apart: a figure eight), OSC1's phase bent
- *               by OSC2 as X-MOD sets it, so the eight winds up as X-MOD grows; turning slowly, a turn in ~25 s
- *               (the author: a running bent wave was hard to watch, a breathing one less telling);
- *   K3 VINTAGE  a held pitch wandering, and stars twinkling, the more the higher it is (still at 0);
- *   K4 DETUNE   OSC1 and OSC2 as two threads that cross and part, the faster the wider DETUNE (one thread at 0).
- * The motion is slowed as on OSCILLATORS; the names and values are the strip's, under them. */
-#define CH_T 26                                 /* the signs' top and bottom */
-#define CH_B 160
+/* CHARACTER: the four controls in reading order, each with its own label. */
 static int32_t ftype_db(uint32_t t, int32_t d)  /* a filter type's slope d px from the cutoff, dB (10 px an octave) */
 {
     if (t == CF_HP12) return d < 0 ? 12 * d / 10 : 0;
@@ -2002,53 +2011,50 @@ static int32_t ftype_db(uint32_t t, int32_t d)  /* a filter type's slope d px fr
 static void stage_char(void)
 {
     const uint8_t *pv = cv_live.v;
-    int32_t pk = (int32_t)pv[CP_RESO] * 14 / 127, x, y, px = 0, py = 0, k;   /* (the peak, dB) */
-    uint32_t xq = (uint32_t)((pv[CP_XMOD] * pv[CP_XMOD]) >> 7), s, t = fm1_ms * 4294967u;   /* (t: a turn a second) */
-    int32_t vint = pv[CP_VINTAGE], ad = (int32_t)pv[CP_O2_FINE] - 64, co = ((int32_t)pv[CP_CUTOFF] - 64) * 20 / 64;
-    if (ad < 0) ad = -ad;
-    for (k = 1; k < 4; k++) cv_rect(30 + k * 60, CH_T, 1, CH_B - CH_T, C_HATCH);   /* (the columns' axes; K1's has
-                                                 * its rows) */
-    for (s = 0; s <= CF_HP12; s++) {            /* K1: 24 DB, 12 DB, HP, one over the other */
-        int32_t mid = 44 + (int32_t)s * 48, on = s == pv[CP_FTYPE];
-        for (x = -26; x <= 26; x++) {
-            int32_t d = x - co, db = ftype_db(s, d) + pk * 100 / (100 + d * d);
-            y = clampi(mid - db * 7 / (on ? 5 : 10), mid - 22, mid + 14);
-            if (on && !(x & 1) && y + 2 < mid + 14)   /* (the one in use hatched under its curve) */
-                cv_rect(30 + x, y + 2, 1, mid + 14 - y - 2, mix565(C_GROUND, C_GOLD, 4u));
-            if (x > -26) { if (on) g_line(30 + px, py, 30 + x, y, C_GOLD); else cv_line(30 + px, py, 30 + x, y, C_HATCH); }
-            px = x; py = y;
-        }
-        cv_text(4, mid - 24, &FONT_S, s == CF_HP12 ? "HP" : s == CF_LP12 ? "12" : "24", on ? C_GILT : C_BRONZE);
+    uint32_t type = pv[CP_FTYPE], t = fm1_ms * 4294967u, i;
+    int32_t pk = pv[CP_RESO] * 14 / 127, co = ((int32_t)pv[CP_CUTOFF] - 64) * 28 / 64;
+    int32_t ad = (int32_t)pv[CP_O2_FINE] - 64, vint = pv[CP_VINTAGE];
+    int32_t xq = pv[CP_XMOD] * pv[CP_XMOD] >> 7, x, y, px = 0, py = 0, k;
+    char cents[12];
+    put(put_i(cents, ad * 200 / 256), " CT");
+    edit_label(60, 20, FTYPE_NAME[type], C_SAND);
+    edit_label(180, 20, "X-MOD", C_SAND);
+    edit_label(60, 87, "VINTAGE", C_SAND);
+    edit_label(180, 87, cents, C_SAND);
+    for (x = 16; x <= 104; x++) {
+        int32_t d = x - 60 - co, db = ftype_db(type, d) + pk * 100 / (100 + d * d);
+        y = clampi(53 - db, 35, 77);
+        if (!(x % 3)) cv_rect(x, y, 1, 80 - y, C_HATCH);
+        if (x > 16) g_line(x - 1, py, x, y, C_GOLD);
+        py = y;
     }
-    {                                           /* K2: the figure eight, wound by X-MOD */
-        uint32_t rot = fm1_ms * 170900u, i;     /* (0.04 turn a second) */
-        for (i = 0; i <= 240u; i++) {
-            uint32_t ph = i * 17895697u;        /* (a turn over 240 points) */
-            uint32_t bend = (uint32_t)(sine(ph) * (int32_t)xq) * 662u;   /* (0.64 turn at X-MOD 127) */
-            x = 90 + sine(ph + rot) * 24 / 32767;
-            y = 93 - sine(ph * 2u + bend) * 50 / 32767;
-            if (i) g_line(px, py, x, y, C_GOLD);
-            px = x; py = y;
-        }
-    }
-    for (y = CH_T; y <= CH_B - 4; y += 2) {     /* K3: a pitch wandering, two slow swings (still at 0) */
-        uint32_t u = (uint32_t)(y - CH_T) * 9400000u + t;   /* (the swings run up the column) */
-        x = 150 - vint * 18 * (sine(u) * 3 / 5 + sine(u * 3u + 0x28000000u) * 2 / 5) / (127 * 32767);
-        if (y > CH_T) g_line(px, py, x, y, C_GOLD);
+    for (i = 0; i <= 240u; i++) {
+        uint32_t ph = i * 17895697u;
+        uint32_t bend = (uint32_t)(sine(ph) * xq) * 662u;
+        x = 180 + sine(ph + fm1_ms * 170900u) * 44 / 32767;
+        y = 57 - sine(ph * 2u + bend) * 22 / 32767;
+        if (i) cv_line(px, py, x, y, C_GILT);
         px = x; py = y;
     }
-    for (k = 0; k < 6 && vint; k++) {           /* (and its stars, twinkling as bright as VINTAGE) */
-        int32_t tw = 16384 + sine(t * (uint32_t)(2 + k) + (uint32_t)k * 0x30000000u) / 2;   /* 0 .. 1, Q15 */
-        cv_rect(128 + (k * 37) % 45, CH_T + 8 + (k * 53) % 100, 2, 2, mix565(C_GROUND, C_GILT, (uint32_t)(vint * tw / (127 * 2048))));
+    cv_rect(16, 132, 89, 1, C_HATCH);
+    for (x = 0; x <= 88; x++) {
+        uint32_t u = (uint32_t)x * 65000000u + t;
+        int32_t drift = sine(u) * 3 / 5 + sine(u * 3u + 0x28000000u) * 2 / 5;
+        y = 132 - vint * 24 * drift / (127 * 32767);
+        if (x) g_line(15 + x, py, 16 + x, y, C_GOLD);
+        py = y;
     }
-    for (k = 1; k >= 0; k--) {                  /* K4: OSC2 (sand) behind, OSC1 (gold) over it */
-        for (y = CH_T; y <= CH_B - 4; y++) {
-            uint32_t u = (uint32_t)(y - CH_T) * 61356676u - t;   /* (14 px a radian, as a swing; a turn a second) */
-            if (k) u += (uint32_t)((y - CH_T) * ad) * 117000u + t / 126u * (uint32_t)ad;   /* (OSC2 up to 12 % the
-                                                 * tighter and slipping a turn a second at +-63: wider, faster) */
-            x = 210 + sine(u * 2u) * 10 / 32767;
-            if (y > CH_T) { if (k) cv_line(px, py, x, y, C_SAND); else g_line(px, py, x, y, C_GOLD); }
-            px = x; py = y;
+    /* A cycle across 88 px. OSC2 slips by up to one cycle per second. */
+    for (k = ad != 0; k >= 0; k--) {
+        for (x = 0; x <= 88; x++) {
+            uint32_t u = (uint32_t)x * 48806447u - t;
+            if (k) u += (uint32_t)(x * ad * 92000) + (fm1_ms * 67109u) * (uint32_t)ad;
+            y = 132 - sine(u) * 22 / 32767;
+            if (x) {
+                if (k) cv_line(135 + x, py, 136 + x, y, C_SAND);
+                else g_line(135 + x, py, 136 + x, y, C_GOLD);
+            }
+            py = y;
         }
     }
 }
@@ -2264,6 +2270,7 @@ static void settings_draw(uint32_t page, uint32_t cpu_show)
     set_two(1, "SYNC", "AUTO", "INT", set.sync_int != 0u);
     put(put_u(s, set.tempo), " BPM");
     set_knob(2, "TEMPO", set.tempo - 40u, 200u, s);
+    set_cells(3, "HOME", set.home, HOME_COUNT, HOME_NAME[set.home]);
     cv_rect(8, 180, 224, 1, mix565(C_GROUND, C_BRONZE, 10u));
     cv_text(8, 188, &FONT_S, "HELIOS v" APP_VER, C_SAND);
     p = put(s, "AUDIO ");
@@ -2400,7 +2407,7 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
         return;
     }
     switch (page) {
-    case PG_HOME: sun_frame(hold); stage_overlay(foot_lit); break;
+    case PG_HOME: sun_frame(hold, set.home); stage_overlay(foot_lit); break;
     case PG_ECHO: stage_echo(); break;
     case PG_HALL: stage_hall(); break;
     case PG_MAST: stage_master(); break;
@@ -2823,7 +2830,10 @@ static void app_loop(void)
         if ((e = fm1_enc_take(ENC_KNOB1)) != 0) { c = (int32_t)set.ch + e; set.ch = (uint8_t)clampi(c, 0, 16); chg = 1; }
         if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { set.sync_int = e > 0; clock_set_sync(set.sync_int); chg = 1; }
         if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { c = (int32_t)set.tempo + e; set.tempo = (uint8_t)clampi(c, 40, 240); clk_tempo = set.tempo; chg = 1; }
-        fm1_enc_take(ENC_KNOB4);            /* (nothing there: the click is gone) */
+        if ((e = fm1_enc_take(ENC_KNOB4)) != 0) {
+            c = clampi((int32_t)set.home + e, 0, HOME_COUNT - 1);
+            if (c != set.home) { set.home = (uint8_t)c; chg = 1; }
+        }
         if (chg) { dirty = 1; t_change = fm1_ms; }
     }
     midi_ch = set.ch;
@@ -2890,7 +2900,7 @@ static void app_loop(void)
         draw_stage(page, foot_t != 0u, cpu_show, browse);
     }
     {
-        uint8_t now[22] = {(uint8_t)page, 0, 0, 0, 0, (uint8_t)home_q, 0, set.ch, set.tempo,
+        uint8_t now[22] = {(uint8_t)page, 0, 0, 0, 0, (uint8_t)home_q, set.home, set.ch, set.tempo,
                            (uint8_t)(set.sync_int | clk_ext() << 2 | set.out << 3), (uint8_t)midi_src, (uint8_t)(1u + cv_live.v[CP_LFO_DEST]),
                            set.bright, set.area, set.scale, (uint8_t)(set.root | set.mode << 4), (uint8_t)((msg_t != 0u) | (cv_fx_throw | cv_trm_throw | cv_rot_throw) << 1),
                            (uint8_t)name_pos, (uint8_t)name_to, (uint8_t)name_ch(name_pos), (uint8_t)(page == PG_GLO ? cpu_show >> 3 : 0u),

@@ -130,4 +130,48 @@
 10700 btn 12
 10800 shot
 10900 btn 11
-11000 end
+# EDIT with a held note, then the rotary for comparison
+11000 btn 8
+11050 keys 0x80
+11100 btn 6
+11180 shot
+11200 btn 6
+11280 shot
+11300 btn 6
+11320 enc 2 -127
+11340 enc 3 -127
+11410 shot
+11430 enc 2 51
+11450 enc 3 89
+11470 enc 4 1
+11490 enc 5 64
+11560 shot
+11600 btn 6
+11620 enc 2 48
+11640 enc 3 24
+11660 enc 5 32
+11740 shot
+11800 btn 5
+11820 btn 5
+11840 btn 5
+11860 btn 5
+11880 btn 5
+11960 shot
+12000 keys 0
+# GLO, GLOBAL K4, then HOME with a note for each new picture
+12100 btn 7
+12160 enc 5 1
+12260 shot
+12300 btn 8
+12360 keys 0x80
+12700 shot
+12800 btn 7
+12860 enc 5 1
+12920 btn 8
+13260 shot
+13360 btn 7
+13420 enc 5 1
+13480 btn 8
+13820 shot
+13900 keys 0
+14000 end

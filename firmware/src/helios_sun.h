@@ -229,6 +229,40 @@ static uint32_t ray_wave(void)                  /* the long rays' wave: OSC1's, 
     return w ? w : cv_live.v[CP_O2_WAVE] & 3u;
 }
 
+/* The same eclipse for ORIGINAL, HORIZON and TWO WAVES. */
+static void sun_disc(int32_t cx, int32_t cy, int32_t r, uint32_t hold, uint32_t red, int compact)
+{
+    uint32_t i;
+    int32_t moff;
+    moff = (2 * r + 8) * clampi(sun.moon / 256, 0, 127) / 127;   /* the moon on the sun's level by CUTOFF: over it
+                                                 * when the filter is closed, 2r + 8 to the left (clear) when all open */
+    if (compact || moff < 2 * r + 4) {                     /* its corona, under the sun's disc so it only shows round the rims:
+                                                 * ENV AMT makes it wider and brighter, standing (the author: at a low
+                                                 * amount nothing showed); it flares as the envelope and the LFO move
+                                                 * the filter */
+        int32_t h = sun.halo >> 8, n = sun.halo_n > 0 ? sun.halo_n : 1;
+        for (i = (uint32_t)n; i > 0u; i--)
+            ellipse(compact ? cx : cx - moff, cy - 1, r + 1 + 2 * (int32_t)i, r + 1 + 2 * (int32_t)i,
+                    mix565(C_GROUND, C_GILT, (uint32_t)(h * (n + 1 - (int32_t)i) / n)), 0, 0);
+    }
+    disc(cx, cy, r, mix565(mix565(C_GILT, C_GOLD, 6u), C_EMBER, red), mix565(C_GOLD, C_EMBER, red));   /* the sun
+                                                 * (ember red while REC throws), its rim, the moon */
+    ellipse(cx, cy, r + 1, r + 1, hold ? C_GILT : mix565(mix565(C_GOLD, C_BRONZE, 8u), C_EMBER, red), 0, 0);
+    if (compact) {
+        /* Keep the shadow inside the dial, clear of the two waveforms. */
+        int32_t dy, w = r;
+        for (dy = 0; dy <= r; dy++) {
+            while (w * w + dy * dy > r * r) w--;
+            if (2 * w < moff) break;
+            cv_rect(cx - w, cy + dy, 2 * w + 1 - moff, 1, C_MOON);
+            if (dy) cv_rect(cx - w, cy - dy, 2 * w + 1 - moff, 1, C_MOON);
+        }
+    } else if (moff < 2 * r + 4) {
+        disc(cx - moff, cy - 1, r + 1, C_MOON, C_GROUND);
+        ellipse(cx - moff, cy - 1, r + 1, r + 1, mix565(C_GROUND, C_BRONZE, 6u), 0, 0);
+    }
+}
+
 /* the look: the sun in the middle, fine rays and long ones, the footages' orbits with the oscillators as planets, the
  * effects' stars */
 static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32_t *oy)
@@ -239,7 +273,7 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
     uint32_t ca = cho_vis(pv), pa = pv[CP_PHS_AMT], ra = pv[CP_ROT_AMT], red = (uint32_t)sun.red * 11u >> 12;
     uint32_t beacon = rot_vis >> 1;             /* (ROTARY: the drum's opening, at an eighth of its speed) */
     uint32_t nw = pa ? 0x05555555u + pa * 0x00155555u : 0u;   /* the phaser's notches: half as wide as 1/48 .. 1/16 turn */
-    int32_t fine = (int32_t)pv[CP_O2_FINE] - 64, beat = fine < 0 ? -fine : fine, moff;
+    int32_t fine = (int32_t)pv[CP_O2_FINE] - 64, beat = fine < 0 ? -fine : fine;
     uint16_t ray = mix565(mix565(C_BRONZE, C_GOLD, 4u + pv[CP_CUTOFF] * 12u / 127u), C_EMBER, (uint32_t)fury * 3u / 4u);
     if (fury > 8) {                             /* REC: the sun shakes, a pixel each way */
         uint32_t h = hash32(fm1_ms / 50u);
@@ -296,24 +330,7 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
         int32_t fr = r + 4 + (int32_t)age * 120 / 650;
         if (age < 650u) ellipse(cx, cy, fr, fr, mix565(C_GROUND, C_GILT, flare_gain(age, 14u)), 0, 0);
     }
-    moff = (2 * r + 8) * clampi(sun.moon / 256, 0, 127) / 127;   /* the moon on the sun's level by CUTOFF: over it
-                                                 * when the filter is closed, 2r + 8 to the left (clear) when all open */
-    if (moff < 2 * r + 4) {                     /* its corona, under the sun's disc so it only shows round the rims:
-                                                 * ENV AMT makes it wider and brighter, standing (the author: at a low
-                                                 * amount nothing showed); it flares as the envelope and the LFO move
-                                                 * the filter */
-        int32_t h = sun.halo >> 8, n = sun.halo_n > 0 ? sun.halo_n : 1;
-        for (i = (uint32_t)n; i > 0u; i--)
-            ellipse(cx - moff, cy - 1, r + 1 + 2 * (int32_t)i, r + 1 + 2 * (int32_t)i,
-                    mix565(C_GROUND, C_GILT, (uint32_t)(h * (n + 1 - (int32_t)i) / n)), 0, 0);
-    }
-    disc(cx, cy, r, mix565(mix565(C_GILT, C_GOLD, 6u), C_EMBER, red), mix565(C_GOLD, C_EMBER, red));   /* the sun
-                                                 * (ember red while REC throws), its rim, the moon */
-    ellipse(cx, cy, r + 1, r + 1, hold ? C_GILT : mix565(mix565(C_GOLD, C_BRONZE, 8u), C_EMBER, red), 0, 0);
-    if (moff < 2 * r + 4) {
-        disc(cx - moff, cy - 1, r + 1, C_MOON, C_GROUND);
-        ellipse(cx - moff, cy - 1, r + 1, r + 1, mix565(C_GROUND, C_BRONZE, 6u), 0, 0);
-    }
+    sun_disc(cx, cy, r, hold, red, 0);
     ell_hole = r + 3;
     for (i = 0; i < 4u; i++)                    /* the orbits' near halves, the planets in front */
         ellipse(SUN_X, SUN_Y, ORBIT_RX[i], ORB_RY(ORBIT_RX[i]), mix565(C_GROUND, C_BRONZE, 12u), 2, 1);
@@ -321,8 +338,10 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
     planets(1, level);
 }
 
+#include "helios_home.h"
+
 /* one frame of the stage into the canvas (cv_begin(240, STAGE_H) done by the caller) */
-static void sun_frame(uint32_t hold)
+static void sun_frame(uint32_t hold, uint32_t home)
 {
     const uint8_t *pv = cv_live.v;
     uint32_t i, o, elapsed = fm1_ms - sun.last_frame;
@@ -394,7 +413,13 @@ static void sun_frame(uint32_t hold)
         sun.red += (rt - sun.red) / (rt > sun.red ? 2 : 8);
     }
 
-    look_sun(hold, g, level, &cx, &cy);
+    if (home == HOME_ORIGINAL) look_sun(hold, g, level, &cx, &cy);
+    else {
+        cx = SUN_X;
+        cy = (home == HOME_HORIZON ? 76 : SUN_Y) + sun.m_dy;
+        home_picture(home, hold, g, level, cy);
+        fx_stars();
+    }
 
     /* the echo's dust: one per frame at a level, fewer as the repeats fade; DELAY THROW a burst */
     {

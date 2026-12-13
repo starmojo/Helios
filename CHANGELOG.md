@@ -6,6 +6,15 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Helios 0.8 – 2026-12-13
+
+- Choose the HOME animation with GLO → GLOBAL → K4 on FM-1 and SMK-37. ORIGINAL keeps the familiar sun.
+  HORIZON adds mountains and a reflection on water. EVENT HORIZON bends a bright disc around a dark centre.
+  TWO WAVES shows an oscillator on each side of the eclipse. The choice applies to every preset and survives
+  a restart. Upgrades keep existing settings and start on ORIGINAL.
+- Three EDIT pages have new graphs. CHARACTER gives each knob its own plot. GLIDE NOISE shows both glide
+  times above the noise trace. HARMONICS overlays the input and output so you can see how the waveform changes.
+
 ## Helios 0.7 – 2026-12-13
 
 - SEQ is a step sequencer: one pattern of up to 16 steps, kept in flash and the same for every preset, with TEMPO
