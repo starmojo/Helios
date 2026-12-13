@@ -51,7 +51,7 @@ static inline __attribute__((always_inline)) int32_t tanh_adaa(adaa_t *s, int32_
     if (d > 64 || d < -64) {                    /* (32-bit division only: |df| <= |d| as |tanh| <= 1, so with |d| under
                                                  * 2^16 the shifted df fits) */
         while (d >= 65536 || d <= -65536) { d >>= 1; df >>= 1; }
-        y = clampi((df << 15) / d, -32767, 32767);
+        y = clampi((df * 32768) / d, -32767, 32767);
     } else y = softclip((u + s->u0) >> 1);      /* (nearly still: tanh at the midpoint) */
     s->u0 = u;
     s->f0 = f;
@@ -87,12 +87,28 @@ typedef struct {
     int32_t prev;                               /* the previous sample, still open to a correction */
 } osc_t;
 
+static int32_t sine(uint32_t ph)                /* a full cycle over 2^32 -> -32767..32767 (a refined parabola, ~0.1 %) */
+{
+    int32_t x = (int32_t)ph >> 16, ax = x < 0 ? -x : x, y, ay;
+    y = (x * (32768 - ax)) >> 13;               /* 4x(1-|x|), Q15 */
+    ay = y < 0 ? -y : y;
+    y += ((((y * ay) >> 15) - y) * 7373) >> 15; /* + 0.225 (y|y| - y) */
+    return y > 32767 ? 32767 : y < -32767 ? -32767 : y;
+}
+
+#define OSC_SINE 4u
+#define OSC_TRI 5u
 #define OSC_SAW 1u
 #define OSC_PLS 2u
 
 static inline __attribute__((always_inline)) int32_t osc_naive(uint32_t ph, uint32_t pw, uint32_t wave)   /* -98304 .. 98303 */
 {
     int32_t v = 0;
+    if (wave == OSC_SINE) return sine(ph);
+    if (wave == OSC_TRI) {
+        int32_t x = (int32_t)(ph - 0x40000000u) >> 15;
+        return 32768 - (x < 0 ? -x : x);
+    }
     if (wave & OSC_SAW)
         v = (int32_t)(ph >> 16) - 32768;
     if (wave & OSC_PLS)                         /* saw(ph) - saw(ph + pw): a pulse with mean 0 */
@@ -108,6 +124,23 @@ static inline __attribute__((always_inline)) void osc_event(int32_t *prev, int32
     *cur -= (h16 * ((u * u) >> 15)) >> 12;
 }
 
+/* Integrated BLEP for a change in slope (Q15 units/sample). */
+static inline void osc_corner(int32_t *out, int32_t *cur, int32_t delta, uint32_t t)
+{
+    int32_t a = (int32_t)(t > 32767u ? 32767u : t), b = 32768 - a;
+    delta /= 6;
+    *out += (delta * ((((a * a) >> 15) * a) >> 15)) >> 15;
+    *cur += (delta * ((((b * b) >> 15) * b) >> 15)) >> 15;
+}
+
+/* At most one triangle corner per segment (inc < half a cycle). */
+static inline void tri_segment(int32_t *out, int32_t *cur, uint32_t start, uint32_t end, uint32_t d, uint32_t after)
+{
+    uint32_t corner = ((start + 0x40000000u) & 0x80000000u) + 0x40000000u;
+    if (corner - start <= end - start)
+        osc_corner(out, cur, (corner >> 31 ? 2 : -2) * (int32_t)d, (end - corner) / d + after);
+}
+
 /* one sample: advance by inc (d = inc >> 15, hw = the height of a wrap of ph: -65536 per saw component,
  * both precomputed per block), return the delayed output; o->prev then holds this sample's naive value (the
  * X-MOD source). reset_t >= 0: a hard-sync reset to phase 0 happened reset_t before the current sample
@@ -117,7 +150,23 @@ static inline __attribute__((always_inline)) int32_t osc_step(osc_t *o, uint32_t
 {
     uint32_t old = o->ph, ph = old + inc;
     int32_t cur, out = o->prev;
-    if (reset_t < 0 || !d) {
+    if (wave >= OSC_SINE && d) {
+        uint32_t t = reset_t < 0 ? 0u : (uint32_t)reset_t;
+        uint32_t at = ph - d * t;
+        if (reset_t >= 0) ph = d * t;
+        cur = osc_naive(ph, pw, wave);
+        if (wave == OSC_TRI) tri_segment(&out, &cur, old, at, d, t);
+        if (reset_t >= 0) {
+            osc_event(&out, &cur, -osc_naive(at, pw, wave), reset_t);
+            if (wave == OSC_TRI) {
+                if ((at + 0x40000000u) >> 31) osc_corner(&out, &cur, 2 * (int32_t)d, t);
+                tri_segment(&out, &cur, 0, ph, d, 0);
+            } else {
+                int32_t slope = (int32_t)d * 201 / 128;  /* pi/2 */
+                osc_corner(&out, &cur, (int32_t)(((int64_t)slope * (32767 - sine(at + 0x40000000u))) >> 15), t);
+            }
+        }
+    } else if (reset_t < 0 || !d) {
         cur = osc_naive(ph, pw, wave);
         if (ph < inc && d)                      /* wrapped: the saw(s) drop */
             osc_event(&out, &cur, hw, (int32_t)(ph / d));

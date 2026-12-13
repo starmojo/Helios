@@ -75,14 +75,16 @@ P = {
     "MASTER DRIVE": (FX, 3, 2, 0, []),
     "MASTER COMP": (FX, 3, 3, 0, []),
     "MASTER MIX": (FX, 3, 4, 0, [(FX, 3, 3, 127)]),   # (the compressor's: heard once it compresses)
-    "WAVE 1": (EDIT, 1, 1, 4, []),
-    "WAVE 2": (EDIT, 1, 2, 4, []),
+    # Solo each wave. The factory 16-foot pulse also masks the sub at its own pitch.
+    "WAVE 1": (EDIT, 1, 1, 6, [(EDIT, 1, 4, 0)]),
+    "WAVE 2": (EDIT, 1, 2, 6, [(EDIT, 1, 4, 127)]),
     "WIDTH": (EDIT, 1, 3, 0, []),
     "BLEND": (EDIT, 1, 4, 0, []),
     "GLIDE 1": (EDIT, 3, 1, 0, []),
     "GLIDE 2": (EDIT, 3, 2, 0, []),
     "NOISE COLOR": (EDIT, 3, 3, 2, [(EDIT, 3, 4, 64)]),   # (heard as far as the noise's level lets it be)
     "NOISE": (EDIT, 3, 4, 0, []),
+    "SUB LEVEL": (EDIT, 5, 1, 0, [(EDIT, 1, 4, 0)]),
     "DRIVE": (EDIT, 4, 1, 0, []),
     "BIAS": (EDIT, 4, 2, 0, [(EDIT, 4, 1, 64)]),   # (the tilt shows through a curve that bends)
     "SYNC": (EDIT, 4, 3, 2, []),   # (OSC2 restarting on OSC1's cycle: HeliOS's 16' pulse at 8')

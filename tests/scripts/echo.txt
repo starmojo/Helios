@@ -14,11 +14,11 @@
 # DELAY THROW: a short C4 into it with REC held 4 s: past a feedback of 1 the echo runs on by itself (HOME: K3 the
 # throw's feedback, K4 the time while REC is held: its default, then the time shorter); let go, it
 # howls on a while as the feedback is turned back down, then dies away
-8000 btn 8
-9000 btndown 13
-9200 keys 0x80
-9280 keys 0
-11000 enc 5 -10
-12000 shot
-13000 btnup 13
-30000 end
+14000 btn 8
+15000 btndown 13
+15200 keys 0x80
+15280 keys 0
+17000 enc 5 -10
+18000 shot
+19000 btnup 13
+36000 end

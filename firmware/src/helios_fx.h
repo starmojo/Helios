@@ -21,8 +21,7 @@
  *   - each repeat thinner too: a one-pole high-pass at ~70 Hz in the feedback (a pedal's coupling), so long tails do
  *     not boom;
  *   - each repeat dirtier: what goes onto the line goes through a tanh driven x2 (clean at a quarter of full scale,
- *     rounded above; a thrown echo grits), and is cut to 11 bits towards zero (a fine grain that grows with each pass,
- *     and a tail that ends in silence, not in a hum of the last bits);
+ *     rounded above; a thrown echo grits), with full 16-bit storage;
  *   - the motor wanders: the read point drifts by up to 0.15 % of the time (two slow waves, 0.37 and 0.61 Hz: ~3 cents
  *     of wow at most), and flutters by 0.025 % at 6.3 Hz (a few cents, quick: tape delays have both, wow and flutter),
  *     so the repeats are never quite in tune with the dry and a held oscillation lives;
@@ -90,11 +89,11 @@ static inline int32_t par_sin(uint32_t ph)      /* a parabola for a sine, -32767
     int32_t x = (int32_t)ph >> 16, ax = x < 0 ? -x : x;
     return (x * (32768 - ax)) >> 13;
 }
-/* the feedback's way onto the line: a tanh driven x 2, then 11 bits, cut towards zero */
+/* the feedback's way onto the line: a tanh driven x 2, full 16-bit delay storage */
 static inline __attribute__((always_inline)) int32_t tape(int32_t v)
 {
     v = softclip(clampi(v, -32768, 32767) * 2) >> 1;
-    return v < 0 ? -(-v & ~31) : v & ~31;
+    return v;
 }
 static uint32_t fx_dly_samples(uint32_t v)      /* TIME 0..127 -> 10 ms .. 1.5 s, finer at the short end */
 {
@@ -158,16 +157,18 @@ static void fx_echo(int32_t *out, uint32_t n)
         }
         wow_d += wstep;
         w = line_read_q14(&dl, dly_cur + wow_d);
-        dly_lp += ((w - dly_lp) * tone_k) >> 8;
-        dly_bbd += ((dly_lp - dly_bbd) * bbd_k) >> 8;
-        dly_hp += (((dly_bbd << 8) - dly_hp) * 5) >> 9;   /* (~70 Hz: the darker chip keeps the bass share,
+        /* Round the filter states toward zero so feedback cannot stick at -1. */
+        dly_lp = (dly_lp * (256 - tone_k) + w * tone_k) / 256;
+        dly_bbd = (dly_bbd * (256 - bbd_k) + dly_lp * bbd_k) / 256;
+        dly_hp += ((dly_bbd * 256 - dly_hp) * 5) / 512;   /* (~70 Hz: the darker chip keeps the bass share,
                                                  * so the coupling cuts a little more, as a pedal's does) */
         if (thr) {                              /* thrown: the tape's hiss on the line, ~-50 dBFS, so the loop howls on
                                                  * its own, as a pedal does with nothing played */
             dly_hiss = dly_hiss * 1664525u + 1013904223u;
             x += ((int32_t)(dly_hiss >> 23) - 256);
         }
-        line_write(&dl, tape(((clampi(x, -32767, 32767) * send) >> 15) + ((clampi(dly_bbd - (dly_hp >> 8), -32767, 32767) * (fb >> 1)) >> 14)));   /* (x 2 at most: 31 bits) */
+        w = dly_bbd - dly_hp / 256;  /* the first repeat also traverses the BBD filters */
+        line_write(&dl, tape(((clampi(x, -32767, 32767) * send) >> 15) + ((clampi(w, -32767, 32767) * (fb >> 1)) >> 14)));   /* (x 2 at most: 31 bits) */
         out[2u * i] += w;
         out[2u * i + 1u] += w;
         w = w < 0 ? -w : w;

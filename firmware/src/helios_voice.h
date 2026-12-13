@@ -3,7 +3,7 @@
  * voice_render, env_tick, lfo_shape, block_globals), reduced to one paraphonic voice for Helios. */
 /* Helios: one voice, two oscillators, one filter and amplifier (specs/voice.md).
  *
- *   OSC1 + OSC2 (+ noise) -> mix -> drive (tanh, BIAS) -> filter (LP24 ladder / LP12 or HP12 SVF) -> soft knee -> amp
+ *   OSC1 + OSC2 (+ sub, noise) -> mix -> drive (tanh, BIAS) -> filter (LP24 ladder / LP12 or HP12 SVF) -> soft knee -> amp
  *
  * The drive stage is where the two oscillators meet (docs/research/nonlinear-interaction.md): a curve on their sum
  * makes difference and sum tones that neither has (f(a + b) != f(a) + f(b)); BIAS tilts the curve, so the even orders
@@ -49,9 +49,8 @@ enum {
     CP_VEL_AMP, CP_VEL_FLT, CP_VINTAGE, CP_VOLUME,
     CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX,   /* the echo (helios_fx.h) */
     CP_REV_SIZE, CP_REV_CHAR, CP_REV_MIX,       /* the hall (helios_hall.h); CHAR: its damping and its sway together */
-    CP_OLD_PULL, CP_OLD_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* (the chorus's MODE's byte, then SWEEP's, then PULL's:
-                                                 * the oscillators pulling each other, out, the author: no synth has
-                                                 * it; and the chorus's AMOUNT was here: its four buttons,
+    CP_SUB, CP_OLD_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* SUB uses PULL's old byte, stored above 127.
+                                                 * The chorus's AMOUNT was here: its four buttons,
                                                  * CP_CHO_1..4); the phaser (helios_mod.h) */
     CP_CHO_3,
     CP_TRM_RATE, CP_TRM_DEPTH, CP_TRM_SHAPE, CP_TRM_HARM,   /* the tremolo (helios_mod.h); HARM: SPREAD's byte, 1 on */
@@ -64,10 +63,10 @@ enum {
     CP_NOISE_TYPE, CP_ROT_DRIVE,                /* the noise's colour (WHITE 0, so an older preset's 0 is
                                                  * the white it had; the rotary's old rate byte); its amp's overdrive
                                                  * (the 64 bytes of a preset are full now: the next parameter takes a
-                                                 * CP_OLD_* byte (four are free) or a new bank format) */
+                                                 * CP_OLD_* byte (three are free) or a new bank format) */
     NCP
 };
-enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH };      /* waves: the bits are OSC_SAW / OSC_PLS (helios_dsp.h) */
+enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH, CW_SINE = OSC_SINE, CW_TRI = OSC_TRI };      /* waves: the bits are OSC_SAW / OSC_PLS (helios_dsp.h) */
 enum { CF_LP24, CF_LP12, CF_HP12 };            /* the filter: the ladder, the SVF's low-pass, its high-pass */
 enum { CFT_32, CFT_16, CFT_8, CFT_4 };          /* footage: 32' 16' 8' 4' = -24 -12 0 +12 semitones */
 enum { CL_TRI, CL_SAW, CL_RAMP, CL_SQR, CL_SH, CL_RND };
@@ -157,6 +156,8 @@ static const int8_t CV_FOOT_SEMI[4] = {-24, -12, 0, 12};
 
 static struct {
     osc_t o1, o2;
+    uint32_t sub_ph;
+    int32_t sub_gain;  /* Q8 mixer gain */
     uint32_t rnd1, rnd2;                        /* the noise and each oscillator's drift */
     env_t fe, ae;
     svf_state_t f;
@@ -408,13 +409,14 @@ static void cv_render_block(int32_t *out)
 {
     const uint8_t *pv = cv_p->v;
     uint32_t i, inc1 = cv.inc1, inc2 = cv.inc2, pw1 = cv.pw1, pw2 = cv.pw2, d1 = inc1 >> 15, d2 = inc2 >> 15;
-    uint32_t w1 = pv[CP_O1_WAVE] & 3u, w2 = pv[CP_O2_WAVE] & 3u, sy = pv[CP_SYNC], lp24 = pv[CP_FTYPE] == CF_LP24, hp12 = pv[CP_FTYPE] == CF_HP12;
+    uint32_t w1 = pv[CP_O1_WAVE], w2 = pv[CP_O2_WAVE], sy = pv[CP_SYNC], lp24 = pv[CP_FTYPE] == CF_LP24, hp12 = pv[CP_FTYPE] == CF_HP12;
     uint32_t xq = (uint32_t)((pv[CP_XMOD] * pv[CP_XMOD]) >> 7);
     int32_t ffm = cv.ffm, amp0 = cv.amp0, da = cv.amp1 - cv.amp0, o2n = cv.o2.prev;
     int32_t l1 = cv_lvl1(pv[CP_MIX]), l2 = cv_lvl2(pv[CP_MIX]);
     int32_t ln = (pv[CP_NOISE] * pv[CP_NOISE]) >> 7, dr = pv[CP_DRIVE], pink = pv[CP_NOISE_TYPE] == CNZ_PINK;
     int32_t drv = 4096 + (dr * dr * 15 * 4096 / 16129);   /* 1 .. 16 into the drive stage */
     int32_t beta = cv.beta, tb = cv.tb, comp = cv.comp, pk = cv.pk;
+    int32_t sub_target = w1 ? (int32_t)pv[CP_SUB] * CV_LVL * 256 / 127 : 0;
     int32_t hw1 = (w1 & OSC_SAW ? -65536 : 0) + (w1 & OSC_PLS ? -65536 : 0);
     int32_t hw2 = (w2 & OSC_SAW ? -65536 : 0) + (w2 & OSC_PLS ? -65536 : 0);
     for (i = 0; i < CTL; i++) {
@@ -434,6 +436,14 @@ static void cv_render_block(int32_t *out)
         o2n = cv.o2.prev;
         {                                       /* the drive stage: DRIVE's gain, the curve(s), never a hard clip */
             int32_t m1 = s1 * l1, m2 = s2 * l2, u, a, yd;
+            /* The previous phase aligns with osc_step's one-sample delay. Follow
+             * OSC1 pitch before cross modulation, even with BLEND fully right. */
+            if (sub_target || cv.sub_gain) {
+                int32_t diff = sub_target - cv.sub_gain;
+                cv.sub_gain += (diff > -128 && diff < 128) ? diff : diff >> 7;
+                m1 += (sine(cv.sub_ph) * cv.sub_gain) >> 8;
+            }
+            cv.sub_ph += inc1 >> 1;
             if (ln) {                           /* (the noise on OSC2's side) */
                 int32_t w = (int32_t)(xorshift(&cv.rnd1) >> 16) - 32768;
                 if (pink) {                     /* Kellet's economy pink (three one-poles, Q15), x 11/32: as loud as

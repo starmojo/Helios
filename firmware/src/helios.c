@@ -19,7 +19,7 @@
  *   FX         ECHO, HALL REVERB, MASTER (the DJ filter and the compressor), a page a press (SELECT too)
  *   ENV        AMP ENVELOPE, FILTER ENVELOPE, FILTER MOD
  *   LFO        LFO (rate, shape, target, depth), CHORUS, PHASER, TREMOLO, ROTARY
- *   EDIT       OSCILLATORS, CHARACTER, GLIDE NOISE, HARMONICS (the drive stage, SYNC)
+ *   EDIT       OSCILLATORS, CHARACTER, GLIDE NOISE, HARMONICS (the drive stage, SYNC), SUB OSC
  *   MASTER     the volume (platform.c); MIDI CC 7 too
  *   MIDI in    notes from USB or the TRS jack into the same held notes as the keys, with velocity; pitch bend (+-2),
  *              the mod wheel (vibrato), the sustain pedal, all notes off; CC 74 cutoff, 71 resonance, 5 glide; a MIDI
@@ -56,7 +56,6 @@ static void host_boot(void);
 /* ---- the sound (runs in the audio ISR: keep it short, no flash, no screen) */
 #include "helios_voice.h"
 #include "helios_fx.h"
-static int32_t sine(uint32_t ph);
 #include "helios_mod.h"                       /* the chorus, the phaser, the tremolo */
 static volatile int32_t wheel_q12;              /* the SMK-37's pitch wheel, 1/4096 semitone (MIDI's bend: kit_midi.h) */
 static volatile uint32_t knob_bend = 64;        /* (main loop) HOME's K4 PITCH, 0..127, 64 = none; it stays where it
@@ -64,15 +63,6 @@ static volatile uint32_t knob_bend = 64;        /* (main loop) HOME's K4 PITCH, 
 /* the audio block's time (fm1_ticks, docs/RULES.md: aim under 2900 us of the 5800): the last, the worst since the
  * main loop last took it, and a sum for the average (host: tests/host.c prints them) */
 static volatile uint32_t cpu_us, cpu_pk, cpu_max, cpu_sum, cpu_n;
-
-static int32_t sine(uint32_t ph)                /* a full cycle over 2^32 -> -32767..32767 (a refined parabola, ~0.1 %) */
-{
-    int32_t x = (int32_t)ph >> 16, ax = x < 0 ? -x : x, y, ay;
-    y = (x * (32768 - ax)) >> 13;               /* 4x(1-|x|), Q15 */
-    ay = y < 0 ? -y : y;
-    y += ((((y * ay) >> 15) - y) * 7373) >> 15; /* + 0.225 (y|y| - y) */
-    return y > 32767 ? 32767 : y < -32767 ? -32767 : y;
-}
 
 #include "helios_hall.h"                      /* (it reads sine) */
 #include "helios_master.h"                    /* MASTER: the DJ filter, the drive and the compressor, last */
@@ -517,12 +507,12 @@ static const char *const FOOT_NAME[4] = {"32'", "16'", "8'", "4'"};
 
 /* the pages: HOME, GLOBAL, then each mode's first and second (its button again, or SELECT, goes between them) */
 enum { PG_HOME, PG_GLO, PG_ECHO, PG_HALL, PG_MAST, PG_AENV, PG_FENV, PG_DEPTH, PG_LFO, PG_CHO, PG_PHS, PG_TREM, PG_ROT,
-       PG_OSC, PG_CHAR, PG_GLIDE, PG_HARM, PG_LIGHTS, PG_SCALE, PG_NAME, PG_ARP, PG_OUT, PG_SEQ, NPG };   /* (GLO's: GLOBAL, LIGHTS,
+       PG_OSC, PG_CHAR, PG_GLIDE, PG_HARM, PG_SUB, PG_LIGHTS, PG_SCALE, PG_NAME, PG_ARP, PG_OUT, PG_SEQ, NPG };   /* (GLO's: GLOBAL, LIGHTS,
                                                  * OUTPUT; LIGHTS and SCALE the FM-1's only; NAME: SAVE's; ARP: the arpeggiator's, the ARP button; SEQ: the sequencer's) */
-/* the modes: FX (ECHO, HALL, MASTER), ENV (AMP, FILTER, FILTER MOD), LFO (LFO, CHORUS, PHASER, TREMOLO, ROTARY), EDIT (OSC, CHARACTER, GLIDE, HARMONICS) */
-#define MODE_PAGE(p) ((p) >= PG_ECHO && (p) <= PG_HARM)
+/* the modes: FX (ECHO, HALL, MASTER), ENV (AMP, FILTER, FILTER MOD), LFO (LFO, CHORUS, PHASER, TREMOLO, ROTARY), EDIT (OSC, CHARACTER, GLIDE, HARMONICS, SUB OSC) */
+#define MODE_PAGE(p) ((p) >= PG_ECHO && (p) <= PG_SUB)
 static uint32_t mode_first(uint32_t p) { return p >= PG_OSC ? PG_OSC : p >= PG_LFO ? PG_LFO : p >= PG_AENV ? PG_AENV : PG_ECHO; }
-static uint32_t mode_last(uint32_t p) { return p >= PG_OSC ? PG_HARM : p >= PG_LFO ? PG_ROT : p >= PG_AENV ? PG_DEPTH : PG_MAST; }
+static uint32_t mode_last(uint32_t p) { return p >= PG_OSC ? PG_SUB : p >= PG_LFO ? PG_ROT : p >= PG_AENV ? PG_DEPTH : PG_MAST; }
 static uint32_t mode_press(uint32_t page, uint32_t first)   /* a mode's button: its first page, again the next, round */
 {
     if (MODE_PAGE(page) && mode_first(page) == first) return page == mode_last(page) ? first : page + 1u;
@@ -569,6 +559,7 @@ static const uint8_t KP[NPG][4] = {
                                                  * Dimension's four buttons, the author) */
     [PG_ROT] = {CP_ROT_SPEED, CP_ROT_BAL, CP_ROT_DRIVE, CP_ROT_AMT},   /* (one page, the author) */
     [PG_OSC] = {CP_O1_WAVE, CP_O2_WAVE, KV_PW, CP_MIX}, [PG_GLIDE] = {CP_GLIDE, CP_GLIDE2, CP_NOISE_TYPE, CP_NOISE},
+    [PG_SUB] = {CP_SUB, NCP, NCP, NCP},
     [PG_HARM] = {CP_DRIVE, CP_BIAS, CP_SYNC, CP_FFM},   /* (where the oscillators meet: the drive stage,
                                                  * docs/research/nonlinear-interaction.md; SYNC here since the SEQ
                                                  * button became the sequencer, the author) */
@@ -586,7 +577,7 @@ static uint32_t home_q;                         /* (main loop) the quick panel's
 /* the pages' names on the strip, in words (the author: friendlier than ENV  AMP) */
 static const char *const PAGE_NAME[NPG] = {"HOME", "GLOBAL", "ECHO", "HALL REVERB", "MASTER", "AMP ENVELOPE", "FILTER ENVELOPE",
                                            "FILTER MOD", "LFO", "CHORUS", "PHASER", "TREMOLO", "ROTARY", "OSCILLATORS", "CHARACTER",
-                                           "GLIDE NOISE", "HARMONICS", "BACKLIGHT", "SCALE GUIDE", "SAVE AND NAME", "ARPEGGIATOR", "OUTPUT",
+                                           "GLIDE NOISE", "HARMONICS", "SUB OSC", "BACKLIGHT", "SCALE GUIDE", "SAVE AND NAME", "ARPEGGIATOR", "OUTPUT",
                                            "SEQUENCER"};
 static const char *const ARP_MODE_NAME[ARP_NMODE] = {"UP", "DOWN", "UP+DN", "RANDOM", "PLAYED"};   /* (Meldream's) */
 static const char *const ARP_RATE_NAME[ARP_NRATE] = {"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
@@ -608,7 +599,7 @@ static uint32_t kparam(uint32_t page, uint32_t k)   /* the sound's parameter K k
 }
 static uint32_t cp_max(uint32_t p)              /* a parameter's top: most are 0..127, a choice its count - 1 */
 {
-    return p == CP_O1_WAVE || p == CP_O2_WAVE ? CW_BOTH : p == CP_SYNC ? 1u : p == CP_FTYPE ? CF_HP12 : p == CP_LFO_SHAPE ? CL_RND
+    return p == CP_O1_WAVE || p == CP_O2_WAVE ? CW_TRI : p == CP_SYNC ? 1u : p == CP_FTYPE ? CF_HP12 : p == CP_LFO_SHAPE ? CL_RND
          : p == CP_LFO_DEST ? CD_PWM : p == CP_TRM_SHAPE ? CM_SAW : p == CP_PHS_TYPE ? CPT_90 : p == CP_NOISE_TYPE ? CNZ_PINK
          : p == CP_PHS_SCRIPT || p == CP_TRM_HARM || p == CP_CHO_1 || p == CP_CHO_2 || p == CP_CHO_3 || p == CP_CHO_4 ? 1u : 127u;
 }
@@ -689,6 +680,10 @@ static uint32_t pre_max(uint32_t q)             /* a stored byte's top (above it
 }
 static uint32_t pre_val(const pre_t *r, uint32_t q)
 {
+    if (q == CP_SUB) {  /* old PULL values 0..127 and blank 255 mean off */
+        uint32_t b = r->v[q];
+        return b >= 128 && b < 255 ? b - 127 : 0;
+    }
     if (q == CP_GLIDE2) {                       /* (stored + 1: 0, an older preset's, glides OSC2 as OSC1 did) */
         uint32_t b = r->v[q];
         return !b ? pre_val(r, CP_GLIDE) : b <= 128u ? b - 1u : CV_HELIOS.v[q];
@@ -700,6 +695,7 @@ static void pre_store(pre_t *r, const cv_patch_t *c)
     memset(r, 0, sizeof *r);
     memset(r->v, 0xFF, sizeof r->v);
     memcpy(r->v, c->v, NCP);
+    r->v[CP_SUB] = c->v[CP_SUB] ? (uint8_t)(127 + c->v[CP_SUB]) : 0;
     r->v[CP_GLIDE2] = (uint8_t)(c->v[CP_GLIDE2] + 1u);
     memcpy(r->name, c->name, sizeof c->name);
     if (!r->name[0]) memcpy(r->name, "HeliOS", 7);   /* (a name: an empty one means an empty preset) */
@@ -901,7 +897,7 @@ static char *put_bend(char *s, uint32_t v)      /* PITCH in semitones, a tenth: 
 }
 static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t *top)
 {
-    static const char *const WAVE[4] = {"OFF", "SAW", "PULSE", "BOTH"};
+    static const char *const WAVE[] = {"OFF", "SAW", "PULSE", "BOTH", "SINE", "TRI"};
     static const char *const SHAPE[6] = {"TRI", "SAW", "RAMP", "SQR", "S+H", "RND"};
     static const char *const TSHAPE[3] = {"SINE", "CHOP", "SAW"};
     uint32_t q = kparam(page, k), v = kval(page, k), ms;
@@ -976,7 +972,7 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t
     case CP_TRM_SHAPE: put(s, TSHAPE[v <= CM_SAW ? v : 0u]); break;
     case CP_LFO_SHAPE: put(s, SHAPE[v % 6u]); break;
     case CP_LFO_DEST: put(s, LFO_TO_NAME[v <= CD_PWM ? v : 0u]); break;
-    case CP_O1_WAVE: case CP_O2_WAVE: put(s, WAVE[v & 3u]); break;
+    case CP_O1_WAVE: case CP_O2_WAVE: put(s, WAVE[v]); break;
     case CP_O1_PW: put_u(s, (2u * v + 1u) * 100u / 256u); break;   /* the duty, % */
     case CP_SYNC: put(s, v ? "ON" : "OFF"); break;
     case CP_FTYPE: put(s, FTYPE_NAME[v % 3u]); break;   /* (the slope: two poles or four; or the high-pass) */
@@ -1934,9 +1930,9 @@ static void stage_osc(void)
     }
     for (o = 0; o < 2; o++) {
         const int32_t x0 = 14, width = 212, mid = o ? 128 : 62;
-        uint32_t wave = pv[o ? CP_O2_WAVE : CP_O1_WAVE] & 3u, foot = pv[o ? CP_O2_FOOT : CP_O1_FOOT] & 3u;
+        uint32_t wave = pv[o ? CP_O2_WAVE : CP_O1_WAVE], foot = pv[o ? CP_O2_FOOT : CP_O1_FOOT] & 3u;
         int32_t level = o ? cv_lvl2(pv[CP_MIX]) : cv_lvl1(pv[CP_MIX]);
-        int32_t div = wave == CW_SAW ? 32768 : wave == CW_PLS ? 65536 : 98304;
+        int32_t div = wave == CW_SAW || wave >= CW_SINE ? 32768 : wave == CW_PLS ? 65536 : 98304;
         uint16_t line = wave ? mix565(C_BRONZE, o ? C_SAND : C_GOLD, 4u + (uint32_t)level * 12u / CV_LVL) : C_BRONZE;
         uint16_t fill = mix565(C_GROUND, line, 4u);
         char label[15];
@@ -1966,6 +1962,35 @@ static void stage_osc(void)
         }
     }
 }
+/* SUB OSC: the parent reference spans two periods of a sine for one sub cycle. */
+static void stage_sub(void)
+{
+    int32_t x, last = 108, level = cv_live.v[CP_SUB];
+    uint32_t active = cv_live.v[CP_O1_WAVE] != CW_OFF;
+    uint16_t color = active && level ? C_GILT : C_BRONZE;
+    const char *status = !active ? "OSC1 OFF" : !level ? "OFF" : "SINE";
+    if (active && level && cv_ui_n) {
+        char hz[16];
+        uint32_t hz100 = (uint32_t)(((uint64_t)(cv.inc1 >> 1) * 4410000u + 0x80000000u) >> 32);
+        put_hz(hz, hz100 + (hz100 >= 10000u ? 50u : hz100 >= 1000u ? 5u : 0u));
+        cv_text(120 - text_w(&FONT_S, hz) / 2, 150, &FONT_S, hz, C_GILT);
+    }
+    cv_text(14, 24, &FONT_S, "OSC1   -1 OCT", C_SAND);
+    cv_text(226 - text_w(&FONT_S, status), 24, &FONT_S, status, color);
+    for (x = 0; x <= 212; x++) {
+        uint32_t ph = (uint32_t)x * 20259280u;
+        int32_t y = 108 - (sine(ph) * 40 * level / 127 >> 15);
+        if (!(x % 53)) cv_rect(x + 14, 66, 1, 85, C_BRONZE);
+        if (!(x & 3)) cv_rect(x + 14, 108, 2, 1, C_BRONZE);
+        cv_rect(x + 14, 51 - (sine(ph * 2u) * 8 >> 15), 1, 1, C_SAND);
+        if (x) {
+            cv_line(x + 13, last, x + 14, y, color);
+            cv_line(x + 13, last + 1, x + 14, y + 1, color);
+        }
+        last = y;
+    }
+}
+
 /* HARMONICS: a slow scope (the author picked it over the drive curve with FILTER FM tucked under it): the two
  * oscillators' sum going in (sand) and what the drive stage makes of it (gold), two of OSC1's cycles across, running
  * left at a quarter turn a second. Two sines stand for the oscillators, at their footages' octaves; DETUNE slides OSC2
@@ -2425,6 +2450,7 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
     case PG_OSC: stage_osc(); break;
     case PG_GLIDE: stage_glide(); break;
     case PG_HARM: stage_harm(); break;
+    case PG_SUB: stage_sub(); break;
     case PG_NAME: stage_name(); break;
     case PG_ARP: stage_arp(); break;
     case PG_SEQ: stage_seq(); break;
@@ -2456,7 +2482,7 @@ static void draw_strip(uint32_t page, uint32_t browse, uint32_t cpu_show)
         {"RATE", "SHAPE", "HARMONIC", "DEPTH"}, {"SPEED", "BALANCE", "DRIVE", "AMOUNT"},
         {"WAVE 1", "WAVE 2", "WIDTH", "BLEND"}, {"FILTER", "X-MOD", "VINTAGE", "DETUNE"},
         {"GLIDE1", "GLIDE2", "COLOR", "NOISE"},
-        {"DRIVE", "BIAS", "SYNC", "FILT FM"}, {"BRIGHT", "AREA", "", ""}, {"GUIDE", "ROOT", "MODE", ""}, {"PLACE", "LETTER", "SLOT", ""},
+        {"DRIVE", "BIAS", "SYNC", "FILT FM"}, {"LEVEL", "", "", ""}, {"BRIGHT", "AREA", "", ""}, {"GUIDE", "ROOT", "MODE", ""}, {"PLACE", "LETTER", "SLOT", ""},
         {"MODE", "RATE", "OCTAVES", "GATE"}, {"OUTPUT", "", "", ""}, {"TEMPO", "STEPS", "GATE", "RATE"}};
     char v[4][10];
     uint32_t at[4], top[4], k;

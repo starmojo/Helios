@@ -54,7 +54,7 @@ you switch away.
 | ENV | AMP ENVELOPE → FILTER ENVELOPE → FILTER MOD → CHARACTER, a page a press. |
 | LFO | LFO → CHORUS → PHASER → TREMOLO → ROTARY. |
 | FX | ECHO → HALL REVERB → MASTER. |
-| EDIT | OSCILLATORS → GLIDE NOISE → HARMONICS (SYNC is there). |
+| EDIT | OSCILLATORS → CHARACTER → GLIDE NOISE → HARMONICS → SUB OSC. |
 | GLO | Settings: GLOBAL (MIDI channel, clock sync, tempo, K4 HOME animation), then BACKLIGHT (brightness and which buttons glow), then OUTPUT (STEREO, or MONO for one cable). |
 | PLAY | On the sequencer's page: start / stop. Elsewhere, HOLD: the first note stays on OSC1 as a bass drone. OSC2 plays and holds the latest other note. Strike either held note again: it ends when you let go (a new bass, without turning HOLD off). With ARP on, HOLD keeps the whole chord. |
 | REC, held | DELAY THROW: the echo opens fully and its feedback climbs, repeat by repeat, into self-oscillation, even with nothing played; on HOME, K3 sets the repeats and K4 the time (turn it for a tape-pitch bend). Let go: it howls on a moment and its tail fades over a few seconds. |
@@ -82,7 +82,7 @@ synth. The pages and their knobs, in the order of the signal:
 
 | Page | Knob | What it does |
 | --- | --- | --- |
-| OSCILLATORS (EDIT) | WAVE 1, WAVE 2 | OFF, SAW, PULSE or BOTH (saw + pulse), for each oscillator. |
+| OSCILLATORS (EDIT) | WAVE 1, WAVE 2 | OFF, SAW, PULSE, BOTH (saw + pulse), SINE or TRI for either oscillator. |
 | | WIDTH | Both pulses' width. |
 | | BLEND | 0 OSC1 alone, 64 both at full level, 127 OSC2 alone. |
 | CHARACTER (EDIT) | FILTER | 24 DB (a four-pole ladder), 12 DB (a two-pole state-variable filter), or HP (the same filter's high-pass: a thin, resonant voice above a bass line). |
@@ -109,7 +109,8 @@ synth. The pages and their knobs, in the order of the signal:
 | PHASER (LFO) | RATE, TYPE, SCRIPT, AMOUNT (K4) | After the MXR Phase 95: TYPE 45 (two stages, one notch: gentle) or 90 (four, two notches: deeper); SCRIPT ON the early script-logo pedal (no feedback, smooth), OFF the block-logo one (feedback: deeper notches, ringing peaks). AMOUNT the blend and the sweep's width together, from a breath to the whole effect. |
 | TREMOLO (LFO) | RATE, SHAPE, HARMONIC, DEPTH | 0.5–20 Hz; SINE, CHOP (on, off) or SAW (the level falls and jumps back up); HARMONIC on: the lows and the highs pulse against each other, as in the old brown amps, so the tone moves more than the level; how deep. |
 | ROTARY (LFO) | SPEED, BALANCE, DRIVE, AMOUNT (K4) | A Leslie: setBfree's, as [setBfree-fm1](https://github.com/R-Jeb/setBfree-fm1) runs it on this chip. A horn for the treble and a drum for the bass turn in front of two mics; the swirl, the swell and the shimmer come from their distance to each mic, the horn's beam and the cabinet's reflections. SPEED turns the horn from 0.5 to 8 Hz (setBfree's slow 0.67 Hz near the start, its fast 7.06 Hz near the end), and it spins up and down to it as a real one would. BALANCE is horn against drum, EVEN in the middle. DRIVE pushes the cabinet's amp into a warm overdrive without making it louder. AMOUNT is how much of it you hear: at 127 the Leslie alone. The Doppler, reflections and spin times are setBfree's. |
-| ECHO (FX) | TIME, REPEATS, TONE, MIX | A mono lo-fi echo of 10 ms to 1.5 s: each repeat darker, thinner and grittier, with a little wow and flutter. Turning TIME bends the repeats' pitch like a tape motor. |
+| SUB OSC (EDIT) | LEVEL (K1) | A sine one octave below OSC1, before the shared drive and filter. Independent of BLEND. Set LEVEL to 0 or turn OSC1 off to mute it. |
+| ECHO (FX) | TIME, REPEATS, TONE, MIX | A mono 16-bit delay from 10 ms to 1.5 s. TONE softens the first repeat and each pass through the feedback loop. Turning TIME bends the repeats' pitch like a tape motor. |
 | HALL REVERB (FX) | SIZE, AIR, MIX (K4) | A warm hall: decay 0.9–9.4 s; AIR from dark and still to bright and alive (the damping and the tail's sway together); the blend. |
 | MASTER (FX) | FILTER, DRIVE, COMP, MIX | The whole output, echo and hall too; settings, not part of a preset, so they stay when you change sounds. FILTER: a DJ filter, OFF in the middle, turn left for a low-pass down to ~55 Hz, right for a high-pass up to ~6 kHz. DRIVE: saturation; OFF is the sound as it was, up it gets warmer and denser at an even level. COMP: a compressor; up, quiet tails come up and the sound gets denser. MIX: how much of the compressed sound, the rest dry: below 100 % the attacks stay as played. |
 | ARPEGGIATOR (ARP) | MODE, RATE, OCTAVES, GATE | UP, DOWN, UP+DN, RANDOM or PLAYED; 1/4 to 1/32 of the tempo (or of a MIDI clock); 1–4 octaves; the step's length, from staccato to tied. |

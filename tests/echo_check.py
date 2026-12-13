@@ -66,20 +66,24 @@ def main():
             ok = ok and db < p[1] and hi <= p[2] * 1.02 and hi < reps[0][2] and lo < p[3]
         fail |= not ok
         print(f"repeat {k} {'mono' if mono else 'L != R'}: {db:6.1f} dBFS, treble {hi:.4f}, bass {lo:.4f} {'ok' if ok else 'FAIL'}")
-    clipped = sum(1 for v in lr if abs(v) >= 32767)
-    first = lr[:2 * 8000 * FS // 1000]
-    last = max(i for i, v in enumerate(first) if v) // 2 if any(first) else 0
-    ok = not clipped and last < 7500 * FS // 1000
+    dry = left[HIT - T // 8:HIT + T - T // 8]
+    ok = reps[0][2] < share_hi(dry)
     fail |= not ok
-    print(f"{clipped} clipped, the tail's last sound at {last * 1000 // FS} ms (before 7500) {'ok' if ok else 'FAIL'}")
+    print(f"first repeat treble {reps[0][2]:.4f} below dry {share_hi(dry):.4f} {'ok' if ok else 'FAIL'}")
+    clipped = sum(1 for v in lr if abs(v) >= 32767)
+    first = lr[:2 * 14500 * FS // 1000]
+    last = max(i for i, v in enumerate(first) if v) // 2 if any(first) else 0
+    ok = not clipped and last < 13500 * FS // 1000
+    fail |= not ok
+    print(f"{clipped} clipped, the tail's last sound at {last * 1000 // FS} ms (before 13500) {'ok' if ok else 'FAIL'}")
     def lvl(a, b):
         x = left[a * FS // 1000:b * FS // 1000] + right[a * FS // 1000:b * FS // 1000]
         return 10 * math.log10(energy(x) / len(x) / 32767 ** 2)
-    l1, l2 = lvl(11000, 12000), lvl(12000, 13000)
+    l1, l2 = lvl(17000, 18000), lvl(18000, 19000)
     ok = l2 >= l1 - 1 and l2 > -40
     fail |= not ok
     print(f"THROW: {l1:6.1f} then {l2:6.1f} dBFS while REC is held: it runs on by itself {'ok' if ok else 'FAIL'}")
-    l3, l4 = lvl(13200, 13700), lvl(16000, 16500)
+    l3, l4 = lvl(19200, 19700), lvl(22000, 22500)
     ok = l3 >= l2 - 6 and l4 > -60
     fail |= not ok
     print(f"let go: {l3:6.1f} dBFS the half second after, {l4:6.1f} dBFS 3 s on: an aftertaste {'ok' if ok else 'FAIL'}")

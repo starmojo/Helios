@@ -129,17 +129,17 @@ static void planet(int32_t x, int32_t y, uint32_t w, uint32_t pw, uint32_t lit)
     const int32_t r = 5;
     uint16_t c = mix565(C_BRONZE, C_GILT, lit), body = mix565(C_GROUND, C_GOLD, lit / 2u + 2u);
     int32_t dy, hw = r;
-    if (w & CW_SAW) ellipse(x, y, 10, 3, c, 1, 0);   /* (the ring's far half, behind) */
+    if (w == CW_SAW || w == CW_BOTH) ellipse(x, y, 10, 3, c, 1, 0);   /* (the ring's far half, behind) */
     for (dy = -r; dy <= r; dy++) {              /* the body, row by row */
         int32_t d = dy < 0 ? -dy : dy, lw;
         hw = r;
         while (hw > 0 && hw * hw > r * r - d * d) hw--;
         cv_rect(x - hw, y + dy, 2 * hw + 1, 1, C_GROUND);
-        lw = w == CW_SAW ? 2 * hw + 1 : (2 * hw + 1) * (int32_t)(2u * pw + 1u) / 256;   /* (the duty: PW_DUTY) */
-        if (lw > 0) cv_rect(x - hw, y + dy, lw, 1, body);
+        lw = w == CW_TRI ? 2 * (r - d) + 1 : w == CW_SAW || w == CW_SINE ? 2 * hw + 1 : (2 * hw + 1) * (int32_t)(2u * pw + 1u) / 256;   /* (the duty: PW_DUTY) */
+        if (lw > 0) cv_rect(x - (w == CW_TRI ? lw / 2 : hw), y + dy, lw, 1, body);
     }
     ellipse(x, y, r, r, c, 0, 0);
-    if (w & CW_SAW) ellipse(x, y, 10, 3, c, 2, 0);   /* (the near half, in front) */
+    if (w == CW_SAW || w == CW_BOTH) ellipse(x, y, 10, 3, c, 2, 0);   /* (the near half, in front) */
 }
 static void planets(uint32_t near, int32_t level)   /* the oscillators on their orbits, the far or the near ones */
 {
@@ -147,7 +147,7 @@ static void planets(uint32_t near, int32_t level)   /* the oscillators on their 
     uint32_t o;
     for (o = 0; o < 2u; o++) {
         int32_t x, y, l = o ? cv_lvl2(pv[CP_MIX]) : cv_lvl1(pv[CP_MIX]);
-        uint32_t w = pv[o ? CP_O2_WAVE : CP_O1_WAVE] & 3u;
+        uint32_t w = pv[o ? CP_O2_WAVE : CP_O1_WAVE];
         if (!w) continue;                       /* (an oscillator switched off) */
         if ((sn(sun.orbit[o], 1024) >= 0) != (near != 0u)) continue;
         planet_pos(o, &x, &y);
@@ -225,8 +225,8 @@ static int32_t long_ray(uint32_t i, int32_t len)   /* a long ray: every other on
 }
 static uint32_t ray_wave(void)                  /* the long rays' wave: OSC1's, OSC2's if OSC1 is off */
 {
-    uint32_t w = cv_live.v[CP_O1_WAVE] & 3u;
-    return w ? w : cv_live.v[CP_O2_WAVE] & 3u;
+    uint32_t w = cv_live.v[CP_O1_WAVE];
+    return w ? w : cv_live.v[CP_O2_WAVE];
 }
 
 /* The same eclipse for ORIGINAL, HORIZON and TWO WAVES. */

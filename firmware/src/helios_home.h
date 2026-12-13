@@ -69,7 +69,7 @@ static void home_scope(uint32_t o, int32_t g, uint16_t gold)
     uint32_t width = o ? cv.pw2 : cv.pw1;
     int32_t gain = o ? cv_lvl2(pv[CP_MIX]) : cv_lvl1(pv[CP_MIX]);
     int32_t amp = (6 + g * 17 / 256) * gain / CV_LVL;
-    int32_t div = wave == CW_SAW ? 32768 : wave == CW_PLS ? 65536 : 98304;
+    int32_t div = wave == CW_SAW || wave >= CW_SINE ? 32768 : wave == CW_PLS ? 65536 : 98304;
     int32_t k, x, prev = mid;
     if (!wave || !gain) { cv_rect(x0, mid, 57, 1, C_BRONZE); return; }
     home_planet(o, x0 + 28, 51, g * 96);

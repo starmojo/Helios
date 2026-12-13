@@ -6,6 +6,11 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Unreleased
+
+- EDIT adds SINE and TRI for both oscillators. The new SUB OSC page controls a sine one octave below OSC1 with K1. Older presets open with SUB off.
+- ECHO now filters the first repeat and stores all 16 bits. Existing presets with echo will sound darker on the first repeat, with a smoother tail.
+
 ## Helios 0.8 – 2026-12-13
 
 - Choose the HOME animation with GLO → GLOBAL → K4 on FM-1 and SMK-37. ORIGINAL keeps the familiar sun.
