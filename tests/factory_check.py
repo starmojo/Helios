@@ -3,8 +3,11 @@
 """The factory sounds and INIT (firmware/src/helios.c, specs/presets.md) on the host: runs tests/scripts/factory.txt,
 each sound loaded and C4 held 1.5 s, and reads build/host/dinghy.wav. Each must load under its name, sound (RMS of its loudest quarter
 second over -40 dB), never clip, carry no DC, and sit within 10 dB of HeliOS's level (02 to 15 against 01, so a preset change
-does not jump). INIT must be a plain saw: its level as well, and the filter open (the 10th harmonic within 26 dB of
-the 1st: a saw's is 20 dB under)."""
+does not jump). INIT must be a plain start: its level as well, and the filter open: its brightest harmonic over 6 kHz within
+12 dB of its brightest under 1.1 kHz, each times its number (a saw's 1/k undone). Two in-tune saws at a free-running phase
+apart make a comb that nulls some harmonics (a power share over 2 kHz fell from -8 to -17 dB as the phases fell, a check
+on the 10th harmonic fell into a null): the brightest of a band is a comb's peak, where the filter's own response shows
+(open: -2 .. -9 dB; the filter at 2.6 kHz: ~-30)."""
 import math
 import struct
 import subprocess
@@ -22,7 +25,13 @@ def harm(x, k):
     s1 = s2 = 0.0
     for v in x:
         s1, s2 = v + c * s1 - s2, s1
-    return 20 * math.log10(math.sqrt(max(s1 * s1 + s2 * s2 - c * s1 * s2, 0.0)) + 1e-9)
+    return max(s1 * s1 + s2 * s2 - c * s1 * s2, 0.0)
+
+
+def top_over_bottom(x):
+    """the brightest harmonic 23..60 (6 .. 15.7 kHz) against the brightest 1..4, each x k, dB: INIT is periodic in C4"""
+    lv = {k: harm(x, k) * k * k for k in list(range(1, 5)) + list(range(23, 61))}
+    return 10 * math.log10(max(lv[k] for k in range(23, 61)) / max(lv[k] for k in range(1, 5)) + 1e-20)
 
 
 def main():
@@ -54,10 +63,11 @@ def main():
         print(f"{i + 1:02} {name:11} rms {rms:6.1f} dB  peak {peak:.2f}  dc {dc:+.4f}  {'ok' if ok else 'FAIL'}")
     t0 = 100 + 3200 * 15 + 200 + 500
     x = left[t0 * FS // 1000:(t0 + 500) * FS // 1000]
-    h1, h10 = harm(x, 1), harm(x, 10)
-    ok = h1 - h10 <= 26                           # (a saw's 10th: 20 dB under, 1/n)
+    tb = top_over_bottom(x)
+    ok = tb >= -12
     fail |= not ok
-    print(f"INIT: the 10th harmonic {h1 - h10:.1f} dB under the 1st (open filter) {'ok' if ok else 'FAIL'}")
+    print(f"INIT: its brightest harmonic over 6 kHz {tb:+.1f} dB against its brightest under 1.1 kHz (open filter) "
+          f"{'ok' if ok else 'FAIL'}")
     print("factory: " + ("FAIL" if fail else "ok"))
     return fail
 

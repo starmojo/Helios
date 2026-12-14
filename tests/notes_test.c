@@ -261,21 +261,36 @@ static void test_arp(void)
     blocks(3000);
 }
 
-static void test_xmod(void)
+static void test_xmod(void)                     /* the step's limit, even both ways: OSC1's pitch kept (tests/voice_test.c) */
 {
     static cv_patch_t p;
     int32_t out[2u * CTL] = {0};
+    uint32_t k, h, lim;                         /* (h: the note's step) */
+    static const int32_t NOTE8[2] = {60 * 256, 131 * 256 + 255};   /* (a middle note, the top) */
     p = CV_HELIOS;
     p.v[CP_XMOD] = 127;
     p.v[CP_O2_WAVE] = CW_BOTH;
     cv_p = &p;
-    memset(&cv, 0, sizeof cv);
-    cv.inc1 = pitch_inc(126 * 256);
-    cv.pw2 = 1u << 26;
-    cv.o2.ph = UINT32_MAX;
-    cv.o2.prev = osc_naive(cv.o2.ph, cv.pw2, CW_BOTH);
-    cv_render_block(out);
-    CHECK(cv.o1.ph == 0x7f000000u * CTL, "X-MOD: a high positive peak reaches the upper phase step limit");
+    for (k = 0; k < 2u; k++) {
+        memset(&cv, 0, sizeof cv);
+        cv.inc1 = pitch_inc(NOTE8[k]);
+        h = cv.inc1;
+        lim = h - (h >> 4);
+        cv.pw2 = 1u << 26;
+        cv.o2.ph = UINT32_MAX;                  /* (OSC2 still at BOTH's positive peak) */
+        cv.o2_out = osc_naive(cv.o2.ph, cv.pw2, CW_BOTH);
+        cv.o2.r[4] = cv.o2.r[5] = cv.o2.r[6] = cv.o2.r[7] = cv.o2_out;   /* (on its way out: OSC_LATE) */
+        cv_render_block(out);
+        CHECK(cv.o1.ph == (h + lim) * CTL, "X-MOD: a high positive peak stops at the step's limit (%u)", k);
+        memset(&cv, 0, sizeof cv);
+        cv.inc1 = pitch_inc(NOTE8[k]);
+        cv.pw2 = 0xF0000000u;                   /* (and at its negative one: the saw at its bottom, a wide pulse low) */
+        cv.o2.ph = 0;
+        cv.o2_out = osc_naive(cv.o2.ph, cv.pw2, CW_BOTH);
+        cv.o2.r[4] = cv.o2.r[5] = cv.o2.r[6] = cv.o2.r[7] = cv.o2_out;   /* (on its way out: OSC_LATE) */
+        cv_render_block(out);
+        CHECK(cv.o1.ph == (h - lim) * CTL, "X-MOD: a low negative peak stops at the step's limit (%u)", k);
+    }
 }
 
 /* ---- the sequencer (helios_seq.h): steps on the grid only, the gate's gap, a tie at 100 %, a two-note step, a rest,

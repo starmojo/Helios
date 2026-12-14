@@ -156,6 +156,7 @@ static const int8_t CV_FOOT_SEMI[4] = {-24, -12, 0, 12};
 
 static struct {
     osc_t o1, o2;
+    int32_t o2_out, xm_dc;                      /* OSC2's last finished sample: X-MOD's source; its DC (Q8) */
     uint32_t sub_ph;
     int32_t sub_gain;  /* Q8 mixer gain */
     uint32_t rnd1, rnd2;                        /* the noise and each oscillator's drift */
@@ -166,12 +167,19 @@ static struct {
     lad_coef_t lc;
     svf_coef_t c2;                              /* FILTER FM: the coefficients at the low and the high */
     lad_coef_t lc2;                             /* end of OSC2's swing (c, lc the high end), mixed per sample */
+    lad_coef_t lr, lr2;                         /* the coefficients the last block ended on (c, lc ... this block's */
+    svf_coef_t cr, cr2;                         /* targets): each block draws them across from these */
+    uint32_t drawn, ffm_was;                    /* the last block rendered: 0 none (silence), 1 the SVF, 2 the ladder;
+                                                 * it had FILTER FM */
     int32_t ffm;                                /* FILTER FM on this block */
     uint32_t inc1, inc2, pw1, pw2;              /* this block's oscillator settings */
     int32_t amp0, amp1;                         /* Q15 at the block's start and end */
     int32_t pitch16[2], target16[2];            /* Q16 semitones: each oscillator's glide */
     int32_t drift[2];                           /* the vintage random walk, one per oscillator */
-    int32_t cut_sm, reso_sm;                    /* CUTOFF and RESO slewed (Q8), ~23 ms */
+    int32_t cut_sm, reso_sm, drv_sm;            /* CUTOFF, RESO and DRIVE slewed (Q8), ~23 ms (DRIVE turned at once
+                                                 * stepped the curve's gain a block at a time: a zipper ~10 dB over
+                                                 * the drive's own aliasing, docs/research/hifi-voice.md 2.4) */
+    int32_t drv;                                /* DRIVE's gain into the curve now, Q12 (x1 .. x16) */
     adaa_t sh;                                  /* the drive stage's curve */
     int32_t beta, tb, comp;                     /* this block's bias (Q15), tanh of it, 1 / tanh'(bias) (Q12) */
     int32_t pk, env_f;                          /* the stage's input peak this block; a follower of it (Q15) */
@@ -216,6 +224,7 @@ static void cv_init(void)
     cv.lfo_b = xorshift(&cv.rnd2);
     cv.pitch16[0] = cv.pitch16[1] = cv.target16[0] = cv.target16[1] = 60 << 16;
     cv.comp = 4096;
+    cv.drv = 4096;
 }
 
 static int32_t cv_lfo_shape(uint32_t ph, uint32_t shape)
@@ -251,6 +260,14 @@ static inline void cv_glide(uint32_t o, uint32_t k)
     step = (int32_t)(((int64_t)diff * (int32_t)k) >> 16);
     if (!step) step = diff > 0 ? 1 : -1;        /* (a slow glide's last fraction of a cent: it lands, never stalls) */
     cv.pitch16[o] += step;
+}
+
+/* a knob's byte slewed, Q8: tau = 64 blocks = 23 ms, and it lands (a shift alone stalled up to 63 short rising: the
+ * cutoff up to 25 cents low) */
+static inline void cv_slew(int32_t *x, uint32_t v)
+{
+    int32_t d = (int32_t)(v << 8) - *x;
+    *x += d > -64 && d < 64 ? d : d >> 6;
 }
 
 /* one control block: the notes, the glides, the envelopes, the LFO, pitch, cutoff, amp */
@@ -349,8 +366,8 @@ static void cv_block(void)
     cv.pw2 = cv_pw_mod(((uint32_t)pv[CP_O2_PW] << 25) + (1u << 24), d);
 
     /* cutoff, Q8 semitones. Key tracking follows the middle of the two oscillators' (gliding) pitches. */
-    cv.cut_sm += ((pv[CP_CUTOFF] << 8) - cv.cut_sm) >> 6;   /* tau = 64 blocks = 23 ms */
-    cv.reso_sm += ((pv[CP_RESO] << 8) - cv.reso_sm) >> 6;
+    cv_slew(&cv.cut_sm, pv[CP_CUTOFF]);
+    cv_slew(&cv.reso_sm, pv[CP_RESO]);
     kp = ((cv.pitch16[0] + cv.pitch16[1]) >> 9) - 60 * 256;
     cut = cv.cut_sm + 8 * 256 + ((fenv * ((int32_t)pv[CP_FENV_AMT] - 64) * 390) >> 15)
         + ((kp * pv[CP_KEYTRK] * 2) >> 8) + (((int32_t)cv.vel - 64) * pv[CP_VEL_FLT] >> 1)
@@ -388,7 +405,11 @@ static void cv_block(void)
      * point), the bias slewed (~1.5 ms) so a turn does not click; tanh(bias) and 1 / tanh'(bias) keep the curve
      * through 0 at a slope of 1 */
     {
-        int32_t pk = cv.pk, dr = pv[CP_DRIVE], g = 4096 + dr * dr * 15 * 4096 / 16129, b;
+        int32_t pk = cv.pk, d2, g, b;
+        cv_slew(&cv.drv_sm, pv[CP_DRIVE]);
+        d2 = (cv.drv_sm * cv.drv_sm) >> 8;      /* (DRIVE squared, Q8: at rest the same gain as from the byte) */
+        g = 4096 + d2 * 240 / 16129;            /* 1 .. 16 into the drive stage */
+        cv.drv = g;
         cv.pk = 0;
         cv.env_f += (pk - cv.env_f) >> (pk > cv.env_f ? 2 : 8);
         b = (127 * 129 >> 4) * (g >> 4) >> 4;   /* BIAS's top: 0.5 x DRIVE's gain (the tilt before the gain, so it
@@ -404,6 +425,26 @@ static void cv_block(void)
 
 static int cv_quiet(void) { return cv.ae.stage == E_IDLE && !cv.gate && !cv.amp0 && !cv.amp1; }
 
+/* the filters' coefficients drawn across a control block: *now from the last block's (from), *d the step a sample
+ * (CTL = 16 steps: to, but for the last bits, which the block's end sets) */
+static inline void lad_draw(lad_coef_t *now, lad_coef_t *d, const lad_coef_t *from, const lad_coef_t *to)
+{
+    *now = *to;
+    now->G = from->G; now->G2 = from->G2; now->G3 = from->G3; now->G4 = from->G4; now->inv = from->inv;
+    d->G = (to->G - from->G) >> 4; d->G2 = (to->G2 - from->G2) >> 4; d->G3 = (to->G3 - from->G3) >> 4;
+    d->G4 = (to->G4 - from->G4) >> 4; d->inv = (to->inv - from->inv) >> 4;
+}
+static inline void svf_draw(svf_coef_t *now, svf_coef_t *d, const svf_coef_t *from, const svf_coef_t *to)
+{
+    *now = *to;
+    now->a1 = from->a1; now->a2 = from->a2; now->a3 = from->a3;
+    d->a1 = (to->a1 - from->a1) >> 4; d->a2 = (to->a2 - from->a2) >> 4; d->a3 = (to->a3 - from->a3) >> 4;
+}
+static inline int32_t cv_mixc(int32_t lo, int32_t hi, int32_t u)   /* FILTER FM: lo .. hi by u (0..32767) */
+{
+    return lo + (int32_t)(((int64_t)(hi - lo) * u) >> 15);
+}
+
 /* the samples of one control block into out (stereo frames, mono in both) */
 static void cv_render_block(int32_t *out)
 {
@@ -411,34 +452,61 @@ static void cv_render_block(int32_t *out)
     uint32_t i, inc1 = cv.inc1, inc2 = cv.inc2, pw1 = cv.pw1, pw2 = cv.pw2, d1 = inc1 >> 15, d2 = inc2 >> 15;
     uint32_t w1 = pv[CP_O1_WAVE], w2 = pv[CP_O2_WAVE], sy = pv[CP_SYNC], lp24 = pv[CP_FTYPE] == CF_LP24, hp12 = pv[CP_FTYPE] == CF_HP12;
     uint32_t xq = (uint32_t)((pv[CP_XMOD] * pv[CP_XMOD]) >> 7);
-    int32_t ffm = cv.ffm, amp0 = cv.amp0, da = cv.amp1 - cv.amp0, o2n = cv.o2.prev;
+    int32_t ffm = cv.ffm, amp0 = cv.amp0, da = cv.amp1 - cv.amp0, o2n = cv.o2_out;
     int32_t l1 = cv_lvl1(pv[CP_MIX]), l2 = cv_lvl2(pv[CP_MIX]);
-    int32_t ln = (pv[CP_NOISE] * pv[CP_NOISE]) >> 7, dr = pv[CP_DRIVE], pink = pv[CP_NOISE_TYPE] == CNZ_PINK;
-    int32_t drv = 4096 + (dr * dr * 15 * 4096 / 16129);   /* 1 .. 16 into the drive stage */
+    int32_t ln = (pv[CP_NOISE] * pv[CP_NOISE]) >> 7, pink = pv[CP_NOISE_TYPE] == CNZ_PINK;
+    int32_t drv = cv.drv;                       /* 1 .. 16 into the drive stage (cv_block) */
     int32_t beta = cv.beta, tb = cv.tb, comp = cv.comp, pk = cv.pk;
     int32_t sub_target = w1 ? (int32_t)pv[CP_SUB] * CV_LVL * 256 / 127 : 0;
     int32_t hw1 = (w1 & OSC_SAW ? -65536 : 0) + (w1 & OSC_PLS ? -65536 : 0);
     int32_t hw2 = (w2 & OSC_SAW ? -65536 : 0) + (w2 & OSC_PLS ? -65536 : 0);
+    int64_t lim = (int64_t)inc1 - (inc1 >> 4);  /* X-MOD's limit, even both ways: the step never below inc/16 */
+    lad_coef_t lh = {0}, ll = {0}, dh = {0}, dl = {0};   /* the ladder's coefficients now (high, low: FILTER FM) and their steps */
+    svf_coef_t sh = {0}, sl = {0}, ds = {0}, dsl = {0};   /* the SVF's (all set: the compiler cannot see which runs) */
+    if (cv.drawn != lp24 + 1u) {                /* (from silence, or the other filter: from the targets) */
+        cv.lr = cv.lc; cv.lr2 = cv.lc2; cv.cr = cv.c; cv.cr2 = cv.c2;
+    }
+    if (lp24) {                                 /* (FILTER FM just on: its low set from its target) */
+        lad_draw(&lh, &dh, &cv.lr, &cv.lc);
+        if (ffm) lad_draw(&ll, &dl, cv.ffm_was ? &cv.lr2 : &cv.lc2, &cv.lc2);
+    } else {
+        svf_draw(&sh, &ds, &cv.cr, &cv.c);
+        if (ffm) svf_draw(&sl, &dsl, cv.ffm_was ? &cv.cr2 : &cv.c2, &cv.c2);
+    }
+    cv.ffm_was = (uint32_t)ffm;
     for (i = 0; i < CTL; i++) {
         int32_t s1, s2, mix, lp, bp, hp, y, rt = -1;
         uint32_t ie = inc1;
-        if (xq) {                               /* OSC2 -> OSC1 linear FM, the step never below inc/16 */
-            int32_t base = (int32_t)inc1;
-            int32_t m = (int32_t)(inc1 >> 8 > 0x200000u ? 0x200000u : inc1 >> 8) * (((o2n >> 8) * (int32_t)xq) >> 6);
-            /* Keep the step below the top of its range. Limit the offset before the signed sum. */
-            ie = (uint32_t)(base + clampi(m, (int32_t)(inc1 >> 4) - base, 0x7f000000 - base));
+        if (xq) {                               /* OSC2 -> OSC1 linear FM. OSC1 keeps its pitch (the mean of the term
+                                                 * 0: tests/voice_test.c, within 0.5 cent): the source is OSC2's
+                                                 * finished sample (its BLEP whole: the open one carries part of a
+                                                 * correction, always one way, and pulled OSC1 up to +33 cents at C7),
+                                                 * its DC out as an analog FM input's coupling takes it (~0.9 Hz: a
+                                                 * pulse's width off the middle pulled ~-13 cents), the term rounded
+                                                 * (floored twice: ~-3 cents) and limited evenly both ways (one-sided,
+                                                 * the limit pulled up to +0.7 cent at XMOD 127) */
+            int32_t x;
+            int64_t m;
+            cv.xm_dc += ((o2n << 8) - cv.xm_dc + (1 << 12)) >> 13;   /* (rounded: floored, it settled low, and that
+                                                 * pulled OSC1 up to +0.6 cent) */
+            x = o2n - ((cv.xm_dc + 128) >> 8);
+            m = ((int64_t)inc1 * (x * (int32_t)xq) + (1 << 21)) >> 22;   /* (limited before it narrows: BOTH's
+                                                 * peak at the top note is past 2^31) */
+            if (m > lim) m = lim;
+            if (m < -lim) m = -lim;
+            ie = (uint32_t)((int64_t)inc1 + m);
             d1 = ie >> 15;
         }
         s1 = osc_step(&cv.o1, ie, d1, pw1, w1, hw1, -1);
         if (sy && cv.o1.ph < ie && d1)          /* hard sync: OSC1's wrap resets OSC2 */
             rt = (int32_t)(cv.o1.ph / d1);
         s2 = osc_step(&cv.o2, inc2, d2, pw2, w2, hw2, rt);
-        o2n = cv.o2.prev;
+        o2n = s2;
         {                                       /* the drive stage: DRIVE's gain, the curve(s), never a hard clip */
             int32_t m1 = s1 * l1, m2 = s2 * l2, u, a, yd;
-            /* The previous phase aligns with osc_step's one-sample delay. Follow
-             * OSC1 pitch before cross modulation, even with BLEND fully right. */
-            if (sub_target || cv.sub_gain) {
+            if (sub_target || cv.sub_gain) {   /* the sub's level glides (~3 ms); it follows OSC1's pitch before
+                                                 * cross modulation, even with BLEND fully right (its own phase: no
+                                                 * BLEP, no delay to match) */
                 int32_t diff = sub_target - cv.sub_gain;
                 cv.sub_gain += (diff > -128 && diff < 128) ? diff : diff >> 7;
                 m1 += (sine(cv.sub_ph) * cv.sub_gain) >> 8;
@@ -461,35 +529,42 @@ static void cv_render_block(int32_t *out)
             if (a > pk) pk = a;
             yd = ((tanh_adaa(&cv.sh, u + beta) - tb) * comp) >> 12;
             yd *= 3;                            /* (the curve's full scale: 98301, as the filter expects) */
-            cv.dc_y += yd - cv.dc_x - (cv.dc_y >> 9);   /* the DC blocker, ~14 Hz */
+            cv.dc_y += yd - cv.dc_x - ((cv.dc_y + 256) >> 9);   /* the DC blocker, ~14 Hz (rounded: floored, it left
+                                                 * +256, twice over with the knee's) */
             cv.dc_x = yd;
             mix = cv.dc_y;
         }
-        if (ffm) {                              /* FILTER FM: this sample's coefficients, from the low set (OSC2 at
-                                                 * its bottom) to the high one (at its top) */
-            int32_t u = (clampi(s2, -32768, 32767) + 32768) >> 1;   /* (0..32767) */
-            if (lp24) {
-                const lad_coef_t *h = &cv.lc, *l = &cv.lc2;
-                lad_coef_t c = *h;
-                c.G = l->G + (((h->G - l->G) * u) >> 15);
-                c.G2 = l->G2 + (((h->G2 - l->G2) * u) >> 15);
-                c.G3 = l->G3 + (((h->G3 - l->G3) * u) >> 15);
-                c.G4 = l->G4 + (((h->G4 - l->G4) * u) >> 15);
-                c.inv = l->inv + (((h->inv - l->inv) * u) >> 15);
+        if (lp24) {                             /* the coefficients a step on (drawn across the block from the last
+                                                 * block's: a sweep at full RESO stepped them 2756 times a second,
+                                                 * spurs at -68 dBc, -83 drawn: docs/research/hifi-voice.md 2.4) */
+            lh.G += dh.G; lh.G2 += dh.G2; lh.G3 += dh.G3; lh.G4 += dh.G4; lh.inv += dh.inv;
+            if (ffm) {                          /* FILTER FM: this sample's, from the low set (OSC2 at its bottom) to
+                                                 * the high one (at its top) */
+                int32_t u = (clampi(s2, -32768, 32767) + 32768) >> 1;   /* (0..32767) */
+                lad_coef_t c = lh;
+                ll.G += dl.G; ll.G2 += dl.G2; ll.G3 += dl.G3; ll.G4 += dl.G4; ll.inv += dl.inv;
+                c.G = cv_mixc(ll.G, lh.G, u);
+                c.G2 = cv_mixc(ll.G2, lh.G2, u);
+                c.G3 = cv_mixc(ll.G3, lh.G3, u);
+                c.G4 = cv_mixc(ll.G4, lh.G4, u);
+                c.inv = cv_mixc(ll.inv, lh.inv, u);
                 y = lad_step(&c, &cv.lad, mix);
-            } else {
-                const svf_coef_t *h = &cv.c, *l = &cv.c2;
-                svf_coef_t c = *h;
-                c.a1 = l->a1 + (((h->a1 - l->a1) * u) >> 15);
-                c.a2 = l->a2 + (((h->a2 - l->a2) * u) >> 15);
-                c.a3 = l->a3 + (((h->a3 - l->a3) * u) >> 15);
+            } else y = lad_step(&lh, &cv.lad, mix);
+        } else {
+            sh.a1 += ds.a1; sh.a2 += ds.a2; sh.a3 += ds.a3;
+            if (ffm) {
+                int32_t u = (clampi(s2, -32768, 32767) + 32768) >> 1;
+                svf_coef_t c = sh;
+                sl.a1 += dsl.a1; sl.a2 += dsl.a2; sl.a3 += dsl.a3;
+                c.a1 = cv_mixc(sl.a1, sh.a1, u);
+                c.a2 = cv_mixc(sl.a2, sh.a2, u);
+                c.a3 = cv_mixc(sl.a3, sh.a3, u);
                 svf_step(&c, &cv.f, mix, &lp, &bp, &hp);
-                y = hp12 ? hp : lp;
-            }
-        } else if (lp24) y = lad_step(&cv.lc, &cv.lad, mix);
-        else { svf_step(&cv.c, &cv.f, mix, &lp, &bp, &hp); y = hp12 ? hp : lp; }
+            } else svf_step(&sh, &cv.f, mix, &lp, &bp, &hp);
+            y = hp12 ? hp : lp;
+        }
         y = sat_knee(y);
-        cv.dk_y += y - cv.dk_x - (cv.dk_y >> 9);   /* (the knee bends a tilted wave unevenly: DC again) */
+        cv.dk_y += y - cv.dk_x - ((cv.dk_y + 256) >> 9);   /* (the knee bends a tilted wave unevenly: DC again) */
         cv.dk_x = y;
         y = cv.dk_y;
         y = (y * (amp0 + ((da * (int32_t)i) >> 4))) >> 15;
@@ -497,6 +572,10 @@ static void cv_render_block(int32_t *out)
         out[2u * i + 1u] += y;
     }
     cv.pk = pk;
+    cv.o2_out = o2n;
+    cv.lr = cv.lc; cv.lr2 = cv.lc2;             /* (the block's end: the targets, exactly) */
+    cv.cr = cv.c; cv.cr2 = cv.c2;
+    cv.drawn = lp24 + 1u;
 }
 
 /* n frames (a multiple of CTL) of the voice, added into out */
@@ -506,7 +585,7 @@ static void cv_render(int32_t *out, uint32_t n)
     for (b = 0; b < n; b += CTL) {
         cv_blk = b;
         cv_block();
-        if (cv_quiet()) { cv.amp0 = cv.amp1 = 0; continue; }   /* silent: the oscillators rest */
+        if (cv_quiet()) { cv.amp0 = cv.amp1 = 0; cv.drawn = 0; continue; }   /* silent: the oscillators rest */
         cv_render_block(out + 2u * b);
     }
 }

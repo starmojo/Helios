@@ -32,7 +32,7 @@ tests/                        host tests: tests/run_tests.sh runs them all
 - [Sources](specs/sources.md) — where each part comes from (OberVave, Meldream, Terracotta, others) and their licences.
 - [Release](specs/roadmap.md) — identity, the checks not yet done on a device, open risks.
 
-Research (proposals): [nonlinear oscillator interaction](docs/research/nonlinear-interaction.md), [a paraphonic voice of its own](docs/research/paraphonic-voice.md).
+Research (proposals): [nonlinear oscillator interaction](docs/research/nonlinear-interaction.md), [a paraphonic voice of its own](docs/research/paraphonic-voice.md), [a hi-fi, more distinctive voice](docs/research/hifi-voice.md) (measured on the firmware's own fixed-point code).
 
 Platform documentation from Dinghy: [API](docs/API.md), [rules for the chip](docs/RULES.md), [make it yours](docs/MAKE-IT-YOURS.md), [SMK-37](docs/SMK37.md), [newer FM-1 screen](docs/NEWER-FM1-SCREEN.md).
 

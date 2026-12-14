@@ -33,12 +33,12 @@ int main(void)
         osc_t o = {0};
         uint32_t inc = 1u << 24;
         int32_t total = 0;
-        for (i = 0; i < 256; i++) {
+        for (i = 0; i < 256 + OSC_LATE - 1u; i++) {   /* (one whole cycle out) */
             int32_t y = osc_step(&o, inc, inc >> 15, 0, wave, 0, -1);
-            if (i == 64) assert(y > 32000);
-            if (i == 192) assert(y < -32000);
-            if (i == 32) assert(wave == CW_SINE ? y > 23000 : y == 16384);
-            total += y;
+            if (i == 64 + OSC_LATE - 1u) assert(y > 32000);   /* (the output OSC_LATE samples after the phase) */
+            if (i == 192 + OSC_LATE - 1u) assert(y < -32000);
+            if (i == 32 + OSC_LATE - 1u) assert(wave == CW_SINE ? y > 23000 : y == 16384);
+            if (i >= OSC_LATE - 1u) total += y;
         }
         assert(total > -512 && total < 512);
         for (i = 0; i < 512; i++) {

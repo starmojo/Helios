@@ -53,6 +53,58 @@ static void host_boot(void);
 #include "smk_wheel.h"
 #endif
 
+/* ---- the second core (OberVave 3.8's scheme, its HAL hal/fm1_cpu1.h): one job each audio block, handed over at the
+ * block's start (c1_start, below the effects): the rotary over the last block's input (fx_rot), then the hall's tank over
+ * the last block's send (fx_hall). Both sound one block (5.8 ms) later; core 0 makes the voice and the other effects
+ * meanwhile, and waits for the rotary's part at fx_rot (c1_wait_rot), for the rest at fx_hall (c1_wait). With no second
+ * core (the SMK-37, the host, or it did not answer) core 0 runs the same job at the same place: the same numbers, the
+ * same delay. Only the job touches the rotary's and the tank's state while its part is out. */
+#if !defined(DINGHY_HOST) && FELUCCA_CPU1
+#define C1_OK() (cpu1_state == CPU1_OK)
+#define C1_RUN(fn, a) fm1_cpu1_run(fn, a)
+#define C1_WAIT() fm1_cpu1_wait()
+#define C1_LOST() (fm1_cpu1_hold(), cpu1_state = CPU1_FAILED)   /* (one core from here on) */
+#define C1_TICKS() fm1_ticks()
+#define C1_TPU FM1_TICKS_PER_US
+#define C1_POST(w, v) ((void)fm1_cpu1_ld(w), fm1_cpu1_st(w, v))   /* (the load's csync: what the job wrote before
+                                                                     * it, then the word) */
+#define C1_SEEN(w) fm1_cpu1_ld(w)
+#else
+#define C1_OK() 0
+#define C1_RUN(fn, a) 0
+#define C1_WAIT() 0
+#define C1_LOST() ((void)0)
+#define C1_TICKS() 0u
+#define C1_TPU 1u
+#define C1_POST(w, v) (*(w) = (v))
+#define C1_SEEN(w) (*(w))
+#endif
+static volatile uint32_t cv_c1_us;              /* (-> GLOBAL) the second core's time on its last job, us */
+static volatile uint32_t c1_rot_n;              /* (core 1 -> 0) the last job whose rotary part is done */
+static uint32_t c1_seq, c1_out, c1_lost;        /* the job's number; it is out; it was lost this block */
+
+static int c1_wait_rot(void)                    /* the job's rotary part back: 0, or -1 lost (the block's wet too) */
+{
+    uint32_t t0 = C1_TICKS();
+    if (!c1_out) return c1_lost ? -1 : 0;
+    while (C1_SEEN(&c1_rot_n) != c1_seq)
+        if (C1_TICKS() - t0 > 8000u * C1_TPU) {   /* (8 ms: far past any stretch, as fm1_cpu1_wait) */
+            C1_LOST();
+            c1_out = 0;
+            c1_lost = 1;
+            return -1;
+        }
+    return 0;
+}
+static int c1_wait(void)                        /* the whole job back: 0, or -1 lost */
+{
+    if (c1_out) {
+        c1_out = 0;
+        if (C1_WAIT() != 0) { C1_LOST(); c1_lost = 1; }
+    }
+    return c1_lost ? -1 : 0;
+}
+
 /* ---- the sound (runs in the audio ISR: keep it short, no flash, no screen) */
 #include "helios_voice.h"
 #include "helios_fx.h"
@@ -66,6 +118,25 @@ static volatile uint32_t cpu_us, cpu_pk, cpu_max, cpu_sum, cpu_n;
 
 #include "helios_hall.h"                      /* (it reads sine) */
 #include "helios_master.h"                    /* MASTER: the DJ filter, the drive and the compressor, last */
+
+static void c1_job(uint32_t seq)                /* (core 1, or here) the rotary, then the tank, on the last block */
+{
+    uint32_t t0 = C1_TICKS();
+    if (rot_wn) rot_run(rot_wn);
+    C1_POST(&c1_rot_n, seq);
+    if (hl_wn) hl_tank(hl_wn);
+    if (C1_OK()) cv_c1_us = (C1_TICKS() - t0) / C1_TPU;
+}
+static void c1_start(void)                      /* at the block's start, before the voice */
+{
+    c1_lost = 0;
+    hl_wn = hl_sn; hl_sn = 0;
+    rot_wn = rot_sn; rot_sn = 0;
+    if (!hl_wn && !rot_wn) return;
+    c1_seq++;
+    if (C1_OK() && C1_RUN(c1_job, c1_seq)) c1_out = 1;
+    else c1_job(c1_seq);
+}
 
 /* 24 times a quarter while the transport runs (kit_clock.h, in the ISR): the arpeggiator's and the sequencer's grid.
  * (The click on the beat is gone, the author: not this instrument's) */
@@ -107,7 +178,8 @@ static void app_audio(int32_t *out, uint32_t n)
         cv_bend8 = (bend_q12() + wheel_q12 + (kb >> 8)) >> 4;   /* 1/4096 -> 1/256 semitone */
     }
     cv_mod = midi_mod;
-    hall_start();                               /* the hall's tank on the last block, on the second core meanwhile */
+    c1_start();                                 /* the rotary and the hall's tank on the last block, on the second core
+                                                 * meanwhile */
     cv_render(out, n);
     fx_mod(out, n);                             /* the chorus and the phaser: the voice becomes stereo */
     fx_trem(out, n);                            /* the tremolo, before the echo: the repeats keep the pulse */
@@ -2302,7 +2374,7 @@ static void settings_draw(uint32_t page, uint32_t cpu_show)
     p = put_u(p, cpu_show);
     put(p, " US");
     cv_text(232 - text_w(&FONT_S, s), 188, &FONT_S, s, cpu_show > 2900u ? RGB(255, 90, 60) : C_SAND);
-    if (C1_OK()) put(put_u(put(s, "2ND CORE "), cv_c1_us), " US");   /* (the hall's tank: helios_hall.h) */
+    if (C1_OK()) put(put_u(put(s, "2ND CORE "), cv_c1_us), " US");   /* (the rotary and the hall's tank: c1_job) */
     else put(s, "ONE CORE");
     cv_text(232 - text_w(&FONT_S, s), 204, &FONT_S, s, C_BRONZE);
 }

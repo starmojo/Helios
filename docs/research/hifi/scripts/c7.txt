@@ -1,0 +1,14 @@
+# docs/research/hifi/lab.py, exp_voice: the whole firmware's aliasing on a high note. FM-1 ids: EDIT 6, KNOB1..4 2..5.
+# HeliOS with OSC2 off (one saw at 8'), the filter open, C7 (2093 Hz) from MIDI.
+# EDIT: OSCILLATORS, OSC2 from PULSE down to OFF, a step at a time (a choice steps once a turn)
+100 btn 6
+200 enc 3 -1
+400 enc 3 -1
+600 enc 3 -1
+# the cutoff all the way up (CC 74); CC 7 down: the output stage's tanh nearly straight, so what is measured is the voice
+700 midi 0xB0 74 127
+720 midi 0xB0 7 40
+800 midi 0x90 96 100
+# 1500..3500 measured
+3800 midi 0x80 96 0
+4300 end

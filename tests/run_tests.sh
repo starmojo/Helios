@@ -28,6 +28,8 @@ $CC -Ifirmware/src -o "$OUT/audio_out_test" tests/audio_out_test.c -lm
 run "the codec's 24 bits and USB audio's dithered 16: MASTER keeps the resolution (audio_out.h)" "$OUT/audio_out_test"
 $CC -Ifirmware/src -Ifirmware/gen -o "$OUT/notes_test" tests/notes_test.c
 run "Helios notes: one, two, three keys, any let go; legato, the shared release, glide (helios_notes.h, helios_voice.h)" "$OUT/notes_test"
+$CC -Ifirmware/src -Ifirmware/gen -o "$OUT/voice_test" tests/voice_test.c -lm
+run "Helios voice arithmetic: the saw's aliasing, the filters' cutoff and quiet signals, the sine, X-MOD keeps the pitch (helios_dsp.h, helios_voice.h)" "$OUT/voice_test"
 $CC -Ifirmware/hal -Ifirmware/src -Ifirmware/gen -o "$OUT/sub_test" tests/sub_test.c
 run "Helios sub oscillator, new waves and old presets" "$OUT/sub_test"
 run "Helios phrase: C4, C4 + G4, C4 let go: OSC1 / OSC2 in the trace and in the WAV, the level" python3 tests/phrase_check.py

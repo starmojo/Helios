@@ -162,34 +162,15 @@ static void hl_step(int32_t x, int32_t kd, int32_t kb, int32_t e1, int32_t e2, i
     *or_ = tz(b * 13, 4);
 }
 
-/* ---- the second core (OberVave 3.8's scheme, its HAL hal/fm1_cpu1.h): the tank runs there while core 0 makes the
- * voice and the other effects. So it works on the send of the block before, and its sound comes one block (5.8 ms)
- * later; that is taken off the pre-delay (HV_PRE), so the hall's time is as it was. With no second core (the SMK-37,
- * the host, or it did not answer) core 0 runs the same job itself at the same place: the same numbers, the same
- * delay. Only the job touches the tank (hl_tank and what it reads) while it is out. */
-#if !defined(DINGHY_HOST) && FELUCCA_CPU1
-#define C1_OK() (cpu1_state == CPU1_OK)
-#define C1_RUN(fn, a) fm1_cpu1_run(fn, a)
-#define C1_WAIT() fm1_cpu1_wait()
-#define C1_LOST() (fm1_cpu1_hold(), cpu1_state = CPU1_FAILED)   /* (one core from here on) */
-#define C1_TICKS() fm1_ticks()
-#define C1_TPU FM1_TICKS_PER_US
-#else
-#define C1_OK() 0
-#define C1_RUN(fn, a) 0
-#define C1_WAIT() 0
-#define C1_LOST() ((void)0)
-#define C1_TICKS() 0u
-#define C1_TPU 1u
-#endif
+/* ---- the tank on the second core (c1_job, helios.c): it works on the send of the block before, so its sound comes one
+ * block (5.8 ms) later; that is taken off the pre-delay (HV_PRE), so the hall's time is as it was */
 static int32_t hl_send[HL_NMAX], hl_wet[2u * HL_NMAX];   /* the tank's input (core 0 -> the job), its output (back) */
-static uint32_t hl_sn, hl_wn, hl_out;           /* the send's frames waiting; the wet's frames ready; the job is out */
+static uint32_t hl_sn, hl_wn;                   /* the send's frames waiting; the wet's frames ready */
 static int32_t hl_kd, hl_kb, hl_de1, hl_de2;    /* the job's settings: the damping, the input's band, the sways' steps */
-static volatile uint32_t cv_c1_us;              /* (-> GLOBAL) the second core's time on its last job, us */
 
 static void hl_tank(uint32_t n)                 /* (the job) the tank over hl_send, into hl_wet */
 {
-    uint32_t i, k, t0 = C1_TICKS();
+    uint32_t i, k;
     for (i = 0; i < n; i++) {
         int32_t in = hl_send[i];
         if (in) hl_active = 25u * FS;
@@ -223,18 +204,6 @@ static void hl_tank(uint32_t n)                 /* (the job) the tank over hl_se
             hl_wet[2u * i + 1u] = hl_wh[1][(hl_wi - 4u) & 15u];
         }
     }
-    if (C1_OK()) cv_c1_us = (C1_TICKS() - t0) / C1_TPU;
-}
-static void hl_job(uint32_t n) { hl_tank(n); }  /* (core 1) */
-
-/* at the block's start, before the voice: the tank on the last block's send, on core 1 or here */
-static void hall_start(void)
-{
-    hl_wn = hl_sn;
-    hl_sn = 0;
-    if (!hl_wn) return;
-    if (C1_OK() && C1_RUN(hl_job, hl_wn)) hl_out = 1;
-    else hl_tank(hl_wn);
 }
 
 /* the hall on out (stereo), n frames: the tank's last output mixed in, this block's send made for the next */
@@ -244,10 +213,8 @@ static void fx_hall(int32_t *out, uint32_t n)
     int32_t m = pv[CP_REV_MIX], target = m * m * 32767 / 16129, mix = hl_mix;
     int32_t pk = 0, dry = 32767 - mix, wetk = mix >> 4;
     uint32_t i;
-    if (hl_out) {                               /* the job back first: the tank is core 0's again */
-        hl_out = 0;
-        if (C1_WAIT() != 0) { C1_LOST(); hl_wn = 0; }   /* (it did not finish: this block's wet is lost) */
-    }
+    if (c1_wait() != 0) hl_wn = 0;              /* the job back first: the tank is core 0's again (it did not
+                                                 * finish: this block's wet is lost) */
     if (!hv[0].len) hl_init();
     if (hl_clear) {
         uint32_t count = hl_clear < 4096u ? hl_clear : 4096u;

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" font-family="sans-serif" font-size="11">
+<rect width="720" height="360" fill="white"/>
+<text x="360.0" y="18" text-anchor="middle" font-size="13" font-weight="bold">The ladder's response against the ideal (largest error, fc/4 .. 2 fc)</text>
+<line x1="64.0" y1="34" x2="64.0" y2="314" stroke="#e5e5e5"/>
+<text x="64.0" y="328" text-anchor="middle">20</text>
+<line x1="161.9" y1="34" x2="161.9" y2="314" stroke="#e5e5e5"/>
+<text x="161.9" y="328" text-anchor="middle">50</text>
+<line x1="235.9" y1="34" x2="235.9" y2="314" stroke="#e5e5e5"/>
+<text x="235.9" y="328" text-anchor="middle">100</text>
+<line x1="310.0" y1="34" x2="310.0" y2="314" stroke="#e5e5e5"/>
+<text x="310.0" y="328" text-anchor="middle">200</text>
+<line x1="407.8" y1="34" x2="407.8" y2="314" stroke="#e5e5e5"/>
+<text x="407.8" y="328" text-anchor="middle">500</text>
+<line x1="481.9" y1="34" x2="481.9" y2="314" stroke="#e5e5e5"/>
+<text x="481.9" y="328" text-anchor="middle">1k</text>
+<line x1="555.9" y1="34" x2="555.9" y2="314" stroke="#e5e5e5"/>
+<text x="555.9" y="328" text-anchor="middle">2k</text>
+<line x1="653.8" y1="34" x2="653.8" y2="314" stroke="#e5e5e5"/>
+<text x="653.8" y="328" text-anchor="middle">5k</text>
+<line x1="64" y1="314.0" x2="704" y2="314.0" stroke="#e5e5e5"/>
+<text x="58" y="318.0" text-anchor="end">0</text>
+<line x1="64" y1="244.0" x2="704" y2="244.0" stroke="#e5e5e5"/>
+<text x="58" y="248.0" text-anchor="end">10</text>
+<line x1="64" y1="174.0" x2="704" y2="174.0" stroke="#e5e5e5"/>
+<text x="58" y="178.0" text-anchor="end">20</text>
+<line x1="64" y1="104.0" x2="704" y2="104.0" stroke="#e5e5e5"/>
+<text x="58" y="108.0" text-anchor="end">30</text>
+<line x1="64" y1="34.0" x2="704" y2="34.0" stroke="#e5e5e5"/>
+<text x="58" y="38.0" text-anchor="end">40</text>
+<rect x="64" y="34" width="640" height="280" fill="none" stroke="#888"/>
+<text x="384.0" y="350" text-anchor="middle">cutoff (Hz)</text>
+<text x="14" y="174.0" text-anchor="middle" transform="rotate(-90 14 174.0)">error (dB)</text>
+<clipPath id="c"><rect x="64" y="34" width="640" height="280"/></clipPath><g clip-path="url(#c)">
+<polyline points="64,3.5 107,-68.1 162,-68.3 212,225.9 255,242.8 310,302.1 353,308.8 408,311.4 458,312.1 501,313.2 556,313.2 599,313.5 654,313.4 704,313.6" fill="none" stroke="#222222" stroke-width="1.3"/>
+<polyline points="64,-85.0 107,-260.1 162,-262.2 212,-41.3 255,167.2 310,275.6 353,288.3 408,293.7 458,299.0 501,309.2 556,305.9 599,307.6 654,307.1 704,305.1" fill="none" stroke="#c0392b" stroke-width="1.3"/>
+<polyline points="64,312.7 107,313.1 162,313.2 212,313.3 255,313.4 310,313.5 353,313.6 408,313.7 458,313.7 501,313.7 556,313.8 599,313.8 654,313.7 704,313.5" fill="none" stroke="#2471a3" stroke-width="1.3"/>
+<polyline points="64,293.6 107,249.2 162,288.7 212,292.2 255,299.6 310,300.7 353,306.7 408,310.4 458,309.1 501,310.4 556,309.2 599,309.0 654,307.3 704,304.4" fill="none" stroke="#d68910" stroke-width="1.3"/>
+</g>
+<line x1="554" y1="44" x2="572" y2="44" stroke="#222222" stroke-width="2"/>
+<text x="576" y="48">ladder RESO 0, now (Q12)</text>
+<line x1="554" y1="59" x2="572" y2="59" stroke="#c0392b" stroke-width="2"/>
+<text x="576" y="63">ladder RESO 100, now (Q12)</text>
+<line x1="554" y1="74" x2="572" y2="74" stroke="#2471a3" stroke-width="2"/>
+<text x="576" y="78">ladder RESO 0, Q24 + 8-bit states</text>
+<line x1="554" y1="89" x2="572" y2="89" stroke="#d68910" stroke-width="2"/>
+<text x="576" y="93">ladder RESO 100, Q24 + 8-bit states</text>
+</svg>

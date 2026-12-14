@@ -304,49 +304,31 @@ static int32_t ls_refl(uint32_t k, int32_t x)    /* a reflection: 0.4 x + 0.4 (t
     ls_z[k] = x;
     return y;
 }
-static void fx_rot(int32_t *out, uint32_t n)
+/* The rotary runs on the second core (c1_job, helios.c), one block late: fx_rot hands it each block's input (rot_send)
+ * with that block's settings (rj_*), and mixes in what it made of the block before (rot_wet). So its sound is 5.8 ms
+ * later than the dry's; only the job touches the cabinet's state (ls_*) while its part is out. */
+#define ROT_NMAX 256u                           /* the audio block, frames (platform.c HALF_FRAMES) */
+static int32_t rot_send[ROT_NMAX], rot_wet[2u * ROT_NMAX];   /* the cabinet's input (core 0 -> the job), the mics (back) */
+static uint32_t rot_sn, rot_wn;                 /* the send's frames waiting; the wet's frames ready */
+static int32_t rj_hl, rj_dl, rj_wd, rj_g, rj_gk;   /* the send's block's settings: BALANCE's levels, the width, DRIVE */
+static uint32_t rj_dr, rj_hinc, rj_dinc;        /* (DRIVE's byte; the rotors' speeds) */
+
+static void rot_run(uint32_t n)                 /* (the job) the cabinet over rot_send, into rot_wet */
 {
-    const uint8_t *pv = cv_p->v;
-    uint32_t i, ra = pv[CP_ROT_AMT], dr = pv[CP_ROT_DRIVE], v = pv[CP_ROT_SPEED], ht, dt;
-    int32_t w_t = (int32_t)ra * 258, bal = pv[CP_ROT_BAL];   /* (the wet over the whole turn: setBfree alone at 127) */
-    int32_t wd = cv_mono ? 0 : 32767;           /* (the width, Q15: setBfree's; none on MONO) */
-    int32_t hl = LES_HORN_LEVEL * (bal < 64 ? bal : 64) / 64, dl = bal > 64 ? (127 - bal) * 520 : 32767;   /* BALANCE */
-    int32_t g = 256 + (int32_t)(dr * dr * 7u * 256u / 16129u), gk;   /* (DRIVE: x1 .. x8 into the amp, Q8) */
-    static uint32_t dr_was = 0xFFFFFFFFu;
-    static int32_t gk_was = 256;
-    if (dr != dr_was) {                         /* (s: sqrt(g), Q8; gk its inverse: the level kept, roughly; only
-                                                 * when DRIVE moves, not every block) */
-        int32_t s;
-        for (s = 256; (s + 1) * (s + 1) <= g * 256; s++) {}
-        gk_was = 65536 / s;
-        dr_was = dr;
-    }
-    gk = gk_was;
-    if (cv_rot_throw) {                         /* REC held: setBfree's other speed, FAST from the lower half, SLOW from the upper */
-        ht = v < 64u ? LES_HORN_FAST : LES_HORN_SLOW; dt = v < 64u ? LES_DRUM_FAST : LES_DRUM_SLOW;
-    } else {                                    /* SPEED; the drum at setBfree's ratio to the horn (0.87) */
-        ht = rot_hinc(v); dt = (uint32_t)(((uint64_t)ht * 28508u) >> 15);
-    }
-    ls_hinc = ls_speed(ls_hinc, ht, LES_HORN_ACC, LES_HORN_DEC);   /* (setBfree's spin-up and -down: turning SPEED too) */
-    ls_dinc = ls_speed(ls_dinc, dt, LES_DRUM_ACC, LES_DRUM_DEC);
-    rot_hz = (int32_t)(((uint64_t)ls_hinc * 4410000u) >> 24);   /* (Hz x 100, Q8) */
-    rot_vis += (ls_hinc >> 2) * n;
-    rot_dvis += (ls_dinc >> 2) * n;
-    if (!w_t && !rot_w) { ls_hph += ls_hinc * n; ls_dph += ls_dinc * n; ls_on = 0; return; }   /* (off: the dry; they spin on) */
+    uint32_t i, dr = rj_dr;
+    int32_t g = rj_g, gk = rj_gk;
     if (!ls_on) {                               /* (from rest: nothing on its way) */
         memset(ls_hl, 0, sizeof ls_hl); memset(ls_hr, 0, sizeof ls_hr); memset(ls_dl, 0, sizeof ls_dl); memset(ls_dr, 0, sizeof ls_dr);
         memset(ls_h0, 0, sizeof ls_h0); memset(ls_h1, 0, sizeof ls_h1); memset(ls_h2, 0, sizeof ls_h2); memset(ls_z, 0, sizeof ls_z);
         memset(&ls_ha, 0, sizeof ls_ha); memset(&ls_hb, 0, sizeof ls_hb); memset(&ls_dfl, 0, sizeof ls_dfl); memset(&ls_dfr, 0, sizeof ls_dfr);
-        ls_sm[0] = hl << 8; ls_sm[1] = dl << 8; ls_sm[2] = wd << 8;
+        ls_sm[0] = rj_hl << 8; ls_sm[1] = rj_dl << 8; ls_sm[2] = rj_wd << 8;
         ls_on = 1;
     }
     for (i = 0; i < n; i++) {
-        int32_t x = clampi((out[2u * i] + out[2u * i + 1u]) >> 1, -65535, 65535), xh, xq, leak, l, r, y, mm, sd;   /* (the
-                                                 * voice reaches ~1.5 x full scale past its knee: a clamp at 1.0
-                                                 * flattened loud notes before the cabinet) */
+        int32_t x = rot_send[i], xh, xq, leak, l, r, y, mm, sd;
         uint32_t o = ls_pos;
-        ls_sm[0] += ((hl << 8) - ls_sm[0]) >> 8; ls_sm[1] += ((dl << 8) - ls_sm[1]) >> 8;   /* (a turned knob glides, ~6 ms: no click) */
-        ls_sm[2] += ((wd << 8) - ls_sm[2]) >> 8;
+        ls_sm[0] += ((rj_hl << 8) - ls_sm[0]) >> 8; ls_sm[1] += ((rj_dl << 8) - ls_sm[1]) >> 8;   /* (a turned knob glides, ~6 ms: no click) */
+        ls_sm[2] += ((rj_wd << 8) - ls_sm[2]) >> 8;
         if (dr) {                               /* the cabinet's amp: x - x^3 * 4/27 up to 1.5, flat past it */
             int32_t u = clampi((x * g) >> 8, -49151, 49151), h = u >> 1, q = (((h * h) >> 14) * h) >> 13;   /* (q: u^3, Q15) */
             x = ((u - ((q * 4855) >> 15)) * gk) >> 8;
@@ -386,14 +368,56 @@ static void fx_rot(int32_t *out, uint32_t n)
         r = (int32_t)(((int64_t)y * (ls_sm[1] >> 8)) >> 15) + (int32_t)(((int64_t)ls_hr[o] * (ls_sm[0] >> 8)) >> 15) + leak;
         ls_hl[o] = ls_hr[o] = ls_dl[o] = ls_dr[o] = 0;
         ls_pos = (o + 1u) & LS_M;
-        ls_hph += ls_hinc;
-        ls_dph += ls_dinc;
+        ls_hph += rj_hinc;
+        ls_dph += rj_dinc;
         l >>= 4; r >>= 4;                       /* (Q19 -> Q15) */
         mm = (l + r) >> 1; sd = (int32_t)(((int64_t)(l - r) * (ls_sm[2] >> 8)) >> 16);   /* the side's share (MONO: none) */
-        l = mm + sd; r = mm - sd;
+        rot_wet[2u * i] = mm + sd;
+        rot_wet[2u * i + 1u] = mm - sd;
+    }
+}
+
+static void fx_rot(int32_t *out, uint32_t n)
+{
+    const uint8_t *pv = cv_p->v;
+    uint32_t i, ra = pv[CP_ROT_AMT], dr = pv[CP_ROT_DRIVE], v = pv[CP_ROT_SPEED], ht, dt, wn;
+    int32_t w_t = (int32_t)ra * 258, bal = pv[CP_ROT_BAL];   /* (the wet over the whole turn: setBfree alone at 127) */
+    int32_t wd = cv_mono ? 0 : 32767;           /* (the width, Q15: setBfree's; none on MONO) */
+    int32_t hl = LES_HORN_LEVEL * (bal < 64 ? bal : 64) / 64, dl = bal > 64 ? (127 - bal) * 520 : 32767;   /* BALANCE */
+    int32_t g = 256 + (int32_t)(dr * dr * 7u * 256u / 16129u);   /* (DRIVE: x1 .. x8 into the amp, Q8) */
+    static uint32_t dr_was = 0xFFFFFFFFu;
+    static int32_t gk_was = 256;
+    if (c1_wait_rot() != 0) rot_wn = 0;         /* the job's rotary part back first: the cabinet is core 0's again */
+    wn = rot_wn;
+    if (dr != dr_was) {                         /* (s: sqrt(g), Q8; gk its inverse: the level kept, roughly; only
+                                                 * when DRIVE moves, not every block) */
+        int32_t s;
+        for (s = 256; (s + 1) * (s + 1) <= g * 256; s++) {}
+        gk_was = 65536 / s;
+        dr_was = dr;
+    }
+    if (cv_rot_throw) {                         /* REC held: setBfree's other speed, FAST from the lower half, SLOW from the upper */
+        ht = v < 64u ? LES_HORN_FAST : LES_HORN_SLOW; dt = v < 64u ? LES_DRUM_FAST : LES_DRUM_SLOW;
+    } else {                                    /* SPEED; the drum at setBfree's ratio to the horn (0.87) */
+        ht = rot_hinc(v); dt = (uint32_t)(((uint64_t)ht * 28508u) >> 15);
+    }
+    ls_hinc = ls_speed(ls_hinc, ht, LES_HORN_ACC, LES_HORN_DEC);   /* (setBfree's spin-up and -down: turning SPEED too) */
+    ls_dinc = ls_speed(ls_dinc, dt, LES_DRUM_ACC, LES_DRUM_DEC);
+    rot_hz = (int32_t)(((uint64_t)ls_hinc * 4410000u) >> 24);   /* (Hz x 100, Q8) */
+    rot_vis += (ls_hinc >> 2) * n;
+    rot_dvis += (ls_dinc >> 2) * n;
+    if (!w_t && !rot_w) { ls_hph += ls_hinc * n; ls_dph += ls_dinc * n; ls_on = 0; return; }   /* (off: the dry; they spin on) */
+    rj_hl = hl; rj_dl = dl; rj_wd = wd; rj_g = g; rj_gk = gk_was; rj_dr = dr; rj_hinc = ls_hinc; rj_dinc = ls_dinc;
+    for (i = 0; i < n; i++) {
+        int32_t l = out[2u * i], r = out[2u * i + 1u];
+        if (i < ROT_NMAX) rot_send[i] = clampi((l + r) >> 1, -65535, 65535);   /* (the voice reaches ~1.5 x full scale
+                                                 * past its knee: a clamp at 1.0 flattened loud notes before the cabinet) */
+        if (i >= wn) continue;                  /* (just on: nothing back yet, the dry as it is and the wet's share
+                                                 * waits) */
         rot_w += (w_t - rot_w) >> 8;
         if (w_t - rot_w < 256 && rot_w - w_t < 256) rot_w = w_t;
-        out[2u * i] += (((l - out[2u * i]) * (rot_w >> 7)) >> 8);
-        out[2u * i + 1u] += (((r - out[2u * i + 1u]) * (rot_w >> 7)) >> 8);
+        out[2u * i] += (((rot_wet[2u * i] - l) * (rot_w >> 7)) >> 8);
+        out[2u * i + 1u] += (((rot_wet[2u * i + 1u] - r) * (rot_w >> 7)) >> 8);
     }
+    rot_sn = n < ROT_NMAX ? n : ROT_NMAX;
 }

@@ -32,9 +32,42 @@ def main(path):
     L += arr("INC_C9", "uint32_t", [int(440.0 * 2 ** ((n - 69) / 12) / FS * 2 ** 32) for n in range(120, 132)], 6)
     # a semitone in 256 steps: 2^(i / 3072), Q16
     L += arr("FINE_Q16", "uint32_t", [int(round(65536 * 2 ** (i / 3072))) for i in range(256)])
-    # SVF g = tan(pi f / fs) at integer semitones 0..136 (8.2 Hz .. 19.9 kHz), Q12, f capped at 0.45 fs
+    # the filters' coefficients at integer semitones 0..136 (8.2 Hz .. 19.9 kHz), f capped at 0.45 fs, Q24: the SVF's
+    # g = tan(pi f / fs), the ladder's G = g / (1 + g) (helios_dsp.h). In Q12 (OberVave's) a low cutoff stepped and
+    # sat low (at 50 Hz g was 14 LSB: -295 cents, a semitone a step; G^4 truncated to 0 below 1.5 kHz):
+    # docs/research/hifi-voice.md 2.1
     fc = [min(440.0 * 2 ** ((n - 69) / 12), 0.45 * FS) for n in range(137)]
-    L += arr("SVF_G", "uint16_t", [int(round(4096 * math.tan(math.pi * f / FS))) for f in fc])
+    L += arr("SVF_G24", "uint32_t", [int(round((1 << 24) * math.tan(math.pi * f / FS))) for f in fc], 8)
+    L += arr("LAD_G24", "uint32_t", [int(round((1 << 24) * math.tan(math.pi * f / FS) / (1 + math.tan(math.pi * f / FS))))
+                                     for f in fc], 8)
+    # the oscillators' band-limited step (helios_dsp.h, osc_blep): a Kaiser-windowed sinc (beta 8, cut at 0.45 of the
+    # rate, 8 samples wide), its running integral less the step, at x = j + t for the eight samples j = -4..3 around a
+    # jump t (0..1, 64 phases and the last: t -> 1 from below) after the sample before it, Q15. Against the 2-point
+    # polyBLEP: 5 to 30 dB less aliasing under 5 kHz, the top kept (docs/research/hifi-voice.md 2.2)
+    def i0(x):
+        t, sm, q = 1.0, 1.0, x * x / 4
+        for k in range(1, 40):
+            t *= q / (k * k)
+            sm += t
+        return sm
+
+    def kais(u):
+        if abs(u) >= 4:
+            return 0.0
+        return (0.9 if u == 0 else math.sin(math.pi * 0.9 * u) / (math.pi * u)) * i0(8 * math.sqrt(1 - (u / 4) ** 2)) / i0(8)
+    M = 4096
+    run = [0.0]
+    for m in range(8 * M):
+        run.append(run[-1] + kais(-4 + (m + 0.5) / M) / M)
+    blep = []
+    for i in range(65):
+        for j in range(-4, 4):
+            x = j + i / 64
+            blep.append(int(round(32768 * (run[int(round((x + 4) * M))] / run[8 * M] - ((x >= 0) if i < 64 else (x > 0))))))
+    L += arr("BLEP8", "int16_t", blep, 8)
+    # a sine cycle in 1024 steps and one more (the first again), Q15: sine() reads between them, -106 dB of error
+    # (the parabola it replaced: -62 dB; docs/research/hifi-voice.md 2.5)
+    L += arr("SINE_Q15", "int16_t", [int(round(32767 * math.sin(2 * math.pi * i / 1024))) for i in range(1025)], 16)
     # tanh(x / 32768 * 2) * 32767 for x = i * 256 (sloopdx's softclip)
     L += arr("TANH_Q15", "int16_t", [int(32767 * math.tanh(i / 256 * 2)) for i in range(257)])
     # its antiderivative, log cosh(x) * 32768 at the same points: the drive stage's ADAA (helios_dsp.h, tanh_adaa)

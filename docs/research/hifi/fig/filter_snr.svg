@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" font-family="sans-serif" font-size="11">
+<rect width="720" height="360" fill="white"/>
+<text x="360.0" y="18" text-anchor="middle" font-size="13" font-weight="bold">The filters' arithmetic error on a 55 Hz saw (signal over error)</text>
+<line x1="95.0" y1="34" x2="95.0" y2="314" stroke="#e5e5e5"/>
+<text x="95.0" y="328" text-anchor="middle">50</text>
+<line x1="191.3" y1="34" x2="191.3" y2="314" stroke="#e5e5e5"/>
+<text x="191.3" y="328" text-anchor="middle">100</text>
+<line x1="287.7" y1="34" x2="287.7" y2="314" stroke="#e5e5e5"/>
+<text x="287.7" y="328" text-anchor="middle">200</text>
+<line x1="415.0" y1="34" x2="415.0" y2="314" stroke="#e5e5e5"/>
+<text x="415.0" y="328" text-anchor="middle">500</text>
+<line x1="511.3" y1="34" x2="511.3" y2="314" stroke="#e5e5e5"/>
+<text x="511.3" y="328" text-anchor="middle">1k</text>
+<line x1="607.7" y1="34" x2="607.7" y2="314" stroke="#e5e5e5"/>
+<text x="607.7" y="328" text-anchor="middle">2k</text>
+<line x1="64" y1="314.0" x2="704" y2="314.0" stroke="#e5e5e5"/>
+<text x="58" y="318.0" text-anchor="end">0</text>
+<line x1="64" y1="255.7" x2="704" y2="255.7" stroke="#e5e5e5"/>
+<text x="58" y="259.7" text-anchor="end">25</text>
+<line x1="64" y1="197.3" x2="704" y2="197.3" stroke="#e5e5e5"/>
+<text x="58" y="201.3" text-anchor="end">50</text>
+<line x1="64" y1="139.0" x2="704" y2="139.0" stroke="#e5e5e5"/>
+<text x="58" y="143.0" text-anchor="end">75</text>
+<line x1="64" y1="80.7" x2="704" y2="80.7" stroke="#e5e5e5"/>
+<text x="58" y="84.7" text-anchor="end">100</text>
+<rect x="64" y="34" width="640" height="280" fill="none" stroke="#888"/>
+<text x="384.0" y="350" text-anchor="middle">cutoff (Hz)</text>
+<text x="14" y="174.0" text-anchor="middle" transform="rotate(-90 14 174.0)">SNR (dB)</text>
+<clipPath id="c"><rect x="64" y="34" width="640" height="280"/></clipPath><g clip-path="url(#c)">
+<polyline points="64,206.7 160,188.0 248,177.0 344,163.3 440,158.1 537,145.5 704,122.2" fill="none" stroke="#222222" stroke-width="1.3"/>
+<polyline points="64,262.7 160,199.4 248,210.6 344,210.4 440,191.3 537,176.1 704,158.6" fill="none" stroke="#c0392b" stroke-width="1.3"/>
+<polyline points="64,230.0 160,199.7 248,193.4 344,171.0 440,133.6 537,120.3 704,95.4" fill="none" stroke="#2471a3" stroke-width="1.3"/>
+<polyline points="64,210.4 160,195.2 248,203.9 344,195.2 440,164.7 537,165.6 704,123.8" fill="none" stroke="#d68910" stroke-width="1.3"/>
+</g>
+<line x1="554" y1="44" x2="572" y2="44" stroke="#222222" stroke-width="2"/>
+<text x="576" y="48">ladder, RESO 30, 1x</text>
+<line x1="554" y1="59" x2="572" y2="59" stroke="#c0392b" stroke-width="2"/>
+<text x="576" y="63">ladder, RESO 30, 0.1x</text>
+<line x1="554" y1="74" x2="572" y2="74" stroke="#2471a3" stroke-width="2"/>
+<text x="576" y="78">svf, RESO 30, 1x</text>
+<line x1="554" y1="89" x2="572" y2="89" stroke="#d68910" stroke-width="2"/>
+<text x="576" y="93">svf, RESO 30, 0.1x</text>
+</svg>

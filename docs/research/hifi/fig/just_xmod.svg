@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" font-family="sans-serif" font-size="11">
+<rect width="720" height="360" fill="white"/>
+<text x="360.0" y="18" text-anchor="middle" font-size="13" font-weight="bold">Roughness, ET against just: 0 m2, 1 M2, 2 m3, 3 M3, 4 4th, 5 tritone, 6 5th ... 11 M7</text>
+<line x1="64.0" y1="34" x2="64.0" y2="314" stroke="#e5e5e5"/>
+<text x="64.0" y="328" text-anchor="middle">0</text>
+<line x1="180.4" y1="34" x2="180.4" y2="314" stroke="#e5e5e5"/>
+<text x="180.4" y="328" text-anchor="middle">2</text>
+<line x1="296.7" y1="34" x2="296.7" y2="314" stroke="#e5e5e5"/>
+<text x="296.7" y="328" text-anchor="middle">4</text>
+<line x1="413.1" y1="34" x2="413.1" y2="314" stroke="#e5e5e5"/>
+<text x="413.1" y="328" text-anchor="middle">6</text>
+<line x1="529.5" y1="34" x2="529.5" y2="314" stroke="#e5e5e5"/>
+<text x="529.5" y="328" text-anchor="middle">8</text>
+<line x1="645.8" y1="34" x2="645.8" y2="314" stroke="#e5e5e5"/>
+<text x="645.8" y="328" text-anchor="middle">10</text>
+<line x1="64" y1="314.0" x2="704" y2="314.0" stroke="#e5e5e5"/>
+<text x="58" y="318.0" text-anchor="end">0</text>
+<line x1="64" y1="267.3" x2="704" y2="267.3" stroke="#e5e5e5"/>
+<text x="58" y="271.3" text-anchor="end">0.1</text>
+<line x1="64" y1="220.7" x2="704" y2="220.7" stroke="#e5e5e5"/>
+<text x="58" y="224.7" text-anchor="end">0.2</text>
+<line x1="64" y1="174.0" x2="704" y2="174.0" stroke="#e5e5e5"/>
+<text x="58" y="178.0" text-anchor="end">0.3</text>
+<line x1="64" y1="127.3" x2="704" y2="127.3" stroke="#e5e5e5"/>
+<text x="58" y="131.3" text-anchor="end">0.4</text>
+<line x1="64" y1="80.7" x2="704" y2="80.7" stroke="#e5e5e5"/>
+<text x="58" y="84.7" text-anchor="end">0.5</text>
+<line x1="64" y1="34.0" x2="704" y2="34.0" stroke="#e5e5e5"/>
+<text x="58" y="38.0" text-anchor="end">0.6</text>
+<rect x="64" y="34" width="640" height="280" fill="none" stroke="#888"/>
+<text x="384.0" y="350" text-anchor="middle">interval</text>
+<text x="14" y="174.0" text-anchor="middle" transform="rotate(-90 14 174.0)">roughness (Sethares)</text>
+<clipPath id="c"><rect x="64" y="34" width="640" height="280"/></clipPath><g clip-path="url(#c)">
+<polyline points="64,128.7 122,53.6 180,69.5 239,71.3 297,220.7 355,112.9 413,253.3 471,151.1 529,132.9 588,118.9 646,118.9 704,194.1" fill="none" stroke="#222222" stroke-width="1.3"/>
+<polyline points="64,129.7 122,165.1 180,202.5 239,218.3 297,235.6 355,95.1 413,263.1 471,221.1 529,244.9 588,225.3 646,235.1 704,199.2" fill="none" stroke="#c0392b" stroke-width="1.3"/>
+<polyline points="64,211.8 122,200.6 180,201.1 239,206.7 297,248.7 355,216.5 413,270.6 471,225.3 529,228.6 588,229.5 646,229.5 704,238.4" fill="none" stroke="#2471a3" stroke-width="1.3"/>
+<polyline points="64,210.4 122,213.2 180,224.9 239,235.1 297,251.0 355,216.0 413,272.0 471,241.2 529,255.7 588,243.1 646,249.6 704,239.8" fill="none" stroke="#d68910" stroke-width="1.3"/>
+</g>
+<line x1="554" y1="44" x2="572" y2="44" stroke="#222222" stroke-width="2"/>
+<text x="576" y="48">X-MOD 0.4, ET</text>
+<line x1="554" y1="59" x2="572" y2="59" stroke="#c0392b" stroke-width="2"/>
+<text x="576" y="63">X-MOD 0.4, just</text>
+<line x1="554" y1="74" x2="572" y2="74" stroke="#2471a3" stroke-width="2"/>
+<text x="576" y="78">BIAS 0.6, ET</text>
+<line x1="554" y1="89" x2="572" y2="89" stroke="#d68910" stroke-width="2"/>
+<text x="576" y="93">BIAS 0.6, just</text>
+</svg>

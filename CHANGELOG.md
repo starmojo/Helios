@@ -6,6 +6,21 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Unreleased
+
+**Sound**
+
+- Saw and pulse are band-limited more cleanly (20 dB less aliasing on a high saw), SINE and SUB OSC are pure.
+- The filters are exact at low cutoffs (0.9 sat up to 3 semitones low at 50 Hz), sweep without steps, and their tails
+  end in silence. Presets with a low cutoff may sound a little brighter.
+- X-MOD keeps OSC1 in tune. DRIVE turns smoothly.
+- The rotary runs on the second core: its sound comes 5.8 ms later, and core 0 has room for the rest.
+
+**Documentation**
+
+- Research: [a hi-fi, more distinctive voice](docs/research/hifi-voice.md): what Helios's own fixed-point code
+  lost in quality and what gives the paraphonic interval more character; the sound changes above come from it.
+
 ## Helios 0.9 – 2026-12-13
 
 - EDIT adds SINE and TRI for both oscillators. The new SUB OSC page controls a sine one octave below OSC1 with K1. Older presets open with SUB off.
