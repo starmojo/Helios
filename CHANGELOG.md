@@ -6,6 +6,10 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Helios 1.1 – 2026-12-14
+
+- ENV labels the amp envelope phases and separates the filter envelope shape from its signed cutoff modulation.
+
 ## Helios 1.0 – 2026-12-14
 
 **Sound**

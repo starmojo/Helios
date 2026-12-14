@@ -1,6 +1,6 @@
 # Release
 
-Helios runs on an FM-1 (installed with `tools/fm1_install.py` and played). Everything in the specifications is built and passes the host tests (`sh tests/run_tests.sh`). 1.0 is the latest release (2026-12-14), a beta.
+Helios runs on an FM-1 (installed with `tools/fm1_install.py` and played). Everything in the specifications is built and passes the host tests (`sh tests/run_tests.sh`). 1.1 is the latest release (2026-12-14), a beta.
 
 ## HOME animation
 

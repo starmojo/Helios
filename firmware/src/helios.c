@@ -1106,7 +1106,7 @@ static void stage_overlay(uint32_t foot_lit)
 /* the graphs, on black from x 14 to 226: gold curves, a bronze axis; a gilt point shows what runs now */
 #define G_X0 14
 #define G_W 212
-#define G_B (STAGE_H - 18)                     /* the graphs' floor (ENV, TREMOLO) */
+#define G_B (STAGE_H - 18)                     /* the common graph floor */
 #define G_H (STAGE_H - 40)                     /* their height above it */
 #define G_MID (STAGE_H / 2)                    /* the axis of the waves (LFO, CHORUS) */
 /* the graphs' one style, an engraved plate like HOME's (the author asked for one look across the pages): an axis is a
@@ -1354,66 +1354,80 @@ static int32_t e_neg(int32_t u)                 /* e^-u, u Q12 (0 .. 3): Q15 */
 {
     return (int32_t)exp2_neg((uint32_t)u * 5909u >> 8);   /* (x log2 e, Q16) */
 }
-/* ENV: an envelope, each stage as wide as its knob (the times are exponential: the width reads evenly), the sustain
- * a plateau, the curves the voice's RC shapes; a gilt bead rides it while it runs. The axis is in CUTOFF's steps
- * (0..127): the curve is base + the envelope x span. AMP: from silence (0) to full (127). FILTER and DEPTH (the
- * author could not tell them from AMP): how the envelope moves the filter, from CUT, a dashed line always across the
- * middle (the author: drawn where CUT stands it floated), by DEPTH (up: brighter, down: darker; it grows with DEPTH,
- * the full reach, +-63, half the stage, and lies flat on the line at 0), a scale from DARK to BRIGHT at the left.
- * (A full-height shape with a gauge beside it was tried: turned over at a negative DEPTH and always as tall, it did
- * not show what DEPTH does.) */
-static int32_t env_y(int32_t v) { return G_B - clampi(v, 0, 127) * G_H / 127; }
-#define ENV_REACH 96                            /* DEPTH's reach at +-63, CUTOFF's steps: (63 x 390) >> 8 */
-static int32_t env_yv(int32_t v, uint32_t flt)  /* a value on the curve: AMP from the floor, FILTER from the middle */
+/* Fit the RC shapes to the drawn phases so their endpoints meet at the peak, sustain and zero. */
+static int32_t env_graph_level(uint32_t phase, int32_t offset, int32_t width, int32_t sustain)
 {
-    return flt ? G_B - G_H / 2 - v * (G_H / 2) / ENV_REACH : env_y(v);   /* (|v| <= ENV_REACH: the envelope is at most 1,
-                                                 * DEPTH's span at most 96; no clamp, whose bound the build's address
-                                                 * check took for a ROM address) */
+    int32_t t, tail, range;
+    if (phase == 2u) return sustain;
+    if (phase == 0u) {
+        t = 5320 * offset / width;
+        return (32768 - e_neg(t)) * 32767 / (32768 - e_neg(5320));
+    }
+    tail = e_neg(12288);
+    t = e_neg(12288 * offset / width) - tail;
+    range = 32768 - tail;
+    if (phase == 1u) return sustain + (32767 - sustain) * t / range;
+    return sustain * t / range;
 }
-static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_t *e, int32_t base, int32_t span, uint32_t flt)
+
+/* The phase widths follow encoder positions, on the same compressed time scale on both plots. */
+static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_t *e, int32_t amount, uint32_t filter)
 {
-    int32_t wa = 6 + (int32_t)a * 50 / 127, wd = 6 + (int32_t)d * 50 / 127, wr = 6 + (int32_t)r * 50 / 127, ws = 40;
-    int32_t xs[5], sq = (int32_t)s * 32767 / 127, x, px, py, lv, y, l, yb = flt ? env_yv(0, 1u) : env_y(base);
-    xs[0] = G_X0 + (G_W - wa - wd - ws - wr) / 2;
-    xs[1] = xs[0] + wa; xs[2] = xs[1] + wd; xs[3] = xs[2] + ws; xs[4] = xs[3] + wr;
-    g_axis(G_B + 1);
-    if (flt) {                                  /* the scale, the words, CUT's line */
-        uint16_t grid = mix565(C_GROUND, C_BRONZE, 7u);
-        for (x = G_X0; x < G_X0 + G_W; x += 5) cv_rect(x, yb, 3, 1, mix565(C_GROUND, C_SAND, 12u));
-        for (y = -2; y <= 2; y++) if (y) cv_rect(G_X0, yb + y * 22, G_W, 1, grid);
-        cv_text(G_X0, yb - 47, &FONT_S, "+", C_SAND);
-        cv_text(G_X0, yb + 32, &FONT_S, "-", C_SAND);
-        cv_text(226 - text_w(&FONT_S, "CUTOFF"), yb + 4, &FONT_S, "CUTOFF", C_SAND);
-        for (x = 0; x < 5; x++) cv_rect(xs[x], yb - 46, 1, 92, grid);
-    }
-    px = xs[0]; py = yb;
-    for (x = xs[0]; x <= xs[4]; x++) {
-        if (x < xs[1]) lv = (45056 * (32768 - e_neg((x - xs[0]) * 4096 / wa * 1299 / 1000))) >> 15;   /* aims at 1.375 */
-        else if (x < xs[2]) lv = sq + (((32767 - sq) * e_neg((x - xs[1]) * 12288 / wd)) >> 15);
-        else if (x < xs[3]) lv = sq;
-        else lv = (sq * e_neg((x - xs[3]) * 12288 / wr)) >> 15;
-        y = flt ? env_yv(clampi(lv, 0, 32767) * span / 32767, 1u) : env_y(base + clampi(lv, 0, 32767) * span / 32767);
-        if (flt && (x - xs[0]) % 4 < 2) {
-            int32_t shape = yb - clampi(lv, 0, 32767) * 48 / 32767;
-            cv_rect(x, shape, 1, 2, mix565(C_GROUND, C_SAND, 8u));
+    static const char *const labels[] = {"A", "D", "S", "R"};
+    int32_t widths[] = {12 + (int32_t)a * 44 / 127, 12 + (int32_t)d * 44 / 127, 40, 12 + (int32_t)r * 44 / 127};
+    int32_t left = (240 - widths[0] - widths[1] - widths[2] - widths[3]) / 2;
+    int32_t sustain = (int32_t)s * 32767 / 127;
+    int32_t base = filter ? 121 : 146, reach = filter ? amount * 24 : 92 * 64;
+    int32_t prev_y = base, prev_shape = 74, live_x = 0, live_y = 0;
+    uint32_t live_stage = e->stage;
+    int32_t live_level = e->level >> 9;
+    uint16_t hatch = mix565(C_GROUND, C_GOLD, 5u);
+
+    if (filter) {
+        const char *polarity = amount > 0 ? "+" : amount < 0 ? "-" : "0";
+        cv_text(G_X0, 23, &FONT_S, "ENV SHAPE", C_SAND);
+        cv_text(G_X0, 77, &FONT_S, "CUTOFF MOD", C_SAND);
+        cv_text(G_X0 + G_W - 8, 77, &FONT_S, polarity, C_GILT);
+        cv_rect(G_X0, 74, G_W, 1, C_BRONZE);
+        for (int32_t x = G_X0; x < G_X0 + G_W; x += 6) cv_rect(x, base, 3, 1, C_BRONZE);
+    } else {
+        cv_rect(G_X0, base, G_W, 1, C_BRONZE);
+        int32_t start = left;
+        for (uint32_t phase = 0; phase < 4u; phase++) {
+            cv_text(start + widths[phase] / 2 - 4, 29, &FONT_S, labels[phase], C_SAND);
+            if (phase) cv_rect(start, 49, 1, base - 49, C_HATCH);
+            start += widths[phase];
         }
-        if ((x - xs[0]) % 3 == 0) {             /* the hatching between the curve and where it starts */
-            if (y < yb - 2) cv_rect(x, y + 2, 1, yb - y - 2, flt ? mix565(C_GROUND, C_GOLD, 5u) : C_HATCH);
-            else if (y > yb + 2) cv_rect(x, yb + 1, 1, y - yb - 2, mix565(C_GROUND, C_BRONZE, 7u));
+    }
+
+    for (uint32_t phase = 0; phase < 4u; phase++) {
+        int32_t width = widths[phase];
+        for (int32_t offset = 0; offset <= width; offset++) {
+            int32_t level = env_graph_level(phase, offset, width, sustain);
+            int32_t y = base - level * reach / (32767 * 64);
+            int32_t x = left + offset, prev_x = offset ? x - 1 : x;
+            if (x % 4 == 0) {
+                if (y < base - 2) cv_rect(x, y + 2, 1, base - y - 2, hatch);
+                if (y > base + 2) cv_rect(x, base + 1, 1, y - base - 1, hatch);
+            }
+            if (filter) {
+                int32_t shape = 74 - level * 30 / 32767;
+                cv_line(prev_x, prev_shape, x, shape, C_SAND);
+                prev_shape = shape;
+            }
+            g_line(prev_x, prev_y, x, y, C_GOLD);
+            prev_y = y;
+            /* Project the live level onto the drawn phase, including a release from above sustain. */
+            if (!live_x && live_stage == phase + E_ATT &&
+                (phase == 2u ? offset == width / 2 :
+                 offset == width || (phase == 0u ? level >= live_level : level <= live_level))) {
+                live_x = x;
+                live_y = y;
+            }
         }
-        g_line(px, py, x, y, C_GOLD);
-        px = x; py = y;
+        left += width;
     }
-    if (e->stage == E_IDLE) return;
-    l = e->level >> 9;
-    switch (e->stage) {
-    case E_ATT: x = xs[0] + wa * l / 32767; break;
-    case E_DEC: x = xs[1] + (sq < 32767 ? wd * (32767 - l) / (32767 - sq) : 0); break;
-    case E_SUS: x = xs[2] + ws / 2; break;
-    default: x = xs[3] + (sq ? wr * (sq - l) / sq : wr); x = clampi(x, xs[3], xs[4]);
-    }
-    x = clampi(x, xs[0], xs[4]);
-    g_bead(x, flt ? env_yv(clampi(l, 0, 32767) * span / 32767, 1u) : env_y(base + clampi(l, 0, 32767) * span / 32767));
+    if (live_x) g_bead(live_x, live_y);
 }
 /* FILTER MOD's other knobs, under the floor at the right: KEY TRK a keyboard with the cutoff's line over it, rising
  * to the right as steeply as the tracking (flat at 0); on the SMK-37 VEL CUT and VEL AMP two wedges, as tall as each */
@@ -2508,11 +2522,11 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
     case PG_ECHO: stage_echo(); break;
     case PG_HALL: stage_hall(); break;
     case PG_MAST: stage_master(); break;
-    case PG_FENV: case PG_DEPTH:                /* (the envelope's reach: as the voice adds it, in CUTOFF's steps) */
-        stage_env(pv[CP_FA], pv[CP_FD], pv[CP_FS], pv[CP_AR], &cv.fe, pv[CP_CUTOFF], ((int32_t)pv[CP_FENV_AMT] - 64) * 390 / 256, 1u);
+    case PG_FENV: case PG_DEPTH:
+        stage_env(pv[CP_FA], pv[CP_FD], pv[CP_FS], pv[CP_AR], &cv.fe, (int32_t)pv[CP_FENV_AMT] - 64, 1u);
         if (page == PG_DEPTH) stage_depth();
         break;
-    case PG_AENV: stage_env(pv[CP_AA], pv[CP_AD], pv[CP_AS], pv[CP_AR], &cv.ae, 0, 127, 0u); break;
+    case PG_AENV: stage_env(pv[CP_AA], pv[CP_AD], pv[CP_AS], pv[CP_AR], &cv.ae, 0, 0u); break;
     case PG_CHAR: stage_char(); break;
     case PG_LFO: stage_lfo(); break;
     case PG_CHO: stage_cho(); break;
