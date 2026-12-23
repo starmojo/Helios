@@ -6,6 +6,12 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Helios 1.3 – 2026-12-23
+
+- FX + REC now cycles THROW, TREMOLO and FREEZE. ROTARY is no longer a REC mode; set its speed with SPEED on its page.
+- FREEZE holds a note struck with REC or within 0.3 s after it. The pad stays audible at any HALL MIX, including 0, after the key is released, and new notes play dry over it.
+- Each REC gesture has its own look: DELAY THROW keeps the red sun, TREMOLO breathes a halo round the sun with rippling rings, and FREEZE whitens the sun while stars come out.
+
 ## Helios 1.2 – 2026-12-23
 
 - Tap the ARP and SEQ tempo with FX + PLAY. FX + REC now also selects FREEZE to sustain the hall tail.

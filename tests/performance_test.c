@@ -31,6 +31,7 @@ static uint64_t hall_energy(unsigned blocks, int play)
 int main(void)
 {
     const uint32_t fx = 1u << BTN_FX, play = 1u << BTN_PLAY, rec = 1u << BTN_REC;
+    setvbuf(stdout, NULL, _IONBF, 0);          /* (the lines before a failed assert) */
     script_n = 0;
     app_init();
     fm1_ms = 300;
@@ -66,27 +67,98 @@ int main(void)
     assert(!pre_val(&record, CP_FEEDBACK));
 
     page = PG_HOME;
-    for (unsigned i = 1; i <= 3; i++) {
+    static const uint32_t order[] = {1, 3, 0};   /* THROW -> TREMOLO -> FREEZE -> THROW: the rotary is not on REC */
+    for (unsigned i = 0; i < 3; i++) {
         buttons(fx | rec);
-        assert(set.rec == i && !cv_freeze);
+        assert(set.rec == order[i] && !cv_freeze);
         buttons(0);
     }
-    cv_live.v[CP_REV_MIX] = 127;
+    set.rec = 2;                                /* (a stored ROTARY comes back as THROW) */
+    set_check();
+    assert(!set.rec);
+    buttons(fx | rec); buttons(0);
+    buttons(fx | rec); buttons(0);
+    assert(set.rec == 3);
     cv_live.v[CP_REV_SIZE] = 0;
-    hall_energy(120, 1);
+    static const uint8_t mixes[] = {0, 36, 127};
+    for (unsigned m = 0; m < 3; m++) {
+        /* REC first, the note just after it, the key let go: the pad stays, at any MIX */
+        cv_live.v[CP_REV_MIX] = mixes[m];
+        hall_energy(800, 0);
+        buttons(rec);
+        assert(cv_freeze && !cv_fx_throw && !cv_trm_throw);
+        hall_energy(20, 1);                     /* (116 ms in) */
+        hall_energy(60, 0);                     /* (the capture over) */
+        for (unsigned i = 0; i < hl_sn; i++) assert(!hl_send[i]);
+        uint64_t early = hall_energy(120, 0);
+        hall_energy(4500, 1);                   /* (26 s; new notes stay out of the pad) */
+        for (unsigned i = 0; i < hl_sn; i++) assert(!hl_send[i]);
+        uint64_t late = hall_energy(120, 0);
+        printf("Freeze at MIX %u: energy after 26 s: %llu -> %llu\n", mixes[m], (unsigned long long)early,
+               (unsigned long long)late);
+        assert(early && late > early / 2 && late < early * 2);
+        buttons(0);
+        assert(!cv_freeze);
+        hall_energy(800, 0);
+        assert(hall_energy(120, 0) < early / 1000 && !hl_fz);
+    }
+    /* REC with nothing sounding and no note in the window: nothing caught */
+    cv_live.v[CP_REV_MIX] = 0;
+    hall_energy(800, 0);
     buttons(rec);
-    assert(cv_freeze && !cv_fx_throw && !cv_trm_throw && !cv_rot_throw);
-    hall_energy(50, 0);
-    uint64_t early = hall_energy(120, 0);
-    hall_energy(4500, 1);
-    for (unsigned i = 0; i < hl_sn; i++) assert(!hl_send[i]);
-    uint64_t late = hall_energy(120, 0);
-    printf("Freeze energy after 26 s: %llu -> %llu\n", (unsigned long long)early, (unsigned long long)late);
-    assert(early && late > early / 2 && late < early * 2);
+    hall_energy(80, 0);
+    hall_energy(40, 1);
+    hall_energy(5, 0);
+    assert(!hall_energy(120, 0));
     buttons(0);
-    assert(!cv_freeze);
-    hall_energy(400, 0);
-    assert(hall_energy(120, 0) < early / 1000);
+    hall_energy(800, 0);
+    cv_live.v[CP_REV_MIX] = 36;
+
+    /* each REC gesture its own look: FREEZE white and starry, TREMOLO pulsing, neither red */
+    set.home = HOME_ORIGINAL;
+    buttons(rec);
+    for (unsigned j = 0; j < 30; j++) { fm1_ms += 50; draw_stage(PG_HOME, 0, 0, 0); }
+    unsigned ice = 0, stars = 0;
+    for (unsigned i = 0; i < STAGE_H * 240; i++) {
+        uint32_t c = fb[i], x = i % 240, y = i / 240;
+        int dx = (int)x - SUN_X, dy = (int)y - SUN_Y;
+        if (c == C_THROW) assert(0);
+        if ((c & 31u) < 8u || (c & 31u) < (c >> 11)) continue;   /* (white or ice: blue as bright as red; gold has
+                                                 * little blue) */
+        ice++;
+        if (dx * dx + dy * dy > 72 * 72) stars++;
+    }
+    printf("Freeze look: %u white pixels, %u of them stars\n", ice, stars);
+    write_ppm_as("build/host/freeze.ppm");
+    assert(ice > 400 && stars >= 20 && sun.frost == 16 << 8 && !sun.red);
+    buttons(0);
+    for (unsigned j = 0; j < 20; j++) { fm1_ms += 50; draw_stage(PG_HOME, 0, 0, 0); }
+    assert(!sun.frost);
+    set.rec = 1;
+    cv_live.v[CP_TRM_RATE] = 30;                /* (1.6 Hz: the look follows the tremolo's own phase) */
+    buttons(rec);
+    static uint16_t peak[STAGE_H * 240];
+    trm_ph = 0x40000000u;
+    for (unsigned j = 0; j < 20; j++) { fm1_ms += 50; draw_stage(PG_HOME, 0, 0, 0); }
+    memcpy(peak, fb, sizeof peak);
+    write_ppm_as("build/host/trem.ppm");
+    trm_ph = 0xC0000000u;
+    fm1_ms += 50;
+    draw_stage(PG_HOME, 0, 0, 0);
+    unsigned moved = 0;
+    for (unsigned i = 0; i < STAGE_H * 240; i++) {
+        moved += fb[i] != peak[i];
+        assert(fb[i] != C_THROW);
+    }
+    printf("Tremolo look: %u pixels change over half a cycle\n", moved);
+    assert(sun.pulse >> 8 && !sun.red && !sun.frost && moved > 300 && sun.breath == trm_ph);
+    cv_live.v[CP_TRM_RATE] = 127;               /* (20 Hz: the look stays at a calm 2 Hz of its own) */
+    uint32_t b0 = sun.breath;
+    fm1_ms += 50;
+    draw_stage(PG_HOME, 0, 0, 0);
+    assert(sun.breath - b0 == 200u * 42950u * 50u);
+    buttons(0);
+    set.rec = 3;
     buttons(fx | rec);
     buttons(0);
     assert(!set.rec && page == PG_HOME);

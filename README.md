@@ -13,7 +13,7 @@ the effects are stars.
 
 <p align="center"><img src="docs/helios.png" width="240" alt="Helios's HOME screen: a gold sun with its corona, the filter's moon over it, two planets on their orbits, two stars for the echo and the hall, four knobs below"></p>
 
-> **Status: beta (1.2).** Helios runs on the FM-1. The SMK-37 packages are built and checked on a computer but not yet
+> **Status: beta (1.3).** Helios runs on the FM-1. The SMK-37 packages are built and checked on a computer but not yet
 > tried on a keyboard. The sound and the controls may still change, and a later release may not read this one's
 > presets. Installing firmware is at your own risk; the way back is always open (see [Install](#install)).
 
@@ -23,7 +23,7 @@ Take `helios-X.Y.fwsc` from the [releases](https://github.com/starmojo/Helios/re
 [FM-1 Firmware Hub](https://thefirmwarehub.com) in Chrome or Edge, or with Python over USB:
 
 ```sh
-python3 tools/fm1_install.py helios-1.2.fwsc     # asks before it writes, restarts into Helios
+python3 tools/fm1_install.py helios-1.3.fwsc     # asks before it writes, restarts into Helios
 python3 tools/fm1_install.py --info              # what runs on the connected FM-1
 ```
 
@@ -59,8 +59,8 @@ you switch away.
 | PLAY | On the sequencer's page: start / stop. Elsewhere, HOLD: the first note stays on OSC1 as a bass drone. OSC2 plays and holds the latest other note. Strike either held note again: it ends when you let go (a new bass, without turning HOLD off). With ARP on, HOLD keeps the whole chord. |
 | REC, held | DELAY THROW: the echo opens fully and its feedback climbs, repeat by repeat, into self-oscillation, even with nothing played; on HOME, K3 sets the repeats and K4 the time (turn it for a tape-pitch bend). Let go: it howls on a moment and its tail fades over a few seconds. |
 | FX + PLAY | Hold FX and tap PLAY on quarter notes. The second tap sets the internal tempo (40-240 BPM) for ARP and SEQ. Pause over two seconds to start again. An external clock takes priority. |
-| FX + REC | Steps what REC does: the delay throw, the tremolo (full depth while held; on HOME, K3 its depth, K4 its rate), the rotary (FAST while held, or SLOW if SPEED is past its middle, as a rotary speaker's footswitch), or FREEZE. DELAY THROW turns every ray and the corona red. |
-| REC in FREEZE mode | Raise HALL MIX, play a note and let the hall fill. Hold REC to sustain its tail. New notes stay out of the hall until release. Keep MIX below 100% to hear those notes. On the stopped SEQ page REC still enters a rest. |
+| FX + REC | Steps what REC does: the delay throw, the tremolo (full depth while held; on HOME, K3 its depth, K4 its rate) or FREEZE. Each has its own look: DELAY THROW turns the sun, every ray and the corona red; the tremolo makes a halo breathe round the sun with rings rippling out; FREEZE whitens the sun and brings out stars. |
+| REC in FREEZE mode | Play a note and hold REC with it (or strike the note within 0.3 s): the hall holds it as a pad for as long as REC is held, at any HALL MIX. Later notes sound dry over the pad. Release REC and the pad decays. On the stopped SEQ page REC still enters a rest. |
 | SEQ | The sequencer's page; SEQ again goes back. On that page PLAY starts and stops it. See [The sequencer](#the-sequencer). |
 | ARP | The arpeggiator on, and its page. ARP on its page: off. |
 | SEL held + SELECT | Pick a preset. Release SEL to load it, press SAVE to store the sound there, or press HOME to cancel. |

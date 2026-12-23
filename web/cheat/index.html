@@ -240,7 +240,7 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
     <tr><th>PLAY/STOP</th><td>on the sequencer's page: start / stop. Elsewhere HOLD: OSC1 keeps the bass, OSC2 holds the last melody note. Strike a held note again to let it go. With ARP, HOLD keeps the chord.</td></tr>
     <tr><th>REC held</th><td>Default mode, DELAY THROW: the echo climbs into self-oscillation; K3 repeats, K4 time (a tape bend). Let go: a tail of a few seconds</td></tr>
     <tr><th>FX + PLAY</th><td>tap quarter notes for ARP and SEQ tempo</td></tr>
-    <tr><th>FX + REC</th><td>choose THROW, TREMOLO, ROTARY or FREEZE (hold the hall tail with MIX up)</td></tr>
+    <tr><th>FX + REC</th><td>choose THROW, TREMOLO or FREEZE (hold a note as a hall pad)</td></tr>
     <tr><th>SEQ</th><td>the sequencer's page (TEMPO, STEPS, GATE, RATE), again: back; on it PLAY: start / stop. Playing: a key transposes. Stopped on its page: keys write steps (two together: a two-note step), REC a rest, SELECT the cursor, hold REC 1.2 s to clear the pattern</td></tr>
     <tr><th>ARP</th><td>the arpeggiator and its page: MODE, RATE, OCTAVES, GATE; ARP on its page: off</td></tr>
   </table>
@@ -319,7 +319,7 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
 <div id="effects">
   <header>
     <h2>FM-1 · Effects</h2>
-    <p>From HOME, press the button the number of times shown. FX + REC cycles through four modes. Release both, then hold REC to play the effect. On the stopped SEQ page, REC enters a rest.</p>
+    <p>From HOME, press the button the number of times shown. FX + REC cycles through three modes. Release both, then hold REC to play the effect. On the stopped SEQ page, REC enters a rest.</p>
   </header>
   <div class="effects-grid">
     <section>
@@ -404,7 +404,7 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
       <small>LFO ×5 · K1–4</small>
       <h3>Rotary</h3>
       <svg viewBox="0 0 240 48" role="img" aria-label="Horn and drum orbit the centre at different rates"><ellipse cx="120" cy="24" rx="82" ry="19"/><ellipse class="fine" cx="120" cy="24" rx="48" ry="11"/><circle class="solid" cx="71" cy="9" r="4"/><circle class="solid" cx="150" cy="33" r="5"/><path d="M190 9l8 7 -10 1M71 30l2 -7 7 4"/><circle cx="120" cy="24" r="3"/></svg>
-      <p>The horn and bass drum spin at different speeds. Set BALANCE and AMOUNT. In ROTARY mode hold REC to ramp to the other speed.</p>
+      <p>The horn and bass drum spin at different speeds. Set BALANCE and AMOUNT.</p>
     </section>
     <section>
       <small>FX ×1 · K1–4</small>
@@ -428,7 +428,7 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
       <small>FX + REC · FREEZE</small>
       <h3>Freeze</h3>
       <svg viewBox="0 0 240 48" role="img" aria-label="The hall stops fading during the hold and decays again after release"><path class="ghost" d="M49 3V44M164 3V44M49 17Q87 40 158 41"/><path d="M6 42L12 5Q26 12 49 17H164Q180 40 234 42M56 11H157"/></svg>
-      <p>Set HALL MIX above zero and below full. Play an interval, hold REC and play over the captured tail. Release to restore normal decay.</p>
+      <p>Play an interval and hold REC with it: the hall keeps it as a pad at any MIX. Play dry over it. Release to let it decay.</p>
     </section>
     <section>
       <small>FX ×3 · K1</small>

@@ -25,9 +25,12 @@
  *              CHORUS sways the fine rays, PHASER sweeps two
  *              dark notches round the corona, ROTARY turns a beacon: the long rays lit and longer on the drum's open
  *              side, turning with it (an eighth of its speed: calm even FAST); each by its depth
- *   REC        while REC throws (the echo, the tremolo or the rotary), the sun is angry: the disc glows ember red,
- *              shaking, its rays burn redder, longer and all of them flames, lashing faster and wider, the fine ones
- *              flickering (the author: red alone did not look angry); it cools back
+ *   REC        each gesture its own look (the author: one look for all did not tell them apart). DELAY THROW: the
+ *              sun is angry: the disc glows ember red, shaking, its rays, corona and flares red, longer and all of them
+ *              flames, lashing faster and wider, the fine ones flickering (the author: red alone did not look angry);
+ *              it cools back. TREMOLO: a gilt halo breathes round the sun and rings ripple out, smoothly, at the
+ *              tremolo's rate up to 2 Hz, calmly at 2 Hz past it (the author: the whole sun dimming at 1.5 Hz flickered
+ *              more than the screen could follow). FREEZE: the sun whitens to ice and stars come out one by one, twinkling
  *   flares     each note struck sends a gilt ring out from the sun (650 ms; notes struck together, one)
  *   dust       the echo's repeats throw gold dust, fewer as it decays; DELAY THROW a burst
  *   HOLD       the sun's rim and the long rays gilt; KILL cuts the flares and the dust at once */
@@ -43,6 +46,8 @@
 #define C_EMBER RGB(226, 82, 40)                /* the sun while REC throws */
 #define C_THROW RGB(255, 0, 0)
 #define C_FURY RGB(255, 56, 24)                 /* its rays then: hotter than the disc */
+#define C_FROST RGB(236, 244, 255)              /* the sun while REC freezes the hall */
+#define C_ICE RGB(170, 205, 255)                /* the stars then */
 
 static uint16_t mix565(uint32_t a, uint32_t b, uint32_t t)   /* a .. b, t 0..16 */
 {
@@ -114,6 +119,8 @@ static struct {
     int32_t m_dy, m_moon, m_pw, m_tl, m_tr;   /* the modulation this frame: px, CUTOFF steps, PW steps, the
                                                  * tremolo's left and right level (0..32767, 32767 full) */
     int32_t red;                                /* the ember while REC throws, 0..16 << 8 */
+    int32_t pulse, frost;                       /* REC's tremolo, REC's freeze: 0..16 << 8 */
+    uint32_t breath;                            /* the tremolo look's phase: the tremolo's up to 2 Hz, its own past it */
     uint32_t flare[NFLARE];                     /* when each flare started (fm1_ms | 1), 0 free */
 } sun;
 
@@ -381,6 +388,70 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
 
 #include "helios_home.h"
 
+/* ---- REC's live looks over any HOME picture, after it is drawn */
+#define LIVE_R 72                               /* how far round the sun they reach, px */
+/* the pixels round the sun whitened by frost (the brighter, the more), falling off from the centre (0..16 << 8) */
+static void live_tint(int32_t cx, int32_t cy, int32_t frost)
+{
+    int32_t x, y, x0 = cx - LIVE_R, x1 = cx + LIVE_R, y0 = cy - LIVE_R, y1 = cy + LIVE_R;
+    if (x0 < 0) x0 = 0;
+    if (x1 > (int32_t)cv_w - 1) x1 = (int32_t)cv_w - 1;
+    if (y0 + cv_oy < 0) y0 = -cv_oy;
+    if (y1 + cv_oy > (int32_t)cv_h - 1) y1 = (int32_t)cv_h - 1 - cv_oy;
+    for (y = y0; y <= y1; y++) {
+        uint16_t *row = cv_px + (uint32_t)(y + cv_oy) * cv_w;
+        for (x = x0; x <= x1; x++) {
+            int32_t d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy), near;
+            uint32_t c, lum;
+            if (d2 >= LIVE_R * LIVE_R) continue;
+            c = swap16(row[x]);
+            if (c == C_GROUND) continue;
+            near = 256 - d2 * 256 / (LIVE_R * LIVE_R);   /* (1 at the centre .. 0 at LIVE_R, Q8) */
+            lum = (c >> 5) & 63u;               /* (the gold's brightness, 0..63; the moon and the dark stay) */
+            if (lum >= 12u) {
+                uint32_t t = (uint32_t)(frost * near >> 8) * lum * 2u / (63u * 256u);
+                row[x] = swap16(mix565(c, C_FROST, t < 16u ? t : 16u));
+            }
+        }
+    }
+}
+static void live_fx(int32_t cx, int32_t cy, int32_t r)
+{
+    uint32_t i;
+    if (sun.frost >> 8) live_tint(cx, cy, sun.frost);
+    if (sun.pulse >> 8) {                       /* TREMOLO: a halo breathing round the sun (with HARMONIC its lower
+                                                 * half in turn with the upper), two rings a cycle rippling out; lines
+                                                 * only, so the sun itself never flickers */
+        uint32_t p = (uint32_t)sun.pulse >> 8, k;
+        int32_t up = 16384 + sine(sun.breath) / 2, lo = cp_on(cv_live.v[CP_TRM_HARM]) ? 32767 - up : up;
+        for (k = 0; k < 3u; k++) {
+            int32_t ru = r + 2 + (int32_t)k * 3 + up * 5 / 32767, rl = r + 2 + (int32_t)k * 3 + lo * 5 / 32767;
+            ellipse(cx, cy, ru, ru, mix565(C_GROUND, C_GILT, p * (uint32_t)up / 32767u * (3u - k) / 3u), 1, 0);
+            ellipse(cx, cy, rl, rl, mix565(C_GROUND, C_GILT, p * (uint32_t)lo / 32767u * (3u - k) / 3u), 2, 0);
+        }
+        for (i = 0; i < 2u; i++) {
+            uint32_t f = ((sun.breath >> 24) + i * 128u) & 255u;   /* (how far out, 0..255) */
+            int32_t rr = r + 12 + (int32_t)f * 40 / 256;
+            ellipse(cx, cy, rr, rr, mix565(C_GROUND, C_GILT, p * (256u - f) / 384u), 0, 0);
+        }
+    }
+    if (sun.frost >> 8) {                       /* FREEZE: stars come out one by one, away from the sun, twinkling */
+        uint32_t n = (uint32_t)sun.frost * 64u >> 12;   /* (0..64 as it whitens) */
+        for (i = 0; i < n; i++) {
+            uint32_t h = hash32(i * 0x9E3779B9u + 7u), tw = hash32(i ^ (fm1_ms / 120u) * 0x85EBCA6Bu);
+            int32_t x = 4 + (int32_t)(h % 232u), y = 4 + (int32_t)((h >> 8) % (STAGE_H - 8u));
+            int32_t dx = x - cx, dy = y - cy;
+            uint16_t c = mix565(C_GROUND, (tw & 3u) ? C_ICE : C_FROST, 9u + tw % 8u);
+            if (dx * dx + dy * dy < (r + 22) * (r + 22)) continue;
+            cv_pset(x, y, c);
+            if (h >> 28 < 10u && tw & 4u) {     /* (most of them a small cross, twinkling) */
+                uint16_t d = mix565(C_GROUND, c, 8u);
+                cv_pset(x - 1, y, d); cv_pset(x + 1, y, d); cv_pset(x, y - 1, d); cv_pset(x, y + 1, d);
+            }
+        }
+    }
+}
+
 /* one frame of the stage into the canvas (cv_begin(240, STAGE_H) done by the caller) */
 static void sun_frame(uint32_t hold, uint32_t home)
 {
@@ -452,8 +523,14 @@ static void sun_frame(uint32_t hold, uint32_t home)
         sun.m_tl = 32767 - wl * td / 127;       /* (the pulsar's beams: each side's level) */
         sun.m_tr = 32767 - wr * td / 127;
         if (throw_was && !cv_fx_throw) sun.red = 0;
-        rt = cv_fx_throw || cv_trm_throw || cv_rot_throw ? 16 << 8 : 0;   /* REC: the ember, in fast, out slower */
+        rt = cv_fx_throw ? 16 << 8 : 0;        /* DELAY THROW: the ember, in fast, out slower */
         sun.red += (rt - sun.red) / (rt > sun.red ? 2 : 8);
+        rt = cv_trm_throw ? 16 << 8 : 0;        /* TREMOLO: its pulse */
+        sun.pulse += (rt - sun.pulse) / (rt > sun.pulse ? 2 : 6);
+        if (mod_trm_hz100(pv[CP_TRM_RATE]) <= 200u) sun.breath = trm_ph;   /* (in step with the sound) */
+        else sun.breath += 200u * 42950u * elapsed;   /* (2 Hz: 2^32 / 100 000 per ms per Hz x 100) */
+        rt = (int32_t)elapsed * (16 << 8) / (cv_freeze ? 1200 : 500);   /* FREEZE: whitening in 1.2 s, gone in 0.5 */
+        sun.frost = cv_freeze ? (sun.frost + rt < 16 << 8 ? sun.frost + rt : 16 << 8) : (sun.frost > rt ? sun.frost - rt : 0);
     }
 
     if (home == HOME_ORIGINAL) look_sun(hold, g, level, &cx, &cy);
@@ -463,6 +540,8 @@ static void sun_frame(uint32_t hold, uint32_t home)
         home_picture(home, hold, g, level, cy);
         fx_stars();
     }
+    live_fx(cx, cy, home == HOME_ORIGINAL ? 27 + g * 3 / 256 : home == HOME_HORIZON ? 30 + g / 64
+                    : home == HOME_EVENT ? 30 + g * 5 / 256 : 18 + g * 3 / 256);   /* (each picture's sun) */
 
     /* the echo's dust: one per frame at a level, fewer as the repeats fade; DELAY THROW a burst */
     {

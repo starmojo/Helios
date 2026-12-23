@@ -12,7 +12,7 @@
  *   OCT- OCT+  the octave on release (+-3, kept in flash); both together: SCALE GUIDE (the SMK-37: the octave to 0)
  *   PLAY       HOLD: released notes keep sounding; off lets go of what no key or pedal holds (the PLAY LED); on the
  *              sequencer's page, start / stop
- *   REC        FX + REC selects throw, tremolo, rotary or hall freeze. FX + PLAY taps tempo.
+ *   REC        FX + REC selects throw, tremolo or hall freeze. FX + PLAY taps tempo.
  *   SEQ        the step sequencer's page (TEMPO, STEPS, GATE, RATE), again: back; there PLAY starts / stops it
  *   ARP        the arpeggiator on and its page (MODE, RATE, OCTAVES, GATE); on its page, ARP off again
  *   HOME GLO   the pages: HOME the sun, GLO the settings (GLOBAL, BACKLIGHT, OUTPUT)
@@ -382,7 +382,7 @@ static void host_trace_osc(void)                /* each change of the oscillator
 #define NPRE 32u                                /* presets in the bank (blob 0) */
 #define SET_VER 10u
 /* 3 added the lights (bright 0..100 %, area: LIGHT_*) and the scale guide (on, root 0..11, mode: SCALE_MASK);
- * 4 the preset last loaded or saved (0..NPRE-1); 5 what REC does while held (0 the echo's throw, 1 the tremolo, 2 rotary, 3 freeze);
+ * 4 the preset last loaded or saved (0..NPRE-1); 5 what REC does while held (0 the echo's throw, 1 the tremolo, 2 retired, 3 freeze);
  * 6 the arpeggiator's MODE, RATE, OCTAVES (1..4), GATE (1..100 %); 7 the OUTPUT (0 stereo, 1 mono); 8 MASTER's FILTER
  * (0..127, 64 off) and COMP (0..127, 0 off); 9 MASTER's DRIVE (0..127, 0 off) and the compressor's MIX (0..127, 127 all
  * compressed). 10 adds the HOME picture. click and link: reserved (the click and VIBE LINK are gone) */
@@ -430,7 +430,7 @@ static void set_check(void)
     if (set.root > 11u) set.root = 0;
     if (set.mode > 10u) set.mode = 0;
     if (set.preset >= NPRE) set.preset = 0;
-    if (set.rec > 3u) set.rec = 0;
+    if (set.rec == 2u || set.rec > 3u) set.rec = 0;
     if (set.arp_mode >= ARP_NMODE) set.arp_mode = ARP_UP;
     if (set.arp_rate >= ARP_NRATE) set.arp_rate = 3;
     if (set.arp_oct < 1u || set.arp_oct > 4u) set.arp_oct = 1;
@@ -1094,7 +1094,6 @@ static void stage_overlay(uint32_t foot_lit)
     if (cv_fx_throw) w = mark(w, "THROW");
     if (cv_trm_throw) w = mark(w, "TREM");
     if (cv_freeze) w = mark(w, "FREEZE");
-    if (cv_rot_throw) w = mark(w, rot_fast(cv_live.v) ? "FAST" : "SLOW");
     if (knob_bend != 64u) {                     /* PITCH stays where it was turned: said, so it is not forgotten */
         put_bend(put(s, "PITCH "), knob_bend);
         mark(w, s);
@@ -1719,14 +1718,9 @@ static void stage_rot(void)
     {
         int32_t now = rot_hz >> 8;
         int32_t knob = (int32_t)(((uint64_t)rot_hinc(pv[CP_ROT_SPEED]) * 4410000u) >> 32);
-        if (ra && (cv_rot_throw || now - knob > 4 || knob - now > 4)) {
+        if (ra && (now - knob > 4 || knob - now > 4)) {
             put_hz(put(t, "NOW "), (uint32_t)now);
             cv_text(4, STAGE_H - 22, &FONT_S, t, C_SAND);
-        }
-        if (set.rec == 2u) {
-            const char *action = pv[CP_ROT_SPEED] < 64u ? "REC FAST" : "REC SLOW";
-            cv_text(236 - text_w(&FONT_S, action), STAGE_H - 22, &FONT_S, action,
-                    cv_rot_throw ? C_GILT : C_SAND);
         }
     }
 }
@@ -2907,16 +2901,14 @@ static void app_loop(void)
         say("SEQ CLEARED", NPRE);
     }
     if ((b & (1u << BTN_REC)) && fx_down) {   /* FX + REC selects the next gesture without firing it. */
-        set.rec = set.rec < 3u ? set.rec + 1u : 0u; rec_set = 1; fx_used = 1; dirty = 1; t_change = fm1_ms;
-        say(set.rec == 3u ? "REC  FREEZE" : set.rec == 2u ? "REC  ROTARY" : set.rec ? "REC  TREMOLO" : "REC  ECHO THROW", NPRE);
+        set.rec = !set.rec ? 1u : set.rec == 1u ? 3u : 0u; rec_set = 1; fx_used = 1; dirty = 1; t_change = fm1_ms;
+        say(set.rec == 3u ? "REC  FREEZE" : set.rec ? "REC  TREMOLO" : "REC  ECHO THROW", NPRE);
     }
     if (!(fm1_in.buttons >> BTN_REC & 1u)) rec_set = 0;
     rec = (fm1_in.buttons >> BTN_REC & 1u) && !rec_set;
     cv_fx_throw = rec && !set.rec;
     cv_trm_throw = rec && set.rec == 1u;
-    cv_rot_throw = rec && set.rec == 2u;
     cv_freeze = rec && set.rec == 3u;
-    if (cv_freeze && !cv_live.v[CP_REV_MIX] && (b & (1u << BTN_REC))) say("HALL MIX OFF", NPRE);
     cv_mono = set.out;
 #if BOARD_SMK37
     if (b & (1u << BTN_GLO)) page = page == PG_GLO || page == PG_OUT ? PG_HOME : PG_GLO;

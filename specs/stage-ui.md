@@ -4,7 +4,7 @@
 
 Helios starts on HOME, ready to play: K1 cutoff, K2 resonance, K3 ENV AMT, K4 PITCH. PRESETS and ALGORITHM set the two oscillator footages independently while playing the [voice](voice.md).
 
-HOLD and REC (DELAY THROW, the tremolo, rotary speed or FREEZE) work from any page without changing pages; ARP and SEQ open their pages. ENV, LFO, FX and EDIT each open their first page with one press and step to the next with each press after, round to the first (dots after the page's name show which of the mode's pages it is); SELECT turns between a mode's pages. HOME returns to the performance view. Page changes never interrupt sounding notes or change the sound.
+HOLD and REC (DELAY THROW, the tremolo or FREEZE) work from any page without changing pages; ARP and SEQ open their pages. ENV, LFO, FX and EDIT each open their first page with one press and step to the next with each press after, round to the first (dots after the page's name show which of the mode's pages it is); SELECT turns between a mode's pages. HOME returns to the performance view. Page changes never interrupt sounding notes or change the sound.
 
 ## FM-1 panel
 
@@ -37,7 +37,7 @@ Seven continuous encoders and 14 buttons. SELECT is the left encoder; SEL is the
 | GLO | The settings, on the whole screen: GLOBAL (MIDI channel, clock sync, tempo, HOME animation); again, or SELECT: BACKLIGHT (brightness and area, FM-1); again: OUTPUT (STEREO or MONO). On the SMK-37, SELECT goes from GLOBAL to OUTPUT and GLO leaves. |
 | PLAY/STOP | HOLD (below). On SEQUENCER: starts or stops the sequencer instead (HOLD stays as it was). The PLAY LED shows HOLD, and on SEQUENCER the sequencer playing. |
 | FX + PLAY | Tap quarter notes while holding FX. From tap two, set the ARP and SEQ tempo (40-240 BPM). A gap over 2 s starts a new series. PLAY flashes at the internal tempo while FX is held. An incoming clock shows EXT CLOCK and keeps control. HOLD, playback and the current page stay unchanged. |
-| REC | Held: DELAY THROW, the tremolo, the rotary's other speed or FREEZE. FX + REC selects the next mode and keeps the current page. The mode is saved in settings. The REC LED follows the gesture. On SEQUENCER while it is stopped, REC enters a rest instead ([Sequencer](#sequencer)). |
+| REC | Held: DELAY THROW, the tremolo or FREEZE. FX + REC selects the next mode (THROW → TREMOLO → FREEZE → THROW) and keeps the current page. The mode is saved in settings. The REC LED follows the gesture. On SEQUENCER while it is stopped, REC enters a rest instead ([Sequencer](#sequencer)). |
 | SEQ | The [sequencer](#sequencer): opens SEQUENCER; pressed there, back to the page before. It never starts or stops it: PLAY/STOP does, on that page only. The page: TEMPO, STEPS, GATE, RATE. It is stopped at every start. The SEQ LED shows it playing. |
 | ARP | The [arpeggiator](voice.md#arpeggiator): pressed while it is off, it turns on and opens ARPEGGIATOR; pressed on that page, it turns off; pressed on another page while on, it only opens the page. The page: MODE, RATE, OCTAVES, GATE; kept in flash with the settings, not in a preset. It is off at every start. The ARP LED shows it on. |
 | SAVE | Opens the name page (K1 the place, K2 the letter, K3 the preset to store into); held 0.8 s: stores the sound there. With SEL held: into the preset picked. See [Presets](presets.md). |
@@ -56,8 +56,7 @@ On HOME, SELECT steps K1–K4 through other pages' knobs while the sun stays: HO
 - **HOLD with ARP** keeps the whole chord: the arpeggio needs every note. A key struck while no key is down starts a new chord; a key struck while others are down joins it.
 - **DELAY THROW**, REC held: the echo's send opens fully, its feedback climbs by a quarter a repeat towards the throw's own (default ~1.7, past 1 after about three repeats from FEEDBACK 50), and a tape's hiss goes onto the line, so the echo runs away into a self-oscillation even with nothing played. On HOME, K3 and K4 become REPEATS (the throw's feedback, 60–200 %) and TIME (the echo's own; the oscillation's pitch follows it, an octave up at half the time) while REC is held. On release the send and feedback return and the tail dies away. The stored send and feedback do not change; REPEATS is kept until power-off, not in presets.
 - **Tremolo on REC**: while held, the tremolo dips by its own depth (default 127, kept until power-off); on HOME, K3 and K4 become its DEPTH and RATE.
-- **FREEZE on REC** holds the current hall tail until release. Set HALL MIX above zero before playing. At zero the screen shows HALL MIX OFF.
-- **Rotary on REC**: while held, it spins to setBfree's FAST (7.06 Hz) from a SPEED in the lower half, to its SLOW (0.67 Hz) from the upper, as a rotary speaker's footswitch; let go, it goes back to SPEED. HOME marks FAST or SLOW. The rotary sounds only with its AMOUNT up.
+- **FREEZE on REC** holds the hall as a pad while REC is held. The hall still takes in 0.3 s of sound after REC goes down, so a note struck with REC, or just after it, is caught; after that new notes sound dry over the pad. While frozen the pad is at least half wet at any HALL MIX, including 0; after release it decays at SIZE and returns to MIX over about 1.5 s. The rotary is not a REC gesture (a stored ROTARY setting becomes DELAY THROW); its speed is SPEED on its page.
 - HOLD, DELAY THROW and the sequencer stay visible on their LEDs (PLAY, REC, SEQ) across page changes; SYNC shows on HOME as a mark and in the sun's flickering rays.
 
 ## Sequencer

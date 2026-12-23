@@ -23,6 +23,8 @@
  *            tank allpasses sway (0 still, a plate's ring .. +-0.73 ms, lush, a slight chorus) together (each alone
  *            moved the sound 1 .. 2 dB over its whole turn)
  *   MIX      squared (fine where it is little): the wet up, the dry down; 127 all wet
+ *   FREEZE   (REC held) the tank lossless and still; the send open 0.3 s more, then closed, so new notes stay dry over
+ *            the pad; the wet at least half at any MIX, back to MIX over ~1.5 s after REC
  * Stereo out: Dattorro's seven taps a side. A product that feeds back is rounded towards zero, and the one-poles step
  * towards their input by a shrinking error, so the tail ends in exact silence. 25 s after its input fell silent it
  * sleeps. */
@@ -62,6 +64,15 @@ static uint32_t hl_clear;                      /* tank samples still to clear wi
 static int32_t hl_mix;
 static volatile uint32_t cv_freeze;            /* REC, sampled after the previous tank job finishes */
 static uint32_t hl_frozen;
+#define HL_CAP (FS * 3u / 10u)                  /* FREEZE: the send stays open 0.3 s after REC goes down, so a note
+                                                 * struck with it (or just after) is caught; its last HL_CAP_FADE
+                                                 * frames fade the send out (no click) */
+#define HL_CAP_FADE 1024u
+#define HL_FZ_TOP 65536                         /* FREEZE: the wet at least half whatever MIX (at the factory 36,
+                                                 * ~8 %, the frozen pad went with the dry note, the author); Q2 of the
+                                                 * mix: up in ~46 ms, down in ~1.5 s after REC */
+static uint32_t hl_cap;                         /* frames of the capture left */
+static int32_t hl_fz;                           /* the freeze's wet floor now, 0 .. HL_FZ_TOP (Q2 of the mix) */
 static int32_t hl_e1, hl_e2;                    /* the sways now (1/256 samples): a line to the block end's */
 static volatile uint32_t cv_ui_hall;            /* (ISR -> screen) the hall's level this block, peak */
 
@@ -139,8 +150,7 @@ static void hl_step(int32_t x, int32_t kd, int32_t kb, int32_t e1, int32_t e2, i
     x = hv_ap(&L[HV_IN2], x, 22938, hv_end(&L[HV_IN2]));
     x = hv_ap(&L[HV_IN3], x, 19661, hv_end(&L[HV_IN3]));
     x = hv_ap(&L[HV_IN4], x, 19661, hv_end(&L[HV_IN4]));
-    if (hl_frozen) {
-        x = 0;                                  /* no fresh input into the circulating sound */
+    if (hl_frozen) {                            /* the loop lossless; the input stops through the send (fx_hall) */
         dec = 32768;
         kd = 16384;
     }
@@ -218,19 +228,20 @@ static void fx_hall(int32_t *out, uint32_t n)
 {
     const uint8_t *pv = cv_p->v;
     int32_t m = pv[CP_REV_MIX], target = m * m * 32767 / 16129, mix = hl_mix;
-    int32_t pk = 0, dry = 32767 - mix, wetk = mix >> 4;
+    int32_t pk = 0, dry = 32767 - mix, fz = hl_fz, wet = mix > fz >> 2 ? mix : fz >> 2, wetk = wet >> 4;
     uint32_t i;
     if (c1_wait() != 0) hl_wn = 0;              /* the job back first: the tank is core 0's again (it did not
                                                  * finish: this block's wet is lost) */
     if (!hv[0].len) hl_init();
-    hl_frozen = cv_freeze && target != 0;
+    if (cv_freeze && !hl_frozen) hl_cap = HL_CAP;
+    hl_frozen = cv_freeze;                      /* (any MIX: the floor below makes it heard) */
     if (hl_clear) {
         uint32_t count = hl_clear < 4096u ? hl_clear : 4096u;
         hl_clear -= count;
         memset(hv_mem + hl_clear, 0, count * sizeof hv_mem[0]);
         if (hl_clear) return;
     }
-    if (!mix && !target) return;
+    if (!mix && !target && !hl_fz && !hl_frozen) return;
     if (hl_gsize != pv[CP_REV_SIZE]) { hl_gsize = pv[CP_REV_SIZE]; hl_gains(hl_gsize); }
     {   /* the sways: 0.61 Hz and 0.83 Hz, a 0.23 Hz wander under both; their sines once a block, a line between (the
          * steps' sines were a tenth of the hall's time); for the job's next run */
@@ -250,17 +261,27 @@ static void fx_hall(int32_t *out, uint32_t n)
     }
     for (i = 0; i < n; i++) {
         int32_t l = out[2u * i], r = out[2u * i + 1u], in, wl = 0, wr = 0, y;
-        if (mix != target) {
+        if (mix != target || fz != (hl_frozen ? HL_FZ_TOP : 0)) {
             mix += clampi(target - mix, -64, 64);   /* full sweep in 512 frames */
-            if (!mix) break;
-            dry = 32767 - mix;
-            wetk = mix >> 4;
+            if (hl_frozen) fz += fz < HL_FZ_TOP - 32 ? 32 : HL_FZ_TOP - fz;
+            else if (fz) fz--;
+            if (!mix && !fz) break;
+            dry = 32767 - mix;                  /* (the dry stays MIX's: new notes over the pad) */
+            wet = mix > fz >> 2 ? mix : fz >> 2;
+            wetk = wet >> 4;
         }
         in = tz(l + r, 1u);
         hl_hp = lp1(hl_hp, in, 280);            /* (120 Hz) */
-        if (i < HL_NMAX) hl_send[i] = hl_frozen ? 0 : clampi(tz(in - hl_hp, 3u), -32767, 32767);        /* the rumble out, then the whole at an eighth: 12 dB of headroom in
+        if (i < HL_NMAX) {                      /* the rumble out, then the whole at an eighth: 12 dB of headroom in
                                                  * the 16-bit lines (at a half, a self-oscillating filter, one pure tone
                                                  * the tank piles up, reached 1.6 x full scale and clipped, the author) */
+            int32_t s = clampi(tz(in - hl_hp, 3u), -32767, 32767);
+            if (hl_frozen) {                    /* FREEZE: the capture, then the send closed */
+                if (hl_cap < HL_CAP_FADE) s = s * (int32_t)hl_cap / (int32_t)HL_CAP_FADE;
+                if (hl_cap) hl_cap--;
+            }
+            hl_send[i] = s;
+        }
         if (i < hl_wn) wl = hl_wet[2u * i], wr = hl_wet[2u * i + 1u];
         out[2u * i] = tz(tz(l, 1u) * (dry >> 1), 13u) + tz(wl * wetk * 3, 10u);   /* (wet x 1.5 and the input's x 4
                                                  * back: all wet as loud as dry) */
@@ -269,7 +290,8 @@ static void fx_hall(int32_t *out, uint32_t n)
         if (y > pk) pk = y;
     }
     hl_mix = mix;
-    if (!mix) {
+    hl_fz = fz;
+    if (!mix && !fz && !hl_frozen) {
         /* The job has finished and no more input is queued. Clear the tank in bounded slices. */
         hl_clear = HV_MEM;
         hl_active = hl_odd = hl_sn = 0;

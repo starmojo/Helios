@@ -245,8 +245,6 @@ static uint32_t rot_vis, rot_dvis;              /* the screen's horn and drum: a
 static int32_t rot_hz = 67 << 8;                /* the horn's speed now, Hz x 100, Q8 (the screen) */
 static int32_t rot_w;                           /* the wet share now (Q15) */
 static int32_t ls_sm[3];                        /* the horn's and drum's levels (BALANCE), the width (OUTPUT) now (x256: they glide) */
-static volatile uint32_t cv_rot_throw;          /* (main loop) REC held, set to the rotary: the other speed */
-static uint32_t rot_fast(const uint8_t *pv) { return (pv[CP_ROT_SPEED] >= 64u) != (cv_rot_throw != 0u); }   /* (REC: HOME's mark) */
 static uint32_t rot_hinc(uint32_t v)            /* SPEED: the horn's step a frame, 0.5 Hz at 0 .. 8 Hz at 127, even in octaves */
 {
     uint32_t x = v * 16384u / 127u;             /* (octaves over 0.5 Hz, Q12: 0 .. 4) */
@@ -396,11 +394,8 @@ static void fx_rot(int32_t *out, uint32_t n)
         gk_was = 65536 / s;
         dr_was = dr;
     }
-    if (cv_rot_throw) {                         /* REC held: setBfree's other speed, FAST from the lower half, SLOW from the upper */
-        ht = v < 64u ? LES_HORN_FAST : LES_HORN_SLOW; dt = v < 64u ? LES_DRUM_FAST : LES_DRUM_SLOW;
-    } else {                                    /* SPEED; the drum at setBfree's ratio to the horn (0.87) */
-        ht = rot_hinc(v); dt = (uint32_t)(((uint64_t)ht * 28508u) >> 15);
-    }
+    ht = rot_hinc(v);
+    dt = (uint32_t)(((uint64_t)ht * 28508u) >> 15);
     ls_hinc = ls_speed(ls_hinc, ht, LES_HORN_ACC, LES_HORN_DEC);   /* (setBfree's spin-up and -down: turning SPEED too) */
     ls_dinc = ls_speed(ls_dinc, dt, LES_DRUM_ACC, LES_DRUM_DEC);
     rot_hz = (int32_t)(((uint64_t)ls_hinc * 4410000u) >> 24);   /* (Hz x 100, Q8) */
