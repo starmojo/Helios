@@ -35,6 +35,7 @@ The choice belongs to the device settings (version 10). Settings save automatica
 | Sun disc | Breathes with the amp level (radius 22 to 25 px) |
 | Moon | The filter. CUTOFF places it: a dark disc over the sun when closed (a full eclipse), sliding off to the left on the sun's level as it opens, clear and gone near the top. It does not travel with the envelope or the LFO |
 | Moon's corona | ENV AMT: thin gilt rings round the moon, 1 at 0 and 6 from ±40 on, brighter the larger the amount (quick at first, so a small amount shows), standing even with nothing played; they flare to full as the envelope and the LFO move the cutoff (40 steps or more), up fast and down slower. Drawn under the sun's disc, so they show round the rims |
+| Eclipse (ORIGINAL) | The rays shorten as a moving gold corona emerges. Their brightness overlaps at partial eclipse, leaving the moon dark without a bright outline. |
 | Corona: fine rays (120) | The resonance: short and dim at 0, long and bright as RESO rises; a little longer with the amp level; colour from cutoff (bronze closed, gold open); OSC2's detune makes them shimmer at a beat |
 | Long rays (24) | Length from the amp level. Straight for a pulse wave, swaying flames for a saw, alternating for saw + pulse (OSC1's wave, OSC2's when OSC1 is off) |
 | Turn | The corona turns with the mean pitch: one turn in ~22 s at C4, twice as fast an octave up, C6 at most; nearly still in silence |

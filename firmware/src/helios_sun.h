@@ -263,6 +263,31 @@ static void sun_disc(int32_t cx, int32_t cy, int32_t r, uint32_t hold, uint32_t 
     }
 }
 
+/* ORIGINAL: fine, curved filaments appear behind the rays as the moon covers the sun.
+ * Stable per-strand variation, with two slower lobes and smaller ripples. */
+static void eclipse_corona(int32_t cx, int32_t cy, int32_t r, int32_t eclipse, int32_t brightness)
+{
+    uint32_t i, t = fm1_ms * 500000u, slow = fm1_ms * 125000u;
+    uint32_t tilt = 0x10000000u + sn(t, 900) * 110000u;
+    for (i = 0; i < 320u; i++) {
+        uint32_t a = i * 13421772u, h = hash32(i);   /* one turn / 320 */
+        int32_t reach = 20 + cs(2u * a + tilt, 12) + sn(5u * a + slow, 6)
+                      + sn(9u * a - t, 4) + sn(17u * a + t, 2) + (int32_t)(h % 10u);
+        int32_t len = reach * eclipse / 256, j;
+        if (len <= 0) continue;
+        int32_t bend = sn(2u * a + slow, 7) + sn(6u * a - t, 3);
+        int32_t x = cx + cs(a, r + 1), y = cy + sn(a, r + 1);
+        for (j = 1; j <= 7; j++) {
+            int32_t rr = r + 1 + len * j / 7;
+            uint32_t angle = a + (uint32_t)(bend * j * j) * 350000u;
+            int32_t xx = cx + cs(angle, rr), yy = cy + sn(angle, rr);
+            uint32_t light = (8 - j) * (11u + h % 7u) * brightness / (7u * 256u);
+            cv_line(x, y, xx, yy, mix565(C_GROUND, C_GILT, light));
+            x = xx; y = yy;
+        }
+    }
+}
+
 /* the look: the sun in the middle, fine rays and long ones, the footages' orbits with the oscillators as planets, the
  * effects' stars */
 static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32_t *oy)
@@ -280,20 +305,31 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
         cx += (int32_t)(h % 3u) - 1;
         cy += (int32_t)(h / 3u % 3u) - 1;
     }
+    /* Overlap along the diameter, Q8. Ease both ends of the transition. */
+    int32_t cover = clampi(256 - sun.moon * (2 * r + 8) / (127 * 2 * r), 0, 256);
+    int32_t eclipse = cover * cover * (768 - 2 * cover) / 65536;
+    int32_t rays = 65536 - eclipse * eclipse;
+    /* Overlap the two light curves so neither fades to half strength at mid-eclipse. */
+    int32_t lift = eclipse * (256 - eclipse) / 256;
     *ox = cx; *oy = cy;
     fx_stars();
     for (i = 0; i < 4u; i++)                    /* the orbits' far halves, then the planets behind the sun */
         ellipse(SUN_X, SUN_Y, ORBIT_RX[i], ORB_RY(ORBIT_RX[i]), mix565(C_GROUND, C_BRONZE, 9u), 1, 1);
     planets(0, level);
+    if (eclipse) eclipse_corona(cx, cy, r, eclipse, eclipse + lift);
     {                                           /* the corona: fine rays, then the long ones */
         int32_t r0 = r + 2, base = 3 + g * 10 / 256 + (int32_t)pv[CP_RESO] * 32 / 127, len, amp = 3 + base / 4;
         uint16_t fr = mix565(C_GROUND, ray, 6u + pv[CP_RESO] * 10u / 127u), fd = mix565(C_GROUND, ray, 4u + pv[CP_RESO] * 5u / 127u);
+        fr = mix565(fr, ray, lift / 8);
+        fd = mix565(fd, ray, lift / 12);
         for (i = 0; i < 120u; i++) {
             uint32_t a = sun.turn + i * 35791394u, h = hash32(i), q;   /* 2^32 / 120 */
             uint16_t c = h >> 3 & 1u ? fr : fd;
             len = base + (int32_t)(h & 3u) + (beat ? sn(sun.shimmer + i * 0x15555555u, amp) : 0)
                 + (int32_t)(hash32(i ^ fm1_ms / 50u) & 15u) * fury / 16;   /* (REC: flickering) */
             if (len < 2) len = 2;
+            len = len * rays / 65536;
+            if (!len) continue;
             if (ca) a += (uint32_t)((sine(cho_ph + i * 0x15555555u) >> 7) * (int32_t)ca * 740);   /* (CHORUS: +-2 deg) */
             q = a - (ph_ph >> 1);               /* PHASER: two notches opposite, turning with its sweep */
             if (nw && (q < nw || q > 0u - nw || q - 0x80000000u < nw || 0x80000000u - q < nw)) { c = mix565(C_GROUND, ray, 2u); len /= 3; }
@@ -310,6 +346,9 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
                 spike = face > 0 ? mix565(spike, C_GILT, (uint32_t)face * 16u / 32768u) : mix565(spike, C_BRONZE, (uint32_t)(-face) * ra / 127u * 12u / 32768u);
                 if (len < 4) len = 4;
             }
+            len = len * rays / 65536;
+            if (len < 2) continue;
+            if (eclipse) spike = mix565(C_GROUND, spike, (256 - eclipse + lift + 8) / 16);
             if (!flame) {                       /* a straight ray, a dim one beside it */
                 cv_line(px, py, cx + cs(a + 0x00800000u, r0 + len * 3 / 4), cy + sn(a + 0x00800000u, r0 + len * 3 / 4), ray);
                 cv_line(px, py, cx + cs(a, r0 + len), cy + sn(a, r0 + len), spike);
