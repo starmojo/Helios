@@ -82,7 +82,7 @@ footer { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--rule
 </div>
 <aside aria-label="Keyboard shortcuts">
   <a href="../cheat/#scale"><kbd>← + →</kbd> Scale guide</a>
-  <a href="../cheat/#preset"><kbd>Shift + ↑</kbd> Load a preset</a>
+  <a href="../cheat/#preset"><kbd>Shift + ↑</kbd> or wheel on screen: Load a preset</a>
   <a href="../cheat/#throw"><kbd>Enter</kbd> Delay throw</a>
   <a href="../cheat/#arp"><kbd>9</kbd> Arpeggiator</a>
 </aside>
@@ -125,6 +125,7 @@ footer { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--rule
     <h2>Mouse and MIDI</h2>
     <ul>
       <li>Drag a knob up / down, or use the wheel over it. Drag across the keys for a glissando.</li>
+      <li><b>Presets with the mouse</b>: turn the wheel over the screen to browse them; click the screen or wait 1.5 s to load, press HOME to cancel. Or hold SEL with the mouse and turn the wheel over it.</li>
       <li><b>Connect MIDI</b>: a MIDI keyboard plays it, with sustain, mod wheel, pitch bend; CC 74 cutoff, 71 resonance, 5 both glides.</li>
       <li>The settings are kept in this browser, as the FM-1 keeps them in its memory.</li>
     </ul>
@@ -303,6 +304,32 @@ for (const [name, b] of Object.entries(buttons)) {
   b.g.addEventListener("pointercancel", up);
   b.g.addEventListener("lostpointercapture", up);
 }
+// presets with the mouse wheel: a mouse cannot hold SEL and turn SELECT at once. Over the screen the wheel holds SEL
+// itself and turns PRESETS; a click on the screen, or a pause of 1.5 s, lets SEL go and loads (HOME cancels, as on the
+// FM-1). Over SEL, held with the mouse, the wheel turns SELECT.
+let wheelSel = null;
+const screenEl = document.getElementById("screen");
+function wheelSelRelease() {
+  clearTimeout(wheelSel);
+  wheelSel = null;
+  buttonSet("SEL", false);
+}
+screenEl.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (!node) return;
+  if (!buttons.SEL.down) wheelSel = -1;          // (ours to let go; SEL already held by the user stays theirs)
+  if (wheelSel === null) { turn("PRESETS", e.deltaY < 0 ? 1 : -1); return; }
+  buttonSet("SEL", true);
+  turn("PRESETS", e.deltaY < 0 ? 1 : -1);
+  clearTimeout(wheelSel);
+  wheelSel = setTimeout(wheelSelRelease, 1500);
+}, { passive: false });
+screenEl.addEventListener("pointerdown", () => { if (wheelSel !== null) wheelSelRelease(); });
+buttons.SEL.g.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (buttons.SEL.down) turn("SELECT", e.deltaY < 0 ? 1 : -1);
+}, { passive: false });
+
 // keys: press, and slide across them
 const pointerKey = new Map();
 function keyAt(x, y) {
