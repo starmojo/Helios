@@ -49,7 +49,7 @@ enum {
     CP_VEL_AMP, CP_VEL_FLT, CP_VINTAGE, CP_VOLUME,
     CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX,   /* the echo (helios_fx.h) */
     CP_REV_SIZE, CP_REV_CHAR, CP_REV_MIX,       /* the hall (helios_hall.h); CHAR: its damping and its sway together */
-    CP_SUB, CP_OLD_CHO_AMT, CP_PHS_RATE, CP_PHS_AMT,   /* SUB uses PULL's old byte, stored above 127.
+    CP_SUB, CP_FEEDBACK, CP_PHS_RATE, CP_PHS_AMT,   /* SUB uses PULL's old byte, stored above 127.
                                                  * The chorus's AMOUNT was here: its four buttons,
                                                  * CP_CHO_1..4); the phaser (helios_mod.h) */
     CP_CHO_3,
@@ -63,7 +63,7 @@ enum {
     CP_NOISE_TYPE, CP_ROT_DRIVE,                /* the noise's colour (WHITE 0, so an older preset's 0 is
                                                  * the white it had; the rotary's old rate byte); its amp's overdrive
                                                  * (the 64 bytes of a preset are full now: the next parameter takes a
-                                                 * CP_OLD_* byte (three are free) or a new bank format) */
+                                                 * CP_OLD_* byte (two are free) or a new bank format) */
     NCP
 };
 enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH, CW_SINE = OSC_SINE, CW_TRI = OSC_TRI };      /* waves: the bits are OSC_SAW / OSC_PLS (helios_dsp.h) */
@@ -188,6 +188,7 @@ static struct {
     uint32_t gate, vel, played;
     uint32_t rnd3;                              /* the notes' VINTAGE draws (their own, so the drifts and S+H keep theirs) */
     int32_t nv_tune[2], nv_cut, nv_env;         /* this note's VINTAGE draws, at VINTAGE 127 */
+    int32_t feedback;                           /* Q8 smoothed return level */
     int32_t pink[3];                            /* the pink noise's three filters (Paul Kellet's economy one) */
 } cv;
 
@@ -208,6 +209,9 @@ static uint32_t cv_mod;                         /* the mod wheel 0..127: vibrato
 static volatile uint32_t cv_ui_note[2], cv_ui_n;   /* the oscillators' notes as last assigned, how many keys are held */
 static volatile int32_t cv_ui_pitch8;           /* the oscillators' mean pitch, Q8 semitones, glide and footage in,
                                                  * weighted by their levels */
+/* One return sample per control block for the FEEDBACK rays. */
+static volatile int16_t cv_return[128];
+static volatile uint32_t cv_return_pos;
 static volatile int32_t cv_ui_level;            /* the amp, Q15 (envelope x velocity x volume) */
 static volatile uint32_t cv_ui_attacks;         /* counts the notes struck (each sends a flare from the sun) */
 static volatile uint32_t cv_ui_kills;           /* counts KILLs */
@@ -524,6 +528,13 @@ static void cv_render_block(int32_t *out)
                 }
                 m2 += w * ln;
             }
+            /* Return the previous filtered sample after DC rejection. Limit it to
+             * one oscillator's peak so the mixer and DRIVE keep their headroom. */
+            if (pv[CP_FEEDBACK] || cv.feedback) {
+                int32_t diff = (int32_t)pv[CP_FEEDBACK] * 256 - cv.feedback;
+                cv.feedback += (diff > -128 && diff < 128) ? diff : diff >> 7;
+                m1 += (clampi(cv.dk_y, -32767, 32767) * cv.feedback >> 15) * CV_LVL;
+            }
             u = (((((m1 + m2) >> 10) * drv) >> 9) * 85) >> 8;   /* Q15 of the curve: 1.0 = 98304 at the mixer x the gain */
             a = u < 0 ? -u : u;
             if (a > pk) pk = a;
@@ -570,6 +581,10 @@ static void cv_render_block(int32_t *out)
         y = (y * (amp0 + ((da * (int32_t)i) >> 4))) >> 15;
         out[2u * i] += y;
         out[2u * i + 1u] += y;
+    }
+    if (pv[CP_FEEDBACK]) {
+        cv_return[cv_return_pos & 127u] = (int16_t)((clampi(cv.dk_y, -32767, 32767) * cv.feedback) >> 15);
+        cv_return_pos++;
     }
     cv.pk = pk;
     cv.o2_out = o2n;

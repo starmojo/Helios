@@ -32,6 +32,8 @@ $CC -Ifirmware/src -Ifirmware/gen -o "$OUT/voice_test" tests/voice_test.c -lm
 run "Helios voice arithmetic: the saw's aliasing, the filters' cutoff and quiet signals, the sine, X-MOD keeps the pitch (helios_dsp.h, helios_voice.h)" "$OUT/voice_test"
 $CC -Ifirmware/hal -Ifirmware/src -Ifirmware/gen -o "$OUT/sub_test" tests/sub_test.c
 run "Helios sub oscillator, new waves and old presets" "$OUT/sub_test"
+$CC -Ifirmware/hal -Ifirmware/src -Ifirmware/gen -o "$OUT/performance_test" tests/performance_test.c
+run "Helios tap tempo, feedback and hall freeze" "$OUT/performance_test"
 run "Helios phrase: C4, C4 + G4, C4 let go: OSC1 / OSC2 in the trace and in the WAV, the level" python3 tests/phrase_check.py
 run "Helios hall: RT60 at two sizes, stereo, no clip, the tail ends in silence (helios_hall.h)" python3 tests/hall_check.py
 run "Helios echo: each repeat quieter, darker and thinner, the tail ends in silence; a throw let go leaves an aftertaste (helios_fx.h)" python3 tests/echo_check.py

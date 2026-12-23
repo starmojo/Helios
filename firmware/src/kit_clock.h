@@ -189,16 +189,18 @@ static uint32_t clock_bpm10(void)               /* the tempo now, BPM x 10 */
     return q ? (600u * FS + q / 2u) / q : clk_tempo * 10u;
 }
 
-static void clock_tap(void)                     /* tap tempo: the mean of the last taps (a pause > 2 s starts again) */
+static int clock_tap(void)                     /* tap tempo: the mean of the last taps (a pause > 2 s starts again) */
 {
     static uint32_t t_last, sum, n;
+    static uint32_t started;
     uint32_t d = fm1_ms - t_last;
     t_last = fm1_ms;
-    if (d > 2000u || d < 150u) { sum = n = 0; return; }
+    if (!started || d > 2000u || d < 150u) { started = 1; sum = n = 0; return 0; }
     if (n == 4u) { sum -= sum / 4u; n = 3; }
     sum += d; n++;
     d = sum / n;
     clk_tempo = (60000u + d / 2u) / d;
     if (clk_tempo < 40u) clk_tempo = 40u;
     if (clk_tempo > 240u) clk_tempo = 240u;
+    return 1;
 }

@@ -6,8 +6,13 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
-## Unreleased
+## Helios 1.2 – 2026-12-23
 
+- Tap the ARP and SEQ tempo with FX + PLAY. FX + REC now also selects FREEZE to sustain the hall tail.
+- EDIT ends with FEEDBACK. K1 controls the signal returned from the filter to DRIVE, with solar arches showing AMOUNT and fine rays following the signal.
+- The guide shows the FM-1 panel and its physical controls, with 21 illustrated sound controls and effects on the reverse.
+- In the browser, hold 8 and tap Space for tempo or Enter to change REC mode.
+- DELAY THROW turns the full solar corona and all rays red.
 - On the ORIGINAL home screen, bright rays gradually blend into a gold corona as the moon covers the sun.
 
 ## Helios 1.1 – 2026-12-14

@@ -60,6 +60,8 @@ static uint32_t hl_xi, hl_wi;
 static uint32_t hv_ph1, hv_ph2, hv_ph3, hl_odd, hl_active;
 static uint32_t hl_clear;                      /* tank samples still to clear with the effect bypassed */
 static int32_t hl_mix;
+static volatile uint32_t cv_freeze;            /* REC, sampled after the previous tank job finishes */
+static uint32_t hl_frozen;
 static int32_t hl_e1, hl_e2;                    /* the sways now (1/256 samples): a line to the block end's */
 static volatile uint32_t cv_ui_hall;            /* (ISR -> screen) the hall's level this block, peak */
 
@@ -137,6 +139,11 @@ static void hl_step(int32_t x, int32_t kd, int32_t kb, int32_t e1, int32_t e2, i
     x = hv_ap(&L[HV_IN2], x, 22938, hv_end(&L[HV_IN2]));
     x = hv_ap(&L[HV_IN3], x, 19661, hv_end(&L[HV_IN3]));
     x = hv_ap(&L[HV_IN4], x, 19661, hv_end(&L[HV_IN4]));
+    if (hl_frozen) {
+        x = 0;                                  /* no fresh input into the circulating sound */
+        dec = 32768;
+        kd = 16384;
+    }
     /* the left half, fed by the right's end */
     a = x + rz(hv_end(&L[HV_D4]) * dec, 15);
     a = hv_ap(&L[HV_AP1], a, -22938, hv_sway(&L[HV_AP1], HV_AP1N + HV_EXC, e1));
@@ -173,7 +180,7 @@ static void hl_tank(uint32_t n)                 /* (the job) the tank over hl_se
     uint32_t i, k;
     for (i = 0; i < n; i++) {
         int32_t in = hl_send[i];
-        if (in) hl_active = 25u * FS;
+        if (in || (hl_frozen && hl_active)) hl_active = 25u * FS;
         else if (hl_active) hl_active--;
         if (!hl_active) {                       /* (asleep: the input has been silent 25 s; the histories are silent too) */
             hl_wet[2u * i] = hl_wet[2u * i + 1u] = 0;
@@ -216,6 +223,7 @@ static void fx_hall(int32_t *out, uint32_t n)
     if (c1_wait() != 0) hl_wn = 0;              /* the job back first: the tank is core 0's again (it did not
                                                  * finish: this block's wet is lost) */
     if (!hv[0].len) hl_init();
+    hl_frozen = cv_freeze && target != 0;
     if (hl_clear) {
         uint32_t count = hl_clear < 4096u ? hl_clear : 4096u;
         hl_clear -= count;
@@ -231,6 +239,12 @@ static void fx_hall(int32_t *out, uint32_t n)
         s3 = sine(hv_ph3);
         hl_de1 = ((((sine(hv_ph1) * 3 + s3) >> 2) * exc >> 15) - hl_e1) / ns;
         hl_de2 = ((((sine(hv_ph2) * 3 - s3) >> 2) * exc >> 15) - hl_e2) / ns;
+        if (hl_frozen) {
+            /* Stop the sway at whole samples to avoid interpolation loss on every lap. */
+            hl_e1 = (hl_e1 + 128) & ~255;
+            hl_e2 = (hl_e2 + 128) & ~255;
+            hl_de1 = hl_de2 = 0;
+        }
         hl_kd = 2600 + (int32_t)pv[CP_REV_CHAR] * 108;
         hl_kb = HV_BW0 + (int32_t)pv[CP_REV_CHAR] * (HV_BW1 - HV_BW0) / 127;
     }
@@ -244,7 +258,7 @@ static void fx_hall(int32_t *out, uint32_t n)
         }
         in = tz(l + r, 1u);
         hl_hp = lp1(hl_hp, in, 280);            /* (120 Hz) */
-        if (i < HL_NMAX) hl_send[i] = clampi(tz(in - hl_hp, 3u), -32767, 32767);        /* the rumble out, then the whole at an eighth: 12 dB of headroom in
+        if (i < HL_NMAX) hl_send[i] = hl_frozen ? 0 : clampi(tz(in - hl_hp, 3u), -32767, 32767);        /* the rumble out, then the whole at an eighth: 12 dB of headroom in
                                                  * the 16-bit lines (at a half, a self-oscillating filter, one pure tone
                                                  * the tank piles up, reached 1.6 x full scale and clipped, the author) */
         if (i < hl_wn) wl = hl_wet[2u * i], wr = hl_wet[2u * i + 1u];

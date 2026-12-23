@@ -41,6 +41,7 @@
 #define C_BRONZE RGB(92, 70, 32)
 #define C_MOON RGB(20, 18, 15)
 #define C_EMBER RGB(226, 82, 40)                /* the sun while REC throws */
+#define C_THROW RGB(255, 0, 0)
 #define C_FURY RGB(255, 56, 24)                 /* its rays then: hotter than the disc */
 
 static uint16_t mix565(uint32_t a, uint32_t b, uint32_t t)   /* a .. b, t 0..16 */
@@ -243,11 +244,11 @@ static void sun_disc(int32_t cx, int32_t cy, int32_t r, uint32_t hold, uint32_t 
         int32_t h = sun.halo >> 8, n = sun.halo_n > 0 ? sun.halo_n : 1;
         for (i = (uint32_t)n; i > 0u; i--)
             ellipse(compact ? cx : cx - moff, cy - 1, r + 1 + 2 * (int32_t)i, r + 1 + 2 * (int32_t)i,
-                    mix565(C_GROUND, C_GILT, (uint32_t)(h * (n + 1 - (int32_t)i) / n)), 0, 0);
+                    mix565(C_GROUND, cv_fx_throw ? C_THROW : C_GILT, (uint32_t)(h * (n + 1 - (int32_t)i) / n)), 0, 0);
     }
     disc(cx, cy, r, mix565(mix565(C_GILT, C_GOLD, 6u), C_EMBER, red), mix565(C_GOLD, C_EMBER, red));   /* the sun
                                                  * (ember red while REC throws), its rim, the moon */
-    ellipse(cx, cy, r + 1, r + 1, hold ? C_GILT : mix565(mix565(C_GOLD, C_BRONZE, 8u), C_EMBER, red), 0, 0);
+    ellipse(cx, cy, r + 1, r + 1, cv_fx_throw ? C_THROW : hold ? C_GILT : mix565(mix565(C_GOLD, C_BRONZE, 8u), C_EMBER, red), 0, 0);
     if (compact) {
         /* Keep the shadow inside the dial, clear of the two waveforms. */
         int32_t dy, w = r;
@@ -282,7 +283,7 @@ static void eclipse_corona(int32_t cx, int32_t cy, int32_t r, int32_t eclipse, i
             uint32_t angle = a + (uint32_t)(bend * j * j) * 350000u;
             int32_t xx = cx + cs(angle, rr), yy = cy + sn(angle, rr);
             uint32_t light = (8 - j) * (11u + h % 7u) * brightness / (7u * 256u);
-            cv_line(x, y, xx, yy, mix565(C_GROUND, C_GILT, light));
+            cv_line(x, y, xx, yy, mix565(C_GROUND, cv_fx_throw ? C_THROW : C_GILT, light));
             x = xx; y = yy;
         }
     }
@@ -299,7 +300,7 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
     uint32_t beacon = rot_vis >> 1;             /* (ROTARY: the drum's opening, at an eighth of its speed) */
     uint32_t nw = pa ? 0x05555555u + pa * 0x00155555u : 0u;   /* the phaser's notches: half as wide as 1/48 .. 1/16 turn */
     int32_t fine = (int32_t)pv[CP_O2_FINE] - 64, beat = fine < 0 ? -fine : fine;
-    uint16_t ray = mix565(mix565(C_BRONZE, C_GOLD, 4u + pv[CP_CUTOFF] * 12u / 127u), C_EMBER, (uint32_t)fury * 3u / 4u);
+    uint16_t ray = cv_fx_throw ? C_THROW : mix565(mix565(C_BRONZE, C_GOLD, 4u + pv[CP_CUTOFF] * 12u / 127u), C_EMBER, (uint32_t)fury * 3u / 4u);
     if (fury > 8) {                             /* REC: the sun shakes, a pixel each way */
         uint32_t h = hash32(fm1_ms / 50u);
         cx += (int32_t)(h % 3u) - 1;
@@ -348,6 +349,7 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
             }
             len = len * rays / 65536;
             if (len < 2) continue;
+            if (cv_fx_throw) spike = C_THROW;
             if (eclipse) spike = mix565(C_GROUND, spike, (256 - eclipse + lift + 8) / 16);
             if (!flame) {                       /* a straight ray, a dim one beside it */
                 cv_line(px, py, cx + cs(a + 0x00800000u, r0 + len * 3 / 4), cy + sn(a + 0x00800000u, r0 + len * 3 / 4), ray);
@@ -367,7 +369,7 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
     for (i = 0; i < NFLARE; i++) {              /* the flares: a gilt ring out from the sun */
         uint32_t age = flare_age(i);
         int32_t fr = r + 4 + (int32_t)age * 120 / 650;
-        if (age < 650u) ellipse(cx, cy, fr, fr, mix565(C_GROUND, C_GILT, flare_gain(age, 14u)), 0, 0);
+        if (age < 650u) ellipse(cx, cy, fr, fr, mix565(C_GROUND, cv_fx_throw ? C_THROW : C_GILT, flare_gain(age, 14u)), 0, 0);
     }
     sun_disc(cx, cy, r, hold, red, 0);
     ell_hole = r + 3;
@@ -383,6 +385,7 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
 static void sun_frame(uint32_t hold, uint32_t home)
 {
     const uint8_t *pv = cv_live.v;
+    static uint32_t throw_was;
     uint32_t i, o, elapsed = fm1_ms - sun.last_frame;
     int32_t level = cv_ui_level, target = 6553, cx, cy, g, mt;
     int32_t fine = (int32_t)pv[CP_O2_FINE] - 64, beat = fine < 0 ? -fine : fine;
@@ -448,6 +451,7 @@ static void sun_frame(uint32_t hold, uint32_t home)
         sun.m_pw = dest == CD_PWM ? lfo * ld / 127 * 60 / 128 : 0;
         sun.m_tl = 32767 - wl * td / 127;       /* (the pulsar's beams: each side's level) */
         sun.m_tr = 32767 - wr * td / 127;
+        if (throw_was && !cv_fx_throw) sun.red = 0;
         rt = cv_fx_throw || cv_trm_throw || cv_rot_throw ? 16 << 8 : 0;   /* REC: the ember, in fast, out slower */
         sun.red += (rt - sun.red) / (rt > sun.red ? 2 : 8);
     }
@@ -462,7 +466,6 @@ static void sun_frame(uint32_t hold, uint32_t home)
 
     /* the echo's dust: one per frame at a level, fewer as the repeats fade; DELAY THROW a burst */
     {
-        static uint32_t throw_was;
         int32_t e = cv_ui_echo;
         if (cv_fx_throw && !throw_was) for (i = 0; i < 10u; i++) spark_add(cx, cy, 24u);
         throw_was = cv_fx_throw;

@@ -3,35 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Helios cheat sheet</title>
-<meta name="description" content="Helios for the M-VAVE FM-1 on one page: every button, page and knob.">
+<title>Helios | FM-1 panel guide</title>
+<meta name="description" content="Helios for the M-VAVE FM-1 with a control reference and illustrated effects guide.">
 <!-- SPDX-License-Identifier: GPL-3.0-only. Helios's controls on one page (README.md's Play and The sound, short);
-     served with the emulator on GitHub Pages (.github/workflows/pages.yml). Prints on one sheet, ink on white. -->
+     served with the emulator on GitHub Pages (.github/workflows/pages.yml). Print the controls and effects back to back. -->
 <link rel="stylesheet" href="../emu/orbit.css" media="screen">
 <style>
 @media screen {
   .hero, .tools, aside a { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
   .hero { flex-wrap: wrap; padding: 32px 0; }
+  .tools { flex-wrap: wrap; }
   .tools button { cursor: pointer; font-weight: 600; }
-  .gallery { display: grid; grid-template-columns: 32% 1fr; gap: 24px; margin: 14px 0 56px; }
+  .gallery { display: grid; grid-template-columns: minmax(330px, 33%) 1fr; gap: 24px; margin: 14px 0 56px; }
   aside { display: grid; gap: 6px; }
   aside a { padding: 13px; border-bottom: 1px solid var(--rule); }
   aside span { color: inherit; }
+  aside a[aria-current] { color: var(--ground); }
   aside kbd { margin-left: auto; }
   article { border: 1px solid var(--rule); border-radius: 18px; padding: 24px; background: var(--card); }
   article:not([hidden]) { display: flex; align-items: center; gap: 26px; }
-  article img { width: 58%; height: auto; border-radius: 10px; }
+  /* The left square of each demonstration contains the FM-1 display. */
+  article img { width: min(45%, 290px); height: auto; aspect-ratio: 1; object-fit: cover; object-position: left; border-radius: 10px; }
   article h2 { font-size: 28px; line-height: 1.05; letter-spacing: -.04em; margin: 10px 0 20px; }
   article p { color: var(--muted); margin: 18px 0 0; }
   #reference { border-top: 1px solid var(--rule); padding-top: 22px; }
   th { white-space: normal; }
   @media (max-width: 1020px) {
-    .gallery { grid-template-columns: 40% 1fr; }
+    .gallery { grid-template-columns: minmax(330px, 40%) 1fr; }
     article:not([hidden]) { display: block; }
-    article img { width: 100%; margin-bottom: 12px; }
+    article img { width: min(100%, 260px); margin-bottom: 12px; }
   }
   @media (max-width: 800px) {
     .gallery { grid-template-columns: 100%; }
+    aside kbd { font-size: 11px; }
     aside { grid-template-columns: repeat(2, 1fr); }
     aside a { flex-wrap: wrap; gap: 8px; padding: 8px; font-size: 14px; }
     aside span { display: none; }
@@ -54,19 +58,57 @@ td { color: var(--muted); }
      background: var(--accent); border-radius: 4px; padding: 0 .3em; text-align: center; margin-right: .2em; }
 .page { color: var(--ink); font-weight: 600; }
 .note { color: var(--muted); font-size: .9em; margin: .5rem 0 0; }
+.panel { display: grid; grid-template-columns: 26fr 14fr 60fr; gap: 1em; margin-bottom: 1.2em; font: bold 14px/1.2 monospace; text-align: center; }
+.panel > div { display: grid; gap: .45em; }
+.left-bank { grid-template-columns: repeat(2, 1fr); }
+.right-bank { grid-template-columns: repeat(12, 1fr); }
+.right-bank b { grid-column: span 3; }
+.right-bank span { grid-column: span 2; }
+.panel b, .panel span, .panel .display { display: grid; place-items: center; padding: .5em 0; border: 1px solid var(--rule); border-radius: .4em; }
+.panel b { color: var(--accent); border-radius: 2em; }
+.panel .display { color: var(--accent); border-color: currentColor; letter-spacing: .12em; }
+.panel span { background: var(--card); }
+@media screen and (max-width: 930px) { .panel { font-size: 11px; } }
+@media screen and (max-width: 720px) {
+  .panel { grid-template-columns: 2fr 1fr; }
+  .right-bank { grid-column: 1 / -1; font-size: clamp(8px,2.1vw,11px); }
+}
 footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
+#effects { margin-top: 44px; border-top: 1px solid var(--rule); padding-top: 24px; }
+#effects h2 { font: normal 38px/1 Georgia, serif; margin: 0; color: var(--accent); }
+#effects header { align-items: center; }
+#effects header p { flex: 1 1 460px; }
+.effects-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,310px),1fr)); gap: 14px; }
+.effects-grid h3 { font-size: 1.05em; margin: 0; }
+.effects-grid small { float: right; font: 600 .78em/2 monospace; letter-spacing: .03em; color: var(--accent); }
+.effects-grid p { margin: 0; color: var(--muted); line-height: 1.4; }
+.effects-grid svg { display: block; width: 100%; height: 65px; margin: 8px 0; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.effects-grid .ghost { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; }
+.effects-grid .fine { stroke-width: 1; }
+.effects-grid .solid { fill: var(--accent); stroke: none; }
 @media print {
+  #effects { break-before: page; margin: 0; padding: 0; border: 0; }
+  #effects h2 { font-size: 22px; }
+  #effects header { margin-bottom: 12px; }
+  .effects-grid { grid-template-columns: repeat(3,1fr); gap: 8px; }
+  .effects-grid section { margin: 0; padding: 8px; font-size: 11px; }
+  .effects-grid svg { height: 37px; margin: 4px 0; }
+  .effects-grid p { line-height: 1.28; }
+  @page { size: A4; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 10px/1.25 system-ui, sans-serif; color: var(--ink); }
   nav, .hero, .gallery { display: none; }
   a { color: var(--accent); }
   :root { --ground: #fff; --ink: #111; --muted: #333; --rule: #ccc; --card: #fff; --accent: #7a5c00; color-scheme: light; }
   @page { margin: 8mm; }
+  .panel { font-size: 9px; margin-bottom: 8px; }
+  .panel b, .panel span { padding: .28em 0; }
+  #reference { margin-bottom: 6px; }
   .grid { display: block; columns: 3; column-gap: 8px; }
   th, td { padding-block: 2px; }
   th { padding-right: 5px; white-space: normal; }
   section { padding: 6px 8px; margin-bottom: 8px; }
-  .k { color: #fff; }
+  .k { color: var(--ink); background: transparent; padding: 0; }
   footer { display: none; }
 }
 </style>
@@ -76,36 +118,37 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
   <strong>✺ HELIOS</strong>
   <div>
     <a href="../emu/">Emulator</a>
-    <a href="../cheat/" aria-current="page">Shortcuts</a>
+    <a href="../cheat/" aria-current="page">FM-1 guide</a>
   </div>
 </nav>
 <main>
 <div class="hero">
   <div>
     <small>FM–1 &nbsp; / &nbsp; Performance guide</small>
-    <h1>Gesture library</h1>
+    <h1>FM-1 controls</h1>
   </div>
   <div class="tools">
     <button id="motion" type="button" hidden>Play GIFs</button>
-    <a href="#reference">Full reference ↓</a>
+    <a href="#reference">Controls ↓</a>
+    <a href="#effects">Effects ↓</a>
   </div>
 </div>
 <div class="gallery">
-  <aside aria-label="Keyboard shortcuts">
-    <a href="#scale"><span>01</span> Scale guide <kbd>← + →</kbd></a>
-    <a href="#preset"><span>02</span> Load a preset <kbd>Shift + ↑</kbd></a>
-    <a href="#throw"><span>03</span> Delay throw <kbd>Enter</kbd></a>
-    <a href="#arp"><span>04</span> Arpeggiator <kbd>9</kbd></a>
-    <a href="#seq"><span>05</span> Sequencer <kbd>0 → Space</kbd></a>
-    <a href="#global"><span>06</span> Global settings <kbd>2</kbd></a>
+  <aside aria-label="FM-1 panel gestures">
+    <a href="#scale"><span>01</span> Scale guide <kbd>OCT− + OCT+</kbd></a>
+    <a href="#preset"><span>02</span> Load a preset <kbd>SEL + SELECT</kbd></a>
+    <a href="#throw"><span>03</span> Delay throw <kbd>Hold REC</kbd></a>
+    <a href="#arp"><span>04</span> Arpeggiator <kbd>ARP</kbd></a>
+    <a href="#seq"><span>05</span> Sequencer <kbd>SEQ → PLAY</kbd></a>
+    <a href="#global"><span>06</span> Global settings <kbd>GLO</kbd></a>
   </aside>
   <article id="scale">
     <img src="clips/scale.png" width="480" height="260" alt="Scale guide on the FM-1 display">
     <div>
       <small>01 / 06</small>
       <h2>Scale guide</h2>
-      <kbd>← + →</kbd>
-      <p>Press both octave keys together. Turn K1 to light the notes in your scale.</p>
+      <kbd>OCT− + OCT+</kbd>
+      <p>Press both OCT buttons together. Turn K1 to enable GUIDE, K2 to set ROOT and K3 to choose MODE.</p>
     </div>
   </article>
   <article id="preset" hidden>
@@ -113,8 +156,8 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
     <div>
       <small>02 / 06</small>
       <h2>Load a preset</h2>
-      <kbd>Shift + ↑</kbd>
-      <p>Hold Shift and tap ↑ or ↓. Release Shift to load the selected sound.</p>
+      <kbd>SEL + SELECT</kbd>
+      <p>Hold SEL and turn SELECT. Release SEL to load the sound, or press HOME to cancel.</p>
     </div>
   </article>
   <article id="throw" hidden>
@@ -122,8 +165,8 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
     <div>
       <small>03 / 06</small>
       <h2>Delay throw</h2>
-      <kbd>Enter</kbd>
-      <p>Hold Enter on Home to build an echo. Release to hear the tail.</p>
+      <kbd>Hold REC</kbd>
+      <p>Use FX + REC to select ECHO THROW. Release both. On HOME, hold REC and turn K3 for repeats or K4 for time. Release REC to hear the tail.</p>
     </div>
   </article>
   <article id="arp" hidden>
@@ -131,8 +174,8 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
     <div>
       <small>04 / 06</small>
       <h2>Arpeggiator</h2>
-      <kbd>9</kbd>
-      <p>Press 9 and hold a chord. Press 9 again on the ARP page to stop.</p>
+      <kbd>ARP</kbd>
+      <p>Press ARP and hold a chord. Press ARP again on the ARP page to stop.</p>
     </div>
   </article>
   <article id="seq" hidden>
@@ -140,8 +183,8 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
     <div>
       <small>05 / 06</small>
       <h2>Sequencer</h2>
-      <kbd>0 → Space</kbd>
-      <p>Press 0 to open the sequencer. Space starts and stops playback.</p>
+      <kbd>SEQ → PLAY</kbd>
+      <p>Press SEQ to open the sequencer. PLAY/STOP starts and stops playback on this page. Press SEQ again to return.</p>
     </div>
   </article>
   <article id="global" hidden>
@@ -149,15 +192,29 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
     <div>
       <small>06 / 06</small>
       <h2>Global settings</h2>
-      <kbd>2</kbd>
-      <p>Tap 2 repeatedly to cycle through Global, Backlight and Output.</p>
+      <kbd>GLO</kbd>
+      <p>Press GLO to open GLOBAL. Press again for BACKLIGHT and once more for OUTPUT. K1 selects STEREO or MONO.</p>
     </div>
   </article>
 </div>
 <header id="reference">
   <h2>HELIOS</h2>
-  <p>A paraphonic synth for the M-VAVE FM-1: every button, page and knob on one page. <a href="../emu/">Play it in the browser</a> · <a href="https://github.com/starmojo/Helios">source and manual</a></p>
+  <p><strong>M-VAVE FM-1</strong> &nbsp; Hold the SEL button and turn the SELECT knob to choose a preset.</p>
 </header>
+
+<div class="panel" role="group" aria-label="FM-1 controls above the keys, from left to right">
+  <div class="left-bank">
+    <b>MASTER</b><b>SELECT</b>
+    <b>PRESETS</b><b>ALGORITHM</b>
+    <span>OCT−</span><span>OCT+</span>
+  </div>
+  <div class="display">FM-1</div>
+  <div class="right-bank">
+    <b>K1</b><b>K2</b><b>K3</b><b>K4</b>
+    <span>FX</span><span>SEL</span><span>ENV</span><span>LFO</span><span>EDIT</span><span>GLO</span>
+    <span>HOME</span><span>SAVE</span><span>ARP</span><span>SEQ</span><span>PLAY/STOP</span><span>REC</span>
+  </div>
+</div>
 
 <div class="grid">
 
@@ -177,12 +234,14 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
 <section>
   <h2>Keys and gestures</h2>
   <table>
+    <tr><th>MASTER</th><td>output volume, including USB audio</td></tr>
     <tr><th>One key</th><td>both oscillators</td></tr>
     <tr><th>Two keys</th><td>OSC1 the lower, OSC2 the higher; one filter and envelope (legato)</td></tr>
-    <tr><th>PLAY</th><td>on the sequencer's page: start / stop. Elsewhere HOLD: OSC1 keeps the bass, OSC2 holds the last melody note. Strike a held note again to let it go. With ARP, HOLD keeps the chord.</td></tr>
-    <tr><th>REC held</th><td>DELAY THROW: the echo climbs into self-oscillation; K3 repeats, K4 time (a tape bend). Let go: a tail of a few seconds</td></tr>
-    <tr><th>FX + REC</th><td>what REC does: the throw, the tremolo at full depth, or the rotary's other speed</td></tr>
-    <tr><th>SEQ</th><td>the sequencer's page (TEMPO, STEPS, GATE, RATE), again: back; on it PLAY: start / stop. Playing: a key transposes. Stopped on its page: keys write steps (two together: a two-note step), REC a rest, SELECT the cursor, REC held: clear</td></tr>
+    <tr><th>PLAY/STOP</th><td>on the sequencer's page: start / stop. Elsewhere HOLD: OSC1 keeps the bass, OSC2 holds the last melody note. Strike a held note again to let it go. With ARP, HOLD keeps the chord.</td></tr>
+    <tr><th>REC held</th><td>Default mode, DELAY THROW: the echo climbs into self-oscillation; K3 repeats, K4 time (a tape bend). Let go: a tail of a few seconds</td></tr>
+    <tr><th>FX + PLAY</th><td>tap quarter notes for ARP and SEQ tempo</td></tr>
+    <tr><th>FX + REC</th><td>choose THROW, TREMOLO, ROTARY or FREEZE (hold the hall tail with MIX up)</td></tr>
+    <tr><th>SEQ</th><td>the sequencer's page (TEMPO, STEPS, GATE, RATE), again: back; on it PLAY: start / stop. Playing: a key transposes. Stopped on its page: keys write steps (two together: a two-note step), REC a rest, SELECT the cursor, hold REC 1.2 s to clear the pattern</td></tr>
     <tr><th>ARP</th><td>the arpeggiator and its page: MODE, RATE, OCTAVES, GATE; ARP on its page: off</td></tr>
   </table>
 </section>
@@ -190,14 +249,14 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
 <section>
   <h2>Pages: press a button again for the next</h2>
   <table>
-    <tr><th>ENV</th><td>AMP ENVELOPE → FILTER ENVELOPE → FILTER MOD → CHARACTER</td></tr>
+    <tr><th>ENV</th><td>AMP ENVELOPE → FILTER ENVELOPE → FILTER MOD</td></tr>
     <tr><th>LFO</th><td>LFO → CHORUS → PHASER → TREMOLO → ROTARY</td></tr>
     <tr><th>FX</th><td>ECHO → HALL REVERB → MASTER</td></tr>
-    <tr><th>EDIT</th><td>OSCILLATORS → GLIDE NOISE → HARMONICS</td></tr>
+    <tr><th>EDIT</th><td>OSCILLATORS → CHARACTER → GLIDE NOISE → HARMONICS → SUB OSC → FEEDBACK</td></tr>
     <tr><th>GLO</th><td>GLOBAL → BACKLIGHT → OUTPUT</td></tr>
     <tr><th>HOME</th><td>back to the sun</td></tr>
   </table>
-  <p class="note">On every effect page the mix, amount or depth is K4.</p>
+  <p class="note">K4 usually sets the blend. CHORUS has four switches. FEEDBACK uses K1. HALL leaves K3 free.</p>
 </section>
 
 <section>
@@ -206,11 +265,12 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
     <tr><th class="page">OSCILLATORS</th><td>WAVE 1, WAVE 2 (OFF, SAW, PULSE, BOTH, SINE, TRI) · WIDTH · BLEND (OSC1 ↔ OSC2)</td></tr>
     <tr><th class="page">GLIDE NOISE</th><td>GLIDE1 · GLIDE2 (each OFF, 5 ms – 5 s) · COLOR (WHITE, PINK) · NOISE</td></tr>
     <tr><th class="page">HARMONICS</th><td>DRIVE (×1–×16) · BIAS (the interval's root below the chord) · SYNC (OSC2 hard-synced to OSC1) · FILT FM (OSC2 shakes the cutoff: growl)</td></tr>
+    <tr><th class="page">FEEDBACK</th><td>K1 AMOUNT (filter output back to DRIVE)</td></tr>
     <tr><th class="page">SUB OSC</th><td>K1 LEVEL (sine one octave below OSC1)</td></tr>
     <tr><th class="page">CHARACTER</th><td>FILTER (24 DB, 12 DB, HP) · X-MOD (OSC2 → OSC1) · VINTAGE (drift, every note a little different) · DETUNE</td></tr>
     <tr><th class="page">AMP ENVELOPE</th><td>ATK · DEC · SUS · REL (the filter's release too)</td></tr>
     <tr><th class="page">FILTER ENVELOPE</th><td>ATK · DEC · SUS</td></tr>
-    <tr><th class="page">FILTER MOD</th><td>ENV AMT · KEY TRK (SMK-37: VEL CUT, VEL AMP)</td></tr>
+    <tr><th class="page">FILTER MOD</th><td>ENV AMT · KEY TRK</td></tr>
   </table>
 </section>
 
@@ -229,8 +289,9 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
   <h2>Effects and output (FX)</h2>
   <table>
     <tr><th class="page">ECHO</th><td>TIME (10 ms – 1.5 s) · REPEATS · TONE · MIX: lo-fi, each repeat darker</td></tr>
-    <tr><th class="page">HALL REVERB</th><td>SIZE (0.9–9.4 s) · AIR · MIX</td></tr>
-    <tr><th class="page">MASTER</th><td>FILTER (DJ: left low-pass, right high-pass) · DRIVE · COMP · MIX (compressed ↔ dry). A setting, not a preset's</td></tr>
+    <tr><th class="page">HALL REVERB</th><td>SIZE (0.9–9.4 s) · AIR · K4 MIX</td></tr>
+    <tr><th class="page">MASTER</th><td>FILTER (DJ: left low-pass, right high-pass) · DRIVE · COMP · MIX (dry → compressed). A setting, not a preset's</td></tr>
+    <tr><th>OUTPUT</th><td>GLO × 3, K1. STEREO for headphones or MONO for one pedal input. USB follows this setting.</td></tr>
   </table>
 </section>
 
@@ -255,7 +316,141 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
 </section>
 
 </div>
-<footer>Helios is GPL-3.0, built on Dinghy, Felucca and SLOOP; <a href="https://github.com/starmojo/Helios/issues">bugs and wishes</a>. Prints on one sheet.</footer>
+<div id="effects">
+  <header>
+    <h2>FM-1 · Effects</h2>
+    <p>From HOME, press the button the number of times shown. FX + REC cycles through four modes. Release both, then hold REC to play the effect. On the stopped SEQ page, REC enters a rest.</p>
+  </header>
+  <div class="effects-grid">
+    <section>
+      <small>EDIT ×2 · K3–4</small>
+      <h3>Vintage &amp; detune</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="Two pitches drift apart and back together"><path class="ghost" d="M6 24H234"/><path d="M6 22Q29 19 50 21T100 14T150 9T195 12T234 10M6 27Q30 28 50 26T100 30T150 38T195 36T234 39"/></svg>
+      <p>DETUNE shifts OSC2 up or down for a steady beat between the notes. VINTAGE adds slow drift and small changes with each attack.</p>
+    </section>
+    <section>
+      <small>EDIT ×3 · K1–4</small>
+      <h3>Glide &amp; noise</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="Two oscillators glide to a new pitch at different speeds"><path class="ghost" d="M6 40H62V8H234"/><path d="M6 40H62C74 40 77 8 104 8H234M62 40C125 40 155 8 210 8"/></svg>
+      <p>K1 and K2 set how fast each oscillator slides to the next note. K3 chooses white hiss or darker pink noise. K4 adds it to the mix.</p>
+    </section>
+    <section>
+      <small>EDIT ×5 · K1</small>
+      <h3>Sub oscillator</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="One sub cycle spans two cycles of the main oscillator"><path class="ghost" d="M8 13Q37 -5 66 13T124 13T182 13T240 13"/><path d="M8 34Q66 15 124 34T240 34"/></svg>
+      <p>Raise LEVEL to add a sine one octave below OSC1. It follows the bass even with BLEND fully right. Switching OSC1 off mutes it.</p>
+    </section>
+    <section>
+      <small>EDIT ×2 · K2</small>
+      <h3>X-Mod</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="Oscillator cycles bunch together and spread apart"><path class="ghost" d="M6 24 Q30 -12 54 24 T102 24 T150 24 T198 24 T246 24"/><path d="M6 24q6 -34 12 0t12 0t8 0t6 0t6 0t9 0t14 0t26 0t25 0t12 0t7 0t6 0t6 0t8 0t12 0t22 0t27 0"/></svg>
+      <p>OSC2 bends OSC1’s pitch at audio rate. Raise X-MOD for a growl, then change the interval for metallic overtones.</p>
+    </section>
+    <section>
+      <small>EDIT ×4 · K3</small>
+      <h3>Hard sync</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="The upper oscillator resets at each vertical marker"><path class="ghost" d="M8 3V45 M82 3V45 M156 3V45 M230 3V45"/><path d="M8 40L38 8V40L68 8V40L82 25V40L112 8V40L142 8V40L156 25V40L186 8V40L216 8V40L230 25V40"/></svg>
+      <p>OSC1 restarts OSC2 each cycle. Hold a low key and move the higher note to sweep the vowel-like tone.</p>
+    </section>
+    <section>
+      <small>EDIT ×4 · K4</small>
+      <h3>Filter FM</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="The resonant peak moves along the frequency axis"><path class="ghost" d="M8 21H50Q62 21 65 6Q72 39 100 41H232M8 21H164Q176 21 179 6Q186 39 214 41H232"/><path d="M8 21H107Q119 21 122 6Q129 39 157 41H232M80 9H106m-20 -4l-6 4 6 4 M137 9h26l-6 -4m6 4l-6 4"/></svg>
+      <p>OSC2 moves the cutoff at audio rate. Raise FILT FM for grit. Add RESO to make the filter ring with the note.</p>
+    </section>
+    <section>
+      <small>EDIT ×4 · K1–2</small>
+      <h3>Drive &amp; bias</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="An even wave becomes flattened and asymmetric"><path class="ghost" d="M5 24Q33 -17 61 24T117 24T173 24T229 24"/><path d="M5 24C9 5 10 5 33 5S56 5 61 24Q89 46 117 24C121 5 122 5 145 5S168 5 173 24Q201 46 229 24"/></svg>
+      <p>DRIVE saturates both oscillators together before the filter. Raise BIAS to make the two halves uneven and bring out low tones.</p>
+    </section>
+    <section>
+      <small>EDIT ×6 · K1</small>
+      <h3>Feedback</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="Solar loops rise with the feedback amount"><path d="M6 43Q120 9 234 43M76 28C89 0 145 -8 162 28M85 27C99 8 138 2 153 27M96 27C109 15 134 10 143 26"/><path class="fine" d="M12 46Q120 14 228 46M71 30C86 -1 153 -14 169 30M80 29C97 3 142 -2 158 28M90 27C104 12 139 6 148 27M61 29l-4 -9M55 32l-7 -4M178 30l5 -9M184 32l9 -5"/></svg>
+      <p>The filter feeds DRIVE again. Raise AMOUNT slowly for extra bite. Taller solar loops show more return. The fine rays follow the signal.</p>
+    </section>
+    <section>
+      <small>HOME · K1–2</small>
+      <h3>Voice filter</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="Low-pass and high-pass curves cross near the cutoff"><path class="ghost" d="M6 41H65Q114 41 125 15H234M116 4V44"/><path d="M6 19H89Q105 19 112 6C119 38 134 41 162 41H234"/><path class="fine" d="M112 6Q133 40 220 40"/></svg>
+      <p>CUTOFF sets the edge. RESO accents it. In CHARACTER choose 24 DB for a steep roll-off, 12 DB for a gentler one or HP to thin the bass.</p>
+    </section>
+    <section>
+      <small>LFO ×1 · K1–4</small>
+      <h3>LFO</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="A slow modulation wave swings around a centre line"><path class="ghost" d="M6 24H234"/><path d="M6 24L33 6L87 42L141 6L195 42L222 24M231 6V42m-4 -5l4 5 4 -5M227 11l4 -5 4 5"/></svg>
+      <p>Set RATE and SHAPE, then choose PITCH for vibrato, CUT for a filter sweep or PWM for a moving pulse. K4 sets DEPTH.</p>
+    </section>
+    <section>
+      <small>LFO ×2 · K1–4</small>
+      <h3>Chorus</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="Two drifting copies around a central voice"><path class="ghost" d="M6 24H234"/><path d="M6 16Q33 1 61 13T117 13T173 13T233 13M6 32Q33 47 61 35T117 35T173 35T233 35"/></svg>
+      <p>Two gently detuned copies move around the centre voice. Combine modes for width. Try MODE 1 alone for a subtle shimmer. All off bypasses it.</p>
+    </section>
+    <section>
+      <small>LFO ×3 · K1–4</small>
+      <h3>Phaser</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="Two moving dips in the frequency response"><path class="ghost" d="M6 10H69C90 10 76 41 94 41S98 10 119 10H165C186 10 172 41 190 41S194 10 215 10H234"/><path d="M6 10H35C56 10 42 41 60 41S64 10 85 10H131C152 10 138 41 156 41S160 10 181 10H234M65 24H84l-5 -4m5 4l-5 4M161 24H180l-5 -4m5 4l-5 4"/></svg>
+      <p>Sweeping notches give a hollow swirl. TYPE 45 has one notch, 90 has two. SCRIPT ON smooths the sweep. K4 sets AMOUNT.</p>
+    </section>
+    <section>
+      <small>LFO ×4 · K1–4</small>
+      <h3>Tremolo</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="The loudness of a sustained wave rises and falls"><path class="ghost" d="M6 22Q34 -14 62 22T118 22T174 22T230 22"/><path d="M6 24V10H45V39H82V10H119V39H156V10H193V39H231"/></svg>
+      <p>Pulse the volume with SINE, CHOP or SAW. HARMONIC alternates lows and highs. In TREMOLO mode hold REC for a burst of depth.</p>
+    </section>
+    <section>
+      <small>LFO ×5 · K1–4</small>
+      <h3>Rotary</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="Horn and drum orbit the centre at different rates"><ellipse cx="120" cy="24" rx="82" ry="19"/><ellipse class="fine" cx="120" cy="24" rx="48" ry="11"/><circle class="solid" cx="71" cy="9" r="4"/><circle class="solid" cx="150" cy="33" r="5"/><path d="M190 9l8 7 -10 1M71 30l2 -7 7 4"/><circle cx="120" cy="24" r="3"/></svg>
+      <p>The horn and bass drum spin at different speeds. Set BALANCE and AMOUNT. In ROTARY mode hold REC to ramp to the other speed.</p>
+    </section>
+    <section>
+      <small>FX ×1 · K1–4</small>
+      <h3>Echo</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="Each echo is quieter than the one before it"><path class="ghost" d="M5 42H235"/><path d="M10 42V5l8 37M49 42V12l8 30M88 42V20l8 22M127 42V26l8 16M166 42V32l8 10M205 42V37l8 5"/></svg>
+      <p>TIME spaces the repeats. REPEATS extends the tail. Lower TONE to darken each pass. Turn TIME while playing to bend the pitch.</p>
+    </section>
+    <section>
+      <small>FX + REC · THROW</small>
+      <h3>Delay throw</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="Echo peaks build while held and fade on release"><path class="ghost" d="M134 3V45M5 42H235"/><path d="M10 42V37l5 5M30 42V31l5 11M50 42V24l5 18M70 42V17l5 25M90 42V10l5 32M110 42V5l5 37M145 42V9l5 33M165 42V19l5 23M185 42V28l5 14M205 42V35l5 7M225 42V39l5 3"/></svg>
+      <p>Hold REC to push the echo into self-oscillation. On HOME, K3 sets repeats and K4 bends time. Release to let the surge fade.</p>
+    </section>
+    <section>
+      <small>FX ×2 · K1, K2, K4</small>
+      <h3>Hall reverb</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="An attack diffuses into a smooth decaying tail"><path d="M6 41V5M20 41Q30 5 54 11Q133 39 234 41"/><path class="fine" d="M24 41v-11M28 41v-14M32 41v-18M36 41v-22M40 41v-24M44 41v-26M48 41v-26M52 41v-25M56 41v-19M60 41v-16M64 41v-18M68 41v-20M72 41v-20M76 41v-20M80 41v-18M84 41v-16M88 41v-13M92 41v-10M96 41v-9M100 41v-10M104 41v-11M108 41v-11M112 41v-11M116 41v-10M120 41v-9M124 41v-7M128 41v-6M132 41v-5M136 41v-6M140 41v-6M144 41v-6M148 41v-6M152 41v-6M156 41v-5M160 41v-4M164 41v-3M168 41v-3M172 41v-4M176 41v-4M180 41v-4M184 41v-4M188 41v-3M192 41v-3M196 41v-3M200 41v-2M204 41v-2M208 41v-2M212 41v-3M216 41v-3M220 41v-2M224 41v-2M228 41v-2"/></svg>
+      <p>SIZE sets how long the room rings. AIR brightens the tail and adds movement. K4 blends the hall with the direct sound.</p>
+    </section>
+    <section>
+      <small>FX + REC · FREEZE</small>
+      <h3>Freeze</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="The hall stops fading during the hold and decays again after release"><path class="ghost" d="M49 3V44M164 3V44M49 17Q87 40 158 41"/><path d="M6 42L12 5Q26 12 49 17H164Q180 40 234 42M56 11H157"/></svg>
+      <p>Set HALL MIX above zero and below full. Play an interval, hold REC and play over the captured tail. Release to restore normal decay.</p>
+    </section>
+    <section>
+      <small>FX ×3 · K1</small>
+      <h3>Master filter</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="Opposite sweeps remove treble on the left or bass on the right"><path class="ghost" d="M119 5V43M6 39H107M131 39H234"/><path d="M6 10H45Q61 10 70 28T106 39M132 39Q159 39 168 20T197 10H234M42 25H16l6 -5m-6 5l6 5M195 25H221l-6 -5m6 5l-6 5"/></svg>
+      <p>Turn left to roll off highs or right to cut bass across the whole mix, including tails. Centre the knob to bypass.</p>
+    </section>
+    <section>
+      <small>FX ×3 · K2</small>
+      <h3>Master drive</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="A smooth saturation curve bends at both ends"><path class="ghost" d="M16 43L224 5M120 4V44"/><path d="M16 41C108 41 93 35 120 24S138 7 224 7"/></svg>
+      <p>Round off peaks and add harmonics to the full mix. Turn up slowly to hear the echo and hall thicken with the voice.</p>
+    </section>
+    <section>
+      <small>FX ×3 · K3–4</small>
+      <h3>Compression</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="The compressed peaks are closer in level than the dry peaks"><path class="ghost" d="M12 42V4M42 42V34M72 42V23M102 42V36M132 42V7M162 42V27M192 42V35M222 42V9"/><path d="M18 42V13M48 42V23M78 42V17M108 42V25M138 42V14M168 42V20M198 42V24M228 42V14" stroke-width="5"/></svg>
+      <p>COMP lifts quieter detail. Turn MIX toward dry to keep the attack, or toward compressed to bring the tails forward.</p>
+    </section>
+  </div>
+</div>
+<footer>Helios is GPL-3.0, built on Dinghy, Felucca and SLOOP; <a href="https://github.com/starmojo/Helios/issues">bugs and wishes</a>. Print double-sided on A4.</footer>
 </main>
 <script>
 const links = document.querySelectorAll("aside a");

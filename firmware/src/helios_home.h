@@ -144,6 +144,8 @@ static void home_picture(uint32_t home, uint32_t hold, int32_t g, int32_t level,
     uint32_t red = sun.red >> 8, i;
     uint16_t gold = mix565(hold ? C_GILT : C_GOLD, C_FURY, red);
     uint16_t hi = mix565(C_GILT, C_EMBER, red);
+    uint16_t dim = cv_fx_throw ? RGB(160, 0, 0) : C_BRONZE;
+    if (cv_fx_throw) gold = hi = C_THROW;
     int32_t lake = home == HOME_HORIZON;
     int32_t r = lake ? 30 + g / 64 : 18 + g * 3 / 256;
     if (home == HOME_EVENT) { home_event(cy, g, level, gold, hi); return; }
@@ -153,20 +155,20 @@ static void home_picture(uint32_t home, uint32_t hold, int32_t g, int32_t level,
         int32_t start = lake ? r + 5 : r + 3;
         if (lake) len += (int32_t)(hash32(i) % 12u);
         cv_line(SUN_X + cs(ph, start), cy - sn(ph, start),
-                SUN_X + cs(ph, start + len), cy - sn(ph, start + len), i % 4 ? C_BRONZE : gold);
+                SUN_X + cs(ph, start + len), cy - sn(ph, start + len), i % 4 ? dim : gold);
     }
     if (lake) {
         for (i = 0; i < 3; i++)
-            ellipse(SUN_X, cy, r + 5 + i * 4, r + 5 + i * 4, C_BRONZE, 1, 0);
+            ellipse(SUN_X, cy, r + 5 + i * 4, r + 5 + i * 4, dim, 1, 0);
         sun_disc(SUN_X, cy, r, hold, red, 0);
         home_lake(gold, hi, g);
         for (i = 0; i < 2; i++)
             home_planet(i, (i ? 187 : 53) + cs(sun.orbit[i], 10), 42 + sn(sun.orbit[i], 8), level);
     } else {
-        ellipse(SUN_X, cy, 43, 43, C_BRONZE, 0, 0);
+        ellipse(SUN_X, cy, 43, 43, dim, 0, 0);
         for (i = 0; i < 64; i++) {
             uint32_t ph = i * 67108864u;
-            cv_line(SUN_X + cs(ph, 39), cy + sn(ph, 39), SUN_X + cs(ph, 42), cy + sn(ph, 42), i % 4 ? C_BRONZE : gold);
+            cv_line(SUN_X + cs(ph, 39), cy + sn(ph, 39), SUN_X + cs(ph, 42), cy + sn(ph, 42), i % 4 ? dim : gold);
         }
         sun_disc(SUN_X, cy, r, hold, red, 1);
         for (i = 0; i < 2; i++) home_scope(i, g, gold);

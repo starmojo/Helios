@@ -12,14 +12,14 @@
  *   OCT- OCT+  the octave on release (+-3, kept in flash); both together: SCALE GUIDE (the SMK-37: the octave to 0)
  *   PLAY       HOLD: released notes keep sounding; off lets go of what no key or pedal holds (the PLAY LED); on the
  *              sequencer's page, start / stop
- *   REC        DELAY THROW while held: the echo's send and feedback open (the REC LED)
+ *   REC        FX + REC selects throw, tremolo, rotary or hall freeze. FX + PLAY taps tempo.
  *   SEQ        the step sequencer's page (TEMPO, STEPS, GATE, RATE), again: back; there PLAY starts / stops it
  *   ARP        the arpeggiator on and its page (MODE, RATE, OCTAVES, GATE); on its page, ARP off again
  *   HOME GLO   the pages: HOME the sun, GLO the settings (GLOBAL, BACKLIGHT, OUTPUT)
  *   FX         ECHO, HALL REVERB, MASTER (the DJ filter and the compressor), a page a press (SELECT too)
  *   ENV        AMP ENVELOPE, FILTER ENVELOPE, FILTER MOD
  *   LFO        LFO (rate, shape, target, depth), CHORUS, PHASER, TREMOLO, ROTARY
- *   EDIT       OSCILLATORS, CHARACTER, GLIDE NOISE, HARMONICS (the drive stage, SYNC), SUB OSC
+ *   EDIT       OSCILLATORS, CHARACTER, GLIDE NOISE, HARMONICS (the drive stage, SYNC), SUB OSC, FEEDBACK
  *   MASTER     the volume (platform.c); MIDI CC 7 too
  *   MIDI in    notes from USB or the TRS jack into the same held notes as the keys, with velocity; pitch bend (+-2),
  *              the mod wheel (vibrato), the sustain pedal, all notes off; CC 74 cutoff, 71 resonance, 5 glide; a MIDI
@@ -382,7 +382,7 @@ static void host_trace_osc(void)                /* each change of the oscillator
 #define NPRE 32u                                /* presets in the bank (blob 0) */
 #define SET_VER 10u
 /* 3 added the lights (bright 0..100 %, area: LIGHT_*) and the scale guide (on, root 0..11, mode: SCALE_MASK);
- * 4 the preset last loaded or saved (0..NPRE-1); 5 what REC does while held (0 the echo's throw, 1 the tremolo, 2 the rotary's other speed);
+ * 4 the preset last loaded or saved (0..NPRE-1); 5 what REC does while held (0 the echo's throw, 1 the tremolo, 2 rotary, 3 freeze);
  * 6 the arpeggiator's MODE, RATE, OCTAVES (1..4), GATE (1..100 %); 7 the OUTPUT (0 stereo, 1 mono); 8 MASTER's FILTER
  * (0..127, 64 off) and COMP (0..127, 0 off); 9 MASTER's DRIVE (0..127, 0 off) and the compressor's MIX (0..127, 127 all
  * compressed). 10 adds the HOME picture. click and link: reserved (the click and VIBE LINK are gone) */
@@ -430,7 +430,7 @@ static void set_check(void)
     if (set.root > 11u) set.root = 0;
     if (set.mode > 10u) set.mode = 0;
     if (set.preset >= NPRE) set.preset = 0;
-    if (set.rec > 2u) set.rec = 0;
+    if (set.rec > 3u) set.rec = 0;
     if (set.arp_mode >= ARP_NMODE) set.arp_mode = ARP_UP;
     if (set.arp_rate >= ARP_NRATE) set.arp_rate = 3;
     if (set.arp_oct < 1u || set.arp_oct > 4u) set.arp_oct = 1;
@@ -579,12 +579,12 @@ static const char *const FOOT_NAME[4] = {"32'", "16'", "8'", "4'"};
 
 /* the pages: HOME, GLOBAL, then each mode's first and second (its button again, or SELECT, goes between them) */
 enum { PG_HOME, PG_GLO, PG_ECHO, PG_HALL, PG_MAST, PG_AENV, PG_FENV, PG_DEPTH, PG_LFO, PG_CHO, PG_PHS, PG_TREM, PG_ROT,
-       PG_OSC, PG_CHAR, PG_GLIDE, PG_HARM, PG_SUB, PG_LIGHTS, PG_SCALE, PG_NAME, PG_ARP, PG_OUT, PG_SEQ, NPG };   /* (GLO's: GLOBAL, LIGHTS,
+       PG_OSC, PG_CHAR, PG_GLIDE, PG_HARM, PG_SUB, PG_FEEDBACK, PG_LIGHTS, PG_SCALE, PG_NAME, PG_ARP, PG_OUT, PG_SEQ, NPG };   /* (GLO's: GLOBAL, LIGHTS,
                                                  * OUTPUT; LIGHTS and SCALE the FM-1's only; NAME: SAVE's; ARP: the arpeggiator's, the ARP button; SEQ: the sequencer's) */
-/* the modes: FX (ECHO, HALL, MASTER), ENV (AMP, FILTER, FILTER MOD), LFO (LFO, CHORUS, PHASER, TREMOLO, ROTARY), EDIT (OSC, CHARACTER, GLIDE, HARMONICS, SUB OSC) */
-#define MODE_PAGE(p) ((p) >= PG_ECHO && (p) <= PG_SUB)
+/* the modes: FX (ECHO, HALL, MASTER), ENV (AMP, FILTER, FILTER MOD), LFO (LFO, CHORUS, PHASER, TREMOLO, ROTARY), EDIT (OSC, CHARACTER, GLIDE, HARMONICS, SUB OSC, FEEDBACK) */
+#define MODE_PAGE(p) ((p) >= PG_ECHO && (p) <= PG_FEEDBACK)
 static uint32_t mode_first(uint32_t p) { return p >= PG_OSC ? PG_OSC : p >= PG_LFO ? PG_LFO : p >= PG_AENV ? PG_AENV : PG_ECHO; }
-static uint32_t mode_last(uint32_t p) { return p >= PG_OSC ? PG_SUB : p >= PG_LFO ? PG_ROT : p >= PG_AENV ? PG_DEPTH : PG_MAST; }
+static uint32_t mode_last(uint32_t p) { return p >= PG_OSC ? PG_FEEDBACK : p >= PG_LFO ? PG_ROT : p >= PG_AENV ? PG_DEPTH : PG_MAST; }
 static uint32_t mode_press(uint32_t page, uint32_t first)   /* a mode's button: its first page, again the next, round */
 {
     if (MODE_PAGE(page) && mode_first(page) == first) return page == mode_last(page) ? first : page + 1u;
@@ -632,6 +632,7 @@ static const uint8_t KP[NPG][4] = {
     [PG_ROT] = {CP_ROT_SPEED, CP_ROT_BAL, CP_ROT_DRIVE, CP_ROT_AMT},   /* (one page, the author) */
     [PG_OSC] = {CP_O1_WAVE, CP_O2_WAVE, KV_PW, CP_MIX}, [PG_GLIDE] = {CP_GLIDE, CP_GLIDE2, CP_NOISE_TYPE, CP_NOISE},
     [PG_SUB] = {CP_SUB, NCP, NCP, NCP},
+    [PG_FEEDBACK] = {CP_FEEDBACK, NCP, NCP, NCP},
     [PG_HARM] = {CP_DRIVE, CP_BIAS, CP_SYNC, CP_FFM},   /* (where the oscillators meet: the drive stage,
                                                  * docs/research/nonlinear-interaction.md; SYNC here since the SEQ
                                                  * button became the sequencer, the author) */
@@ -649,7 +650,7 @@ static uint32_t home_q;                         /* (main loop) the quick panel's
 /* the pages' names on the strip, in words (the author: friendlier than ENV  AMP) */
 static const char *const PAGE_NAME[NPG] = {"HOME", "GLOBAL", "ECHO", "HALL REVERB", "MASTER", "AMP ENVELOPE", "FILTER ENVELOPE",
                                            "FILTER MOD", "LFO", "CHORUS", "PHASER", "TREMOLO", "ROTARY", "OSCILLATORS", "CHARACTER",
-                                           "GLIDE NOISE", "HARMONICS", "SUB OSC", "BACKLIGHT", "SCALE GUIDE", "SAVE AND NAME", "ARPEGGIATOR", "OUTPUT",
+                                           "GLIDE NOISE", "HARMONICS", "SUB OSC", "FEEDBACK", "BACKLIGHT", "SCALE GUIDE", "SAVE AND NAME", "ARPEGGIATOR", "OUTPUT",
                                            "SEQUENCER"};
 static const char *const ARP_MODE_NAME[ARP_NMODE] = {"UP", "DOWN", "UP+DN", "RANDOM", "PLAYED"};   /* (Meldream's) */
 static const char *const ARP_RATE_NAME[ARP_NRATE] = {"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
@@ -752,7 +753,7 @@ static uint32_t pre_max(uint32_t q)             /* a stored byte's top (above it
 }
 static uint32_t pre_val(const pre_t *r, uint32_t q)
 {
-    if (q == CP_SUB) {  /* old PULL values 0..127 and blank 255 mean off */
+    if (q == CP_SUB || q == CP_FEEDBACK) {  /* old PULL and chorus values 0..127 and blank 255 mean off */
         uint32_t b = r->v[q];
         return b >= 128 && b < 255 ? b - 127 : 0;
     }
@@ -768,6 +769,7 @@ static void pre_store(pre_t *r, const cv_patch_t *c)
     memset(r->v, 0xFF, sizeof r->v);
     memcpy(r->v, c->v, NCP);
     r->v[CP_SUB] = c->v[CP_SUB] ? (uint8_t)(127 + c->v[CP_SUB]) : 0;
+    r->v[CP_FEEDBACK] = c->v[CP_FEEDBACK] ? (uint8_t)(127 + c->v[CP_FEEDBACK]) : 0;
     r->v[CP_GLIDE2] = (uint8_t)(c->v[CP_GLIDE2] + 1u);
     memcpy(r->name, c->name, sizeof c->name);
     if (!r->name[0]) memcpy(r->name, "HeliOS", 7);   /* (a name: an empty one means an empty preset) */
@@ -992,7 +994,7 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t
         else put(put_u(put(s, v < 64u ? "LP " : "HP "), hz / 1000u), "K");
         return;
     }
-    if (q == KV_MCOMP || q == KV_MDRIVE) { if (v) put(put_u(s, (v * 100u + 63u) / 127u), "%"); else put(s, "OFF"); return; }
+    if (q == KV_MCOMP || q == KV_MDRIVE || q == CP_FEEDBACK) { if (v) put(put_u(s, (v * 100u + 63u) / 127u), "%"); else put(s, "OFF"); return; }
     if (q == KV_MMIX) { put(put_u(s, (v * 100u + 63u) / 127u), "%"); return; }
     if (q == KV_BEND) { put_bend(s, v); return; }
     if (q >= NCP) { *at = 0; return; }
@@ -1091,6 +1093,7 @@ static void stage_overlay(uint32_t foot_lit)
     if (cv_seq.on) w = mark(w, "SEQ");
     if (cv_fx_throw) w = mark(w, "THROW");
     if (cv_trm_throw) w = mark(w, "TREM");
+    if (cv_freeze) w = mark(w, "FREEZE");
     if (cv_rot_throw) w = mark(w, rot_fast(cv_live.v) ? "FAST" : "SLOW");
     if (knob_bend != 64u) {                     /* PITCH stays where it was turned: said, so it is not forgotten */
         put_bend(put(s, "PITCH "), knob_bend);
@@ -2048,6 +2051,54 @@ static void stage_osc(void)
         }
     }
 }
+/* Solar prominence: K1 lifts the field lines. The return animates the fine rays. */
+static void stage_feedback(void)
+{
+    uint32_t pos = cv_return_pos, phase = fm1_ms * 858993u;
+    int32_t amount = cv_live.v[CP_FEEDBACK], live = amount && !cv_quiet();
+    uint16_t light[17];
+    for (int i = 0; i <= 16; i++)
+        light[i] = i < 10 ? mix565(C_GROUND, C_GOLD, i * 3 / 2) : mix565(C_GOLD, C_GILT, (i - 10) * 8 / 3);
+    for (uint32_t i = 0; i < 72; i++) {
+        uint32_t h = hash32(i + 1);
+        cv_pset(14 + h % 212, 26 + (h >> 8) % 80, light[1 + (h >> 18) % 4]);
+    }
+    star(40, 54, 4, 0, C_BRONZE);
+    star(204, 70, 3, 0, C_BRONZE);
+    for (int i = 0; i < 97; i++) {
+        int32_t x = 10 + i * 23 / 10, z = x - 120, y = 115 + z * z / 370;
+        uint32_t h = hash32(i);
+        int32_t sample = live ? cv_return[(pos + i - 97u) & 127u] : 0;
+        int32_t len = 4 + (h & 15u) + ((sample < 0 ? -sample : sample) >> 11);
+        cv_line(x, y, x + z * len / 180, y - len, light[2 + (h >> 8) % 5]);
+    }
+    for (int k = 0; k < 15; k++) {
+        int32_t w = 24 + 3 * k, height = 12 + (20 + 61 * amount / 127) * (7 + k) / 21;
+        int32_t base = 114 + w * w / 370, px = 117 - w, py = base;
+        for (uint32_t j = 1; j <= 128; j++) {
+            uint32_t q = j << 24;
+            int32_t x = 117 - cs(q, w) + sn(q, 15 + k / 2 + sn(2u * q + phase, 5));
+            int32_t y = base - sn(q, height + sn(3u * q + phase + k * 190000000u, 3));
+            uint32_t trail = (phase - 2u * q - k * 330000000u) >> 27;
+            int32_t glow = live && trail < 6 ? 6 - (int32_t)trail : 0;
+            int32_t shade = 2 + k * amount / 300 + (k % 3 == 0 ? 3 : 0);
+            cv_line(px, py, x, y, light[shade + glow]);
+            px = x; py = y;
+        }
+    }
+    /* A bright limb with granulation fading towards the bottom of the display. */
+    for (int x = 8; x < 232; x++) {
+        int z = x - 120, y = 115 + z * z / 370;
+        cv_line(x, y, x, y + 1, C_GILT);
+        uint32_t noise = hash32(x);
+        for (int j = 2; j < 166 - y; j += 2) {
+            noise = noise * 1664525u + 1013904223u;
+            cv_pset(x, y + j + (noise & 1u), light[(noise >> 28) * 16 / (24 + j * 2)]);
+        }
+    }
+    star(78, 119, 5, 0, light[5 + amount / 12]);
+    star(159, 119, 5, 0, light[5 + amount / 12]);
+}
 /* SUB OSC: the parent reference spans two periods of a sine for one sub cycle. */
 static void stage_sub(void)
 {
@@ -2537,6 +2588,7 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
     case PG_GLIDE: stage_glide(); break;
     case PG_HARM: stage_harm(); break;
     case PG_SUB: stage_sub(); break;
+    case PG_FEEDBACK: stage_feedback(); break;
     case PG_NAME: stage_name(); break;
     case PG_ARP: stage_arp(); break;
     case PG_SEQ: stage_seq(); break;
@@ -2568,7 +2620,7 @@ static void draw_strip(uint32_t page, uint32_t browse, uint32_t cpu_show)
         {"RATE", "SHAPE", "HARMONIC", "DEPTH"}, {"SPEED", "BALANCE", "DRIVE", "AMOUNT"},
         {"WAVE 1", "WAVE 2", "WIDTH", "BLEND"}, {"FILTER", "X-MOD", "VINTAGE", "DETUNE"},
         {"GLIDE1", "GLIDE2", "COLOR", "NOISE"},
-        {"DRIVE", "BIAS", "SYNC", "FILT FM"}, {"LEVEL", "", "", ""}, {"BRIGHT", "AREA", "", ""}, {"GUIDE", "ROOT", "MODE", ""}, {"PLACE", "LETTER", "SLOT", ""},
+        {"DRIVE", "BIAS", "SYNC", "FILT FM"}, {"LEVEL", "", "", ""}, {"AMOUNT", "", "", ""}, {"BRIGHT", "AREA", "", ""}, {"GUIDE", "ROOT", "MODE", ""}, {"PLACE", "LETTER", "SLOT", ""},
         {"MODE", "RATE", "OCTAVES", "GATE"}, {"OUTPUT", "", "", ""}, {"TEMPO", "STEPS", "GATE", "RATE"}};
     char v[4][10];
     uint32_t at[4], top[4], k;
@@ -2804,7 +2856,23 @@ static void app_loop(void)
     if ((selecting && !sel_cancelled) != browse) { browse ^= 1u; full = 1; }
     if (msg_t && (int32_t)(fm1_ms - msg_t) > 1500) { msg_t = 0; full = 1; }
 
-    if (b & (1u << BTN_PLAY)) {             /* HOLD; on the sequencer's page, start / stop it (the author: it starts
+    static uint32_t tap_ms, tap_pulse;
+    uint32_t fx_down = (fm1_in.buttons >> BTN_FX) & 1u;
+    if ((b & (1u << BTN_PLAY)) && fx_down) {
+        fx_used = 1;
+        if (clk_ext()) say("EXT CLOCK", NPRE);
+        else {
+            tap_ms = fm1_ms;
+            tap_pulse = 0;
+            if (clock_tap()) {
+                char label[16];
+                set.tempo = (uint8_t)clk_tempo;
+                set_dirty();
+                put(put_u(put(label, "TAP "), set.tempo), " BPM");
+                say(label, NPRE);
+            } else say("TAP ...", NPRE);
+        }
+    } else if (b & (1u << BTN_PLAY)) {      /* HOLD; on the sequencer's page, start / stop it (the author: it starts
                                              * only there) */
         if (page == PG_SEQ) {
             if (cv_seq.on) seq_halt(); else seq_go();
@@ -2838,17 +2906,17 @@ static void app_loop(void)
         seq_cur = 0; seq_dirty = 1; t_change = fm1_ms;
         say("SEQ CLEARED", NPRE);
     }
-    if (b & (1u << BTN_REC) && fm1_in.buttons >> BTN_FX & 1u) {   /* FX + REC: what REC does, the echo's throw
-                                                 * or the tremolo (kept); nothing thrown until REC is let go, and FX
-                                                 * then turns no page (the author: FX + REC, not SEL + REC) */
-        set.rec = set.rec < 2u ? set.rec + 1u : 0u; rec_set = 1; fx_used = 1; dirty = 1; t_change = fm1_ms;
-        say(set.rec == 2u ? "REC  ROTARY" : set.rec ? "REC  TREMOLO" : "REC  ECHO THROW", NPRE);
+    if ((b & (1u << BTN_REC)) && fx_down) {   /* FX + REC selects the next gesture without firing it. */
+        set.rec = set.rec < 3u ? set.rec + 1u : 0u; rec_set = 1; fx_used = 1; dirty = 1; t_change = fm1_ms;
+        say(set.rec == 3u ? "REC  FREEZE" : set.rec == 2u ? "REC  ROTARY" : set.rec ? "REC  TREMOLO" : "REC  ECHO THROW", NPRE);
     }
     if (!(fm1_in.buttons >> BTN_REC & 1u)) rec_set = 0;
     rec = (fm1_in.buttons >> BTN_REC & 1u) && !rec_set;
     cv_fx_throw = rec && !set.rec;
     cv_trm_throw = rec && set.rec == 1u;
     cv_rot_throw = rec && set.rec == 2u;
+    cv_freeze = rec && set.rec == 3u;
+    if (cv_freeze && !cv_live.v[CP_REV_MIX] && (b & (1u << BTN_REC))) say("HALL MIX OFF", NPRE);
     cv_mono = set.out;
 #if BOARD_SMK37
     if (b & (1u << BTN_GLO)) page = page == PG_GLO || page == PG_OUT ? PG_HOME : PG_GLO;
@@ -2985,8 +3053,13 @@ static void app_loop(void)
     fm1_led_key(BTN_LFO, MODE_PAGE(page) && mode_first(page) == PG_LFO);
     fm1_led_key(BTN_EDIT, MODE_PAGE(page) && mode_first(page) == PG_OSC);
     fm1_led_key(BTN_SAVE, page == PG_NAME);
-    fm1_led_key(BTN_PLAY, page == PG_SEQ ? cv_seq.on : hold);   /* (the sequencer's page: it plays) */
-    fm1_led_key(BTN_REC, cv_fx_throw || cv_trm_throw || cv_rot_throw);
+    if (fx_down && !clk_ext()) {
+        uint32_t pulse = (fm1_ms - tap_ms) % (60000u / set.tempo) < 85u;
+        if (pulse && !tap_pulse) sun.flare[0] = fm1_ms | 1u;
+        tap_pulse = pulse;
+        fm1_led_key(BTN_PLAY, pulse);
+    } else fm1_led_key(BTN_PLAY, page == PG_SEQ ? cv_seq.on : hold);
+    fm1_led_key(BTN_REC, rec);
     fm1_led_key(BTN_SEQ, cv_seq.on);
     fm1_led_key(BTN_ARP, cv_arp.on);
 #if BOARD_SMK37
@@ -3014,7 +3087,7 @@ static void app_loop(void)
     {
         uint8_t now[22] = {(uint8_t)page, 0, 0, 0, 0, (uint8_t)home_q, set.home, set.ch, set.tempo,
                            (uint8_t)(set.sync_int | clk_ext() << 2 | set.out << 3), (uint8_t)midi_src, (uint8_t)(1u + cv_live.v[CP_LFO_DEST]),
-                           set.bright, set.area, set.scale, (uint8_t)(set.root | set.mode << 4), (uint8_t)((msg_t != 0u) | (cv_fx_throw | cv_trm_throw | cv_rot_throw) << 1),
+                           set.bright, set.area, set.scale, (uint8_t)(set.root | set.mode << 4), (uint8_t)((msg_t != 0u) | rec << 1),
                            (uint8_t)name_pos, (uint8_t)name_to, (uint8_t)name_ch(name_pos), (uint8_t)(page == PG_GLO ? cpu_show >> 3 : 0u),
                            GLO_PAGE(page) ? msg_revision : 0};
         for (k = 0; k < 4u; k++)                /* the values the K's show on this page */

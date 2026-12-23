@@ -26,7 +26,8 @@ int main(void)
     record.v[CP_SUB] = 255;
     assert(pre_val(&record, CP_SUB) == 0);
     assert(mode_press(PG_HARM, PG_OSC) == PG_SUB);
-    assert(mode_press(PG_SUB, PG_OSC) == PG_OSC);
+    assert(mode_press(PG_SUB, PG_OSC) == PG_FEEDBACK);
+    assert(mode_press(PG_FEEDBACK, PG_OSC) == PG_OSC);
     assert(kparam(PG_SUB, 0) == CP_SUB);
 
     for (wave = CW_SINE; wave <= CW_TRI; wave++) {
