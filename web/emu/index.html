@@ -20,7 +20,7 @@ details { max-width: 780px; }
 .intro { color: var(--muted); margin: .4rem 0 1.4rem; max-width: 46rem; }
 .device { position: relative; width: 100%; aspect-ratio: 1000 / 640; user-select: none; -webkit-user-select: none; touch-action: none; }
 .device svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.device canvas { position: absolute; left: 30%; top: 7.1875%; width: 23.6%; height: 36.875%; image-rendering: pixelated; background: #0a0907; border-radius: 3px; pointer-events: none; }
+.device canvas { position: absolute; left: 30%; top: 7.1875%; width: 23.6%; height: 36.875%; image-rendering: pixelated; background: #0a0907; border-radius: 3px; cursor: ns-resize; }   /* (the wheel over it browses the presets) */
 .ctl { cursor: pointer; }
 .knob { cursor: ns-resize; }
 .face { transition: fill .05s; }
@@ -315,12 +315,12 @@ function wheelSelRelease() {
   buttonSet("SEL", false);
 }
 screenEl.addEventListener("wheel", (e) => {
-  e.preventDefault();
+  e.preventDefault();                           // (down the list as the page would scroll)
   if (!node) return;
   if (!buttons.SEL.down) wheelSel = -1;          // (ours to let go; SEL already held by the user stays theirs)
-  if (wheelSel === null) { turn("PRESETS", e.deltaY < 0 ? 1 : -1); return; }
+  if (wheelSel === null) { turn("PRESETS", e.deltaY > 0 ? 1 : -1); return; }
   buttonSet("SEL", true);
-  turn("PRESETS", e.deltaY < 0 ? 1 : -1);
+  turn("PRESETS", e.deltaY > 0 ? 1 : -1);
   clearTimeout(wheelSel);
   wheelSel = setTimeout(wheelSelRelease, 1500);
 }, { passive: false });
