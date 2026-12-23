@@ -7,14 +7,16 @@
 <meta name="description" content="Helios, a paraphonic synth for the M-VAVE FM-1, running in the browser: the same code as the FM-1, compiled to WebAssembly.">
 <!-- SPDX-License-Identifier: GPL-3.0-only. The panel, the input handling and the worklet protocol are Meldream's
      web/emu/index.html (starmojo/meldream), restyled in Helios's gold-on-black palette and mapped to its controls. -->
+<link rel="stylesheet" href="orbit.css">
 <style>
-:root { --ground: #0a0907; --ink: #ece3cc; --muted: #b3a682; --rule: #3a3020; --card: #15120c; --accent: #d4af37; color-scheme: dark; }
-* { box-sizing: border-box; }
-body { background: var(--ground); color: var(--ink); margin: 0; padding: 24px 16px 48px;
-       font: 400 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 1060px; margin: 0 auto; }
-a { color: var(--accent); }
-h1 { margin: 0; font-size: 2.4rem; line-height: 1.1; letter-spacing: .18em; color: var(--accent); font-weight: 500; }
+header { text-align: center; padding: 18px 0; }
+h1 { font-size: clamp(42px, 5vw, 76px); letter-spacing: .15em; }
+.rig { width: min(100%, max(740px, 94vh), 960px); margin: auto; }
+.device { filter: drop-shadow(0 20px 24px #0007); }
+.start::before { content: ""; position: absolute; left: 32%; top: 10%; width: 19.6%; aspect-ratio: 1; background: url(logo.png) center / contain no-repeat; }
+aside { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-evenly; border-block: 1px solid var(--rule); padding: 17px 0; margin-top: 22px; }
+summary { cursor: pointer; margin: 24px 0; }
+details { max-width: 780px; }
 .intro { color: var(--muted); margin: .4rem 0 1.4rem; max-width: 46rem; }
 .device { position: relative; width: 100%; aspect-ratio: 1000 / 640; user-select: none; -webkit-user-select: none; touch-action: none; }
 .device svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -33,33 +35,40 @@ h1 { margin: 0; font-size: 2.4rem; line-height: 1.1; letter-spacing: .18em; colo
 .fn.hold { font-weight: 400; fill: #b3a682; }
 .fn.dim { fill: #8f8466; font-weight: 400; }
 .cap { fill: #d6d0c0; font: 600 15px system-ui, sans-serif; letter-spacing: .05em; pointer-events: none; }
-.start { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10, 9, 7, .55); border-radius: 4.4% / 6.9%; }
+.start { position: absolute; inset: 0; display: grid; place-items: center;  border-radius: 4.4% / 6.9%; }
 .start[hidden] { display: none; }
-.start button { font: 600 1.25rem system-ui, sans-serif; padding: .7em 1.7em; border: 0; border-radius: 999px; background: #d4af37; color: #1a1406; cursor: pointer; }
+.start button { font: 600 clamp(12px, 1.15vw, 18px) system-ui, sans-serif; padding: .7em 1.7em; border: 0; border-radius: 999px; background: var(--accent); box-shadow: 0 6px 24px #0009; color: #1a1406; cursor: pointer; }
 .start button:disabled { opacity: .6; cursor: progress; }
 .bar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-top: .9rem; color: var(--muted); font-size: .92rem; }
 .bar button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--rule); border-radius: 8px; padding: .3em .8em; cursor: pointer; }
 .bar .grow { flex: 1; }
-.help { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem 2rem; margin-top: 1.4rem; }
+.help { display: grid; gap: 1.5rem; }
 .help h2 { font-size: 1.05rem; margin: 0 0 .3rem; color: var(--accent); font-weight: 500; letter-spacing: .06em; }
 .help ul { margin: 0; padding-left: 1.1rem; color: var(--muted); }
 .help li { margin: .15rem 0; }
 .help b { color: var(--ink); }
-kbd { font: 600 .82em ui-monospace, Menlo, monospace; background: var(--card); border: 1px solid var(--rule); border-radius: 4px; padding: 0 .3em; color: var(--ink); }
 footer { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: .9rem; }
 </style>
 </head>
 <body>
+<nav aria-label="Helios">
+  <strong>✺ HELIOS</strong>
+  <div>
+    <a href="../emu/" aria-current="page">Emulator</a>
+    <a href="../cheat/">Shortcuts</a>
+  </div>
+</nav>
 <main>
 <header>
+  <small>FM–1 &nbsp; / &nbsp; Paraphonic synth</small>
   <h1>HELIOS</h1>
-  <p class="intro">An emulator of Helios, a paraphonic synth for the M-VAVE FM-1: the same firmware code, compiled for the browser. The sound and the screen come from the code that runs on the FM-1; the timing does not (the browser is not the chip).</p>
 </header>
 
+<div class="rig">
 <div class="device" id="device">
   <svg id="panel" viewBox="0 0 1000 640" role="application" aria-label="FM-1"></svg>
   <canvas id="screen" width="240" height="240" aria-label="FM-1 screen"></canvas>
-  <div class="start" id="start"><button id="go">Switch on</button></div>
+  <div class="start" id="start"><button id="go">⏻ &nbsp; Switch on</button></div>
 </div>
 
 <div class="bar">
@@ -70,6 +79,16 @@ footer { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--rule
   <button id="reset" type="button">Factory settings</button>
 </div>
 
+</div>
+<aside aria-label="Keyboard shortcuts">
+  <a href="../cheat/#scale"><kbd>← + →</kbd> Scale guide</a>
+  <a href="../cheat/#preset"><kbd>Shift + ↑</kbd> Load a preset</a>
+  <a href="../cheat/#throw"><kbd>Enter</kbd> Delay throw</a>
+  <a href="../cheat/#arp"><kbd>9</kbd> Arpeggiator</a>
+</aside>
+<details>
+  <summary>Playing guide</summary>
+  <p class="intro">An emulator of Helios, a paraphonic synth for the M-VAVE FM-1: the same firmware code, compiled for the browser. The sound and the screen come from the code that runs on the FM-1; the timing does not (the browser is not the chip).</p>
 <section class="help">
   <div>
     <h2>Playing</h2>
@@ -110,6 +129,7 @@ footer { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--rule
     </ul>
   </div>
 </section>
+</details>
 
 <footer>
   <p>Every control on one page: <a href="../cheat/">the cheat sheet</a>. Bugs and wishes: <a href="https://github.com/starmojo/Helios/issues">issues</a>.</p>
@@ -318,6 +338,7 @@ const KEYMAP = {
 const KEYBTN = { Space: "PLAY", Enter: "REC", Escape: "HOME", Digit9: "ARP", Digit0: "SEQ", Digit2: "GLO",
                  ArrowLeft: "OCT-", ArrowRight: "OCT+", ShiftLeft: "SEL", ShiftRight: "SEL", KeyP: "SAVE" };
 window.addEventListener("keydown", (e) => {
+  if (e.target.closest?.("summary, a, button") && ["Enter", "Space"].includes(e.code)) return;
   if (e.metaKey || e.ctrlKey || e.altKey || !node) return;
   if (e.code in KEYMAP) { if (!e.repeat) keyHold(KEYMAP[e.code], e.code, true); e.preventDefault(); }
   else if (e.code in KEYBTN) { if (!e.repeat) buttonSet(KEYBTN[e.code], true); e.preventDefault(); }

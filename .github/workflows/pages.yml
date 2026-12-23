@@ -34,7 +34,8 @@ jobs:
           ZIG="python -m ziglang" APP_VER="$(git rev-parse --short HEAD)" sh web/emu/build.sh
           mkdir -p _site/emu _site/cheat
           cp build/emu/index.html build/emu/worklet.js build/emu/helios.wasm _site/emu/
-          cp web/cheat/index.html _site/cheat/
+          cp build/emu/orbit.css build/emu/orbit.svg build/emu/logo.png _site/emu/
+          cp -R web/cheat/index.html web/cheat/clips _site/cheat/
           printf '<!doctype html><meta charset="utf-8"><title>Helios</title><meta http-equiv="refresh" content="0; url=emu/"><a href="emu/">Helios in the browser</a>\n' > _site/index.html
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa   # v3.0.1
         with:
