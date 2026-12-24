@@ -7,7 +7,7 @@
 # one note: C4, its flare going out
 500 keys 0x80
 700 shot
-# two notes gliding apart (CC 5: glide), C4 + C5: the planets apart
+# two notes gliding apart (CC 5: glide), C4 + C5: the comets apart
 1000 midi 0xB0 5 60
 1100 keys 0x80080
 1300 shot
@@ -30,7 +30,7 @@
 2700 btnup 13
 2800 btn 12
 2900 shot
-# footages: OSC1 4', OSC2 32' (the overlay glows, the planets change orbits)
+# footages: OSC1 4', OSC2 32' (the overlay glows, the comets change orbits)
 3000 enc 6 1
 3010 enc 1 -1
 3100 shot
@@ -40,7 +40,7 @@
 # GLOBAL
 3600 btn 7
 4200 shot
-# HOME, MIX up to OSC2 alone: OSC1's planet dim; resonance up: longer rays (a saw: OSC2 to SAW on EDIT below)
+# HOME, MIX up to OSC2 alone: OSC1's comet dim; resonance up: longer rays (a saw: OSC2 to SAW on EDIT below)
 4300 btn 8
 4400 enc 4 60
 4450 enc 3 60
@@ -73,13 +73,13 @@
 6400 btn 6
 6450 enc 3 40
 6500 shot
-# HOME again: two saws (flames, ringed planets), SYNC on
+# HOME again: two saws (flames, fanned tails), SYNC on
 6600 btn 8
 6700 keys 0x80
 6900 shot
 7000 keys 0
 # LFO twice: the chorus, button 4; again: the phaser, AMOUNT 90; HOME, MIX back to both, OSC1 a pulse: the stars, a
-# half-lit planet
+# half-lit comet
 7100 btn 5
 7110 btn 5
 7120 enc 5 1
@@ -174,4 +174,32 @@
 13480 btn 8
 13820 shot
 13900 keys 0
-14000 end
+15400 end
+# SUB FEEDBACK, EDIT's fifth page: as it opens, then SUB up, then FEEDBACK up, then TRIG to MULTI
+13860 btn 6
+13880 btn 6
+13900 btn 6
+13920 btn 6
+13940 btn 6
+14040 shot
+14060 enc 2 100
+14160 shot
+14180 enc 3 100
+14300 shot
+14320 enc 4 1
+14420 shot
+# HOME back to ORIGINAL, OSC1 to TRI and OSC2 to SINE, the filter open, a note: the wedge and the winding comets
+14440 btn 7
+14460 enc 5 -3
+14480 btn 8
+14500 btn 6
+14520 enc 2 1
+14530 enc 2 1
+14540 enc 2 1
+14550 enc 3 1
+14560 enc 3 1
+14570 enc 3 1
+14600 btn 8
+14620 enc 2 90
+14700 keys 0x80
+15300 shot

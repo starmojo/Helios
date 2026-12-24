@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="../emu/orbit.css" media="screen">
 <style>
 @media screen {
+  .path-back { display: none; }
   .hero, .tools, aside a { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
   .hero { flex-wrap: wrap; padding: 32px 0; }
   .tools { flex-wrap: wrap; }
@@ -73,6 +74,22 @@ td { color: var(--muted); }
   .panel { grid-template-columns: 2fr 1fr; }
   .right-bank { grid-column: 1 / -1; font-size: clamp(8px,2.1vw,11px); }
 }
+.path { overflow-x: auto; margin-bottom: 1.2em; }
+.path svg { display: block; width: 100%; min-width: 760px; }
+#signal text { fill:var(--ink);font:600 13px system-ui,sans-serif;text-anchor:middle }
+#signal .sub { fill:var(--muted);font-size:10px;font-weight:400 }
+#signal .tag { fill:var(--muted);font-size:11px;font-weight:400 }
+#signal .l { text-anchor:start }
+#signal rect,#signal circle.box { fill:var(--card);stroke:var(--rule);stroke-width:1.5 }
+#signal rect.hot { stroke:var(--accent);stroke-width:2.5 }
+#signal rect.mod { stroke-dasharray:4 3 }
+#signal .wire { fill:none;stroke:var(--ink);stroke-width:1.7 }
+#signal .loop { fill:none;stroke:var(--accent);stroke-width:2.5 }
+#signal .ctl { fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:4 3 }
+#signal .plus { fill:none;stroke:var(--ink);stroke-width:1.7 }
+#signal .fa { fill:var(--ink) }
+#signal .fc { fill:var(--muted) }
+#signal .fl { fill:var(--accent) }
 footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
 #effects { margin-top: 44px; border-top: 1px solid var(--rule); padding-top: 24px; }
 #effects h2 { font: normal 38px/1 Georgia, serif; margin: 0; color: var(--accent); }
@@ -90,8 +107,8 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
   #effects { break-before: page; margin: 0; padding: 0; border: 0; }
   #effects h2 { font-size: 22px; }
   #effects header { margin-bottom: 12px; }
-  .effects-grid { grid-template-columns: repeat(3,1fr); gap: 8px; }
-  .effects-grid section { margin: 0; padding: 8px; font-size: 11px; }
+  .effects-grid { grid-template-columns: repeat(4,1fr); gap: 6px; }
+  .effects-grid section { margin: 0; padding: 6px 7px; font-size: 10px; }
   .effects-grid svg { height: 37px; margin: 4px 0; }
   .effects-grid p { line-height: 1.28; }
   @page { size: A4; }
@@ -104,6 +121,8 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
   .panel { font-size: 9px; margin-bottom: 8px; }
   .panel b, .panel span { padding: .28em 0; }
   #reference { margin-bottom: 6px; }
+  .path { height: 0; overflow: hidden; margin: 0; }   /* (on paper the signal path is on the back, under the effects); display: none would lose its arrows */
+  .path-back { display: block; width: 78%; margin: 10px auto 0; }
   .grid { display: block; columns: 3; column-gap: 8px; }
   th, td { padding-block: 2px; }
   th { padding-right: 5px; white-space: normal; }
@@ -216,6 +235,69 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
   </div>
 </div>
 
+<div class="path" tabindex="0" role="group" aria-label="Signal path">
+<svg viewBox="-2 0 980 408" role="img" aria-label="Signal path: OSC1 and OSC2 meet in BLEND. SUB and NOISE join after it. The mix goes through DRIVE and BIAS, FILTER, AMP, CHORUS, PHASER, TREMOLO, ROTARY, ECHO, HALL and MASTER to the output. FEEDBACK returns the filter output to the mix before DRIVE. LFO, envelopes, X-MOD, SYNC and FILT FM modulate the voice.">
+<g id="signal">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path class="fa" d="M0 0L8 4L0 8Z"/></marker><marker id="c" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path class="fc" d="M0 0L8 4L0 8Z"/></marker><marker id="l" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path class="fl" d="M0 0L8 4L0 8Z"/></marker></defs>
+<path class="wire" d="M130 101H160V131H188" marker-end="url(#a)"/>
+<path class="wire" d="M130 177H160V147H188" marker-end="url(#a)"/>
+<path class="wire" d="M270 139H299" marker-end="url(#a)"/>
+<path class="wire" d="M130 235H310V151" marker-end="url(#a)"/>
+<path class="wire" d="M130 289H310V235"/>
+<path class="wire" d="M322 139H337" marker-end="url(#a)"/>
+<path class="wire" d="M361 139H384" marker-end="url(#a)"/>
+<path class="wire" d="M496 139H524" marker-end="url(#a)"/>
+<path class="wire" d="M636 139H728" marker-end="url(#a)"/>
+<path class="wire" d="M820 139H960V335H18V381H38" marker-end="url(#a)"/>
+<path class="loop" d="M682 139V205H572" marker-end="url(#l)"/>
+<path class="loop" d="M450 205H349V152" marker-end="url(#l)"/>
+<path class="ctl" d="M330 27H75V78" marker-end="url(#c)"/>
+<path class="ctl" d="M375 48V66H580V116" marker-end="url(#c)"/>
+<path class="ctl" d="M500 48V66"/>
+<path class="ctl" d="M640 48V66H580"/>
+<path class="ctl" d="M775 48V116" marker-end="url(#c)"/>
+<path class="ctl" d="M50 156V125" marker-end="url(#c)"/>
+<path class="ctl" d="M100 122V153" marker-end="url(#c)"/>
+<path class="wire" d="M138 381H154" marker-end="url(#a)"/>
+<path class="wire" d="M254 381H270" marker-end="url(#a)"/>
+<path class="wire" d="M370 381H386" marker-end="url(#a)"/>
+<path class="wire" d="M486 381H502" marker-end="url(#a)"/>
+<path class="wire" d="M602 381H618" marker-end="url(#a)"/>
+<path class="wire" d="M718 381H734" marker-end="url(#a)"/>
+<path class="wire" d="M834 381H850" marker-end="url(#a)"/>
+<rect class="box" x="20" y="80" width="110" height="42" rx="8"/><text x="75" y="100">OSC1</text><text class="sub" x="75" y="115">EDIT</text>
+<rect class="box" x="20" y="156" width="110" height="42" rx="8"/><text x="75" y="176">OSC2</text><text class="sub" x="75" y="191">EDIT</text>
+<rect class="hot" x="20" y="214" width="110" height="42" rx="8"/><text x="75" y="234">SUB</text><text class="sub" x="75" y="249">OSC1 −1 oct · EDIT</text>
+<rect class="box" x="20" y="268" width="110" height="42" rx="8"/><text x="75" y="288">NOISE</text><text class="sub" x="75" y="303">EDIT</text>
+<rect class="box" x="190" y="118" width="80" height="42" rx="8"/><text x="230" y="138">BLEND</text><text class="sub" x="230" y="153">EDIT</text>
+<rect class="box" x="386" y="118" width="110" height="42" rx="8"/><text x="441" y="138">DRIVE · BIAS</text><text class="sub" x="441" y="153">EDIT</text>
+<rect class="box" x="526" y="118" width="110" height="42" rx="8"/><text x="581" y="138">FILTER</text><text class="sub" x="581" y="153">HOME · EDIT</text>
+<rect class="box" x="730" y="118" width="90" height="42" rx="8"/><text x="775" y="144">AMP</text>
+<rect class="hot" x="450" y="184" width="120" height="42" rx="8"/><text x="510" y="204">FEEDBACK</text><text class="sub" x="510" y="219">EDIT</text>
+<rect class="mod" x="330" y="6" width="90" height="42" rx="8"/><text x="375" y="26">LFO</text><text class="sub" x="375" y="41">LFO</text>
+<rect class="mod" x="440" y="6" width="120" height="42" rx="8"/><text x="500" y="26">FILTER ENV</text><text class="sub" x="500" y="41">ENV</text>
+<rect class="mod" x="580" y="6" width="120" height="42" rx="8"/><text x="640" y="26">FILT FM</text><text class="sub" x="640" y="41">from OSC2 · EDIT</text>
+<rect class="mod" x="720" y="6" width="110" height="42" rx="8"/><text x="775" y="26">AMP ENV</text><text class="sub" x="775" y="41">ENV</text>
+<circle class="box" cx="310" cy="139" r="12"/><path class="plus" d="M305 139h10M310 134v10"/>
+<circle class="box" cx="349" cy="139" r="12"/><path class="plus" d="M344 139h10M349 134v10"/>
+<circle class="fl" cx="682" cy="139" r="3.5"/>
+<text class="tag" x="200" y="20">pitch, pulse width</text>
+<text class="tag" x="440" y="80" >cutoff</text>
+<text class="tag l" x="4" y="143">X-MOD</text>
+<text class="tag l" x="106" y="143">SYNC</text>
+<text class="tag" x="490" y="328">to the effects</text>
+<rect class="box" x="40" y="360" width="98" height="42" rx="8"/><text x="89" y="380">CHORUS</text><text class="sub" x="89" y="395">LFO</text>
+<rect class="box" x="156" y="360" width="98" height="42" rx="8"/><text x="205" y="380">PHASER</text><text class="sub" x="205" y="395">LFO</text>
+<rect class="box" x="272" y="360" width="98" height="42" rx="8"/><text x="321" y="380">TREMOLO</text><text class="sub" x="321" y="395">LFO</text>
+<rect class="box" x="388" y="360" width="98" height="42" rx="8"/><text x="437" y="380">ROTARY</text><text class="sub" x="437" y="395">LFO</text>
+<rect class="box" x="504" y="360" width="98" height="42" rx="8"/><text x="553" y="380">ECHO</text><text class="sub" x="553" y="395">FX</text>
+<rect class="box" x="620" y="360" width="98" height="42" rx="8"/><text x="669" y="380">HALL</text><text class="sub" x="669" y="395">FX</text>
+<rect class="box" x="736" y="360" width="98" height="42" rx="8"/><text x="785" y="380">MASTER</text><text class="sub" x="785" y="395">FX</text>
+<rect class="box" x="852" y="360" width="98" height="42" rx="8"/><text x="901" y="380">OUT</text><text class="sub" x="901" y="395">GLO</text>
+</g>
+</svg>
+</div>
+
 <div class="grid">
 
 <section>
@@ -236,7 +318,7 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
   <table>
     <tr><th>MASTER</th><td>output volume, including USB audio</td></tr>
     <tr><th>One key</th><td>both oscillators</td></tr>
-    <tr><th>Two keys</th><td>OSC1 the lower, OSC2 the higher; one filter and envelope (legato)</td></tr>
+    <tr><th>Two keys</th><td>OSC1 the lower, OSC2 the higher; one filter and envelope (TRIG: LEGATO or MULTI)</td></tr>
     <tr><th>PLAY/STOP</th><td>on the sequencer's page: start / stop. Elsewhere HOLD: OSC1 keeps the bass, OSC2 holds the last melody note. Strike a held note again to let it go. With ARP, HOLD keeps the chord.</td></tr>
     <tr><th>REC held</th><td>Default mode, DELAY THROW: the echo climbs into self-oscillation; K3 repeats, K4 time (a tape bend). Let go: a tail of a few seconds</td></tr>
     <tr><th>FX + PLAY</th><td>tap quarter notes for ARP and SEQ tempo</td></tr>
@@ -252,11 +334,11 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
     <tr><th>ENV</th><td>AMP ENVELOPE → FILTER ENVELOPE → FILTER MOD</td></tr>
     <tr><th>LFO</th><td>LFO → CHORUS → PHASER → TREMOLO → ROTARY</td></tr>
     <tr><th>FX</th><td>ECHO → HALL REVERB → MASTER</td></tr>
-    <tr><th>EDIT</th><td>OSCILLATORS → CHARACTER → GLIDE NOISE → HARMONICS → SUB OSC → FEEDBACK</td></tr>
+    <tr><th>EDIT</th><td>OSCILLATORS → CHARACTER → GLIDE NOISE → HARMONICS → SUB FEEDBACK</td></tr>
     <tr><th>GLO</th><td>GLOBAL → BACKLIGHT → OUTPUT</td></tr>
     <tr><th>HOME</th><td>back to the sun</td></tr>
   </table>
-  <p class="note">K4 usually sets the blend. CHORUS has four switches. FEEDBACK uses K1. HALL leaves K3 free.</p>
+  <p class="note">K4 usually sets the blend. CHORUS has four switches. HALL leaves K3 free.</p>
 </section>
 
 <section>
@@ -265,8 +347,7 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
     <tr><th class="page">OSCILLATORS</th><td>WAVE 1, WAVE 2 (OFF, SAW, PULSE, BOTH, SINE, TRI) · WIDTH · BLEND (OSC1 ↔ OSC2)</td></tr>
     <tr><th class="page">GLIDE NOISE</th><td>GLIDE1 · GLIDE2 (each OFF, 5 ms – 5 s) · COLOR (WHITE, PINK) · NOISE</td></tr>
     <tr><th class="page">HARMONICS</th><td>DRIVE (×1–×16) · BIAS (the interval's root below the chord) · SYNC (OSC2 hard-synced to OSC1) · FILT FM (OSC2 shakes the cutoff: growl)</td></tr>
-    <tr><th class="page">FEEDBACK</th><td>K1 AMOUNT (filter output back to DRIVE)</td></tr>
-    <tr><th class="page">SUB OSC</th><td>K1 LEVEL (sine one octave below OSC1)</td></tr>
+    <tr><th class="page">SUB FEEDBACK</th><td>SUB (sine one octave below OSC1) · FEEDBACK (filter output back to DRIVE) · TRIG (LEGATO; MULTI: every key attacks)</td></tr>
     <tr><th class="page">CHARACTER</th><td>FILTER (24 DB, 12 DB, HP) · X-MOD (OSC2 → OSC1) · VINTAGE (drift, every note a little different) · DETUNE</td></tr>
     <tr><th class="page">AMP ENVELOPE</th><td>ATK · DEC · SUS · REL (the filter's release too)</td></tr>
     <tr><th class="page">FILTER ENVELOPE</th><td>ATK · DEC · SUS</td></tr>
@@ -335,10 +416,10 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
       <p>K1 and K2 set how fast each oscillator slides to the next note. K3 chooses white hiss or darker pink noise. K4 adds it to the mix.</p>
     </section>
     <section>
-      <small>EDIT ×5 · K1</small>
-      <h3>Sub oscillator</h3>
-      <svg viewBox="0 0 240 48" role="img" aria-label="One sub cycle spans two cycles of the main oscillator"><path class="ghost" d="M8 13Q37 -5 66 13T124 13T182 13T240 13"/><path d="M8 34Q66 15 124 34T240 34"/></svg>
-      <p>Raise LEVEL to add a sine one octave below OSC1. It follows the bass even with BLEND fully right. Switching OSC1 off mutes it.</p>
+      <small>EDIT ×5 · K1–2</small>
+      <h3>Sub &amp; feedback</h3>
+      <svg viewBox="0 0 240 48" role="img" aria-label="The sun sinks into a sheet while a spiral disc winds into it"><path class="ghost" d="M6 10H76Q104 10 110 32M234 10H164Q136 10 130 32M6 22H64Q96 22 108 40M234 22H176Q144 22 132 40"/><circle class="solid" cx="120" cy="32" r="8"/><path d="M108 32C108 17 142 15 148 30C152 44 92 48 86 30C82 12 150 4 170 24M132 32C132 45 98 45 94 32"/></svg>
+      <p>SUB adds a sine one octave below OSC1, whatever BLEND says; OSC1 off mutes it. FEEDBACK returns the filter to DRIVE: raise it slowly for bite.</p>
     </section>
     <section>
       <small>EDIT ×2 · K2</small>
@@ -363,12 +444,6 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
       <h3>Drive &amp; bias</h3>
       <svg viewBox="0 0 240 48" role="img" aria-label="An even wave becomes flattened and asymmetric"><path class="ghost" d="M5 24Q33 -17 61 24T117 24T173 24T229 24"/><path d="M5 24C9 5 10 5 33 5S56 5 61 24Q89 46 117 24C121 5 122 5 145 5S168 5 173 24Q201 46 229 24"/></svg>
       <p>DRIVE saturates both oscillators together before the filter. Raise BIAS to make the two halves uneven and bring out low tones.</p>
-    </section>
-    <section>
-      <small>EDIT ×6 · K1</small>
-      <h3>Feedback</h3>
-      <svg viewBox="0 0 240 48" role="img" aria-label="Solar loops rise with the feedback amount"><path d="M6 43Q120 9 234 43M76 28C89 0 145 -8 162 28M85 27C99 8 138 2 153 27M96 27C109 15 134 10 143 26"/><path class="fine" d="M12 46Q120 14 228 46M71 30C86 -1 153 -14 169 30M80 29C97 3 142 -2 158 28M90 27C104 12 139 6 148 27M61 29l-4 -9M55 32l-7 -4M178 30l5 -9M184 32l9 -5"/></svg>
-      <p>The filter feeds DRIVE again. Raise AMOUNT slowly for extra bite. Taller solar loops show more return. The fine rays follow the signal.</p>
     </section>
     <section>
       <small>HOME · K1–2</small>
@@ -449,6 +524,7 @@ footer { margin-top: 1.4rem; color: var(--muted); font-size: .85rem; }
       <p>COMP lifts quieter detail. Turn MIX toward dry to keep the attack, or toward compressed to bring the tails forward.</p>
     </section>
   </div>
+  <svg class="path-back" viewBox="-2 0 980 408" aria-hidden="true"><use href="#signal"/></svg>
 </div>
 <footer>Helios is GPL-3.0, built on Dinghy, Felucca and SLOOP; <a href="https://github.com/starmojo/Helios/issues">bugs and wishes</a>. Print double-sided on A4.</footer>
 </main>

@@ -11,17 +11,17 @@
  *   moon       the filter where it really is (CUTOFF, the filter envelope, the LFO's CUT): a dark disc over the sun
  *              when closed (a full eclipse), sliding off to the left on the sun's level as it opens; each note's
  *              envelope swings it off and lets it back as it decays
- *   orbits     one per footage (4' innermost, 32' outermost); OSC1 and OSC2 are planets on their footages' orbits,
- *              circling faster the higher they play. A planet shows its wave: a saw is a full disc with a ring, a pulse
- *              a disc lit from the left as far as its pulse width, both a lit part and a ring; brighter the more of it
- *              MIX lets through. Off: no planet
+ *   orbits     one per footage (4' innermost, 32' outermost); OSC1 and OSC2 are comets on their footages' orbits,
+ *              circling faster the higher they play. Head and tail are the wave's (comet_head, comet_tail), the tail
+ *              longer the louder; brighter the more of it MIX lets through. Off: no comet
+ *   sky        the MASTER knob: more stars, and brighter, the higher; none with it down (sky_stars)
  *   stars      one per effect, there while its mix is up, brighter the more: ECHO (top left) with a trail of its
  *              repeats (FEEDBACK), HALL (top right) in a halo (SIZE), CHORUS (bottom left) twins swaying apart at its
  *              rate, PHASER (bottom right) turning with its sweep, TREMOLO (top middle) a pulsar, its two beams
  *              flashing with the left and the right level (the author: the whole sun dipping and leaning at a fast
  *              rate made one seasick)
  *   modulation the LFO moves what its destinations are: PITCH bobs the sun up and down, CUT moves the moon, PWM
- *              swings the pulse planets' lit part.
+ *              swings the pulse comets' lit part and blocks.
  *              CHORUS sways the fine rays, PHASER sweeps two
  *              dark notches round the corona, ROTARY turns a beacon: the long rays lit and longer on the drum's open
  *              side, turning with it (an eighth of its speed: calm even FAST); each by its depth
@@ -130,8 +130,8 @@ static void planet_pos(uint32_t o, int32_t *x, int32_t *y)
     *x = SUN_X + cs(sun.orbit[o], rx);
     *y = SUN_Y + sn(sun.orbit[o], ORB_RY(rx));
 }
-/* a planet: its wave (a saw: a full disc and a ring; a pulse: lit from the left as far as its duty; both: the two),
- * lit 0..16 */
+/* the other HOME pictures' small planet: its wave (a saw: a full disc and a ring; a pulse: lit from the left as far as its
+ * duty; both: the two), lit 0..16 */
 static void planet(int32_t x, int32_t y, uint32_t w, uint32_t pw, uint32_t lit)
 {
     const int32_t r = 5;
@@ -149,7 +149,96 @@ static void planet(int32_t x, int32_t y, uint32_t w, uint32_t pw, uint32_t lit)
     ellipse(x, y, r, r, c, 0, 0);
     if (w == CW_SAW || w == CW_BOTH) ellipse(x, y, 10, 3, c, 2, 0);   /* (the near half, in front) */
 }
-static void planets(uint32_t near, int32_t level)   /* the oscillators on their orbits, the far or the near ones */
+static int32_t root(int32_t v)                  /* the square root, up to 511 */
+{
+    int32_t d = 0, b;
+    for (b = 256; b; b >>= 1) if ((d + b) * (d + b) <= v) d += b;
+    return d;
+}
+/* a comet's cut head, r px, lit 0..16, dithered between ground, gold and gilt: a crystal of four facets, its edge turning
+ * (cut 1), or a cratered moon lit from the left as far as the duty */
+static void comet_rock(int32_t x, int32_t y, int32_t r, uint32_t cut, uint32_t pw, uint32_t lit)
+{
+    static const uint8_t BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    static const int8_t CRATER[5][3] = {{-5, -4, 3}, {3, 3, 4}, {-3, 6, 2}, {6, -4, 2}, {-9, 2, 2}};   /* (of 12) */
+    int32_t dx, dy, k, shift = sn(fm1_ms * 700000u, r * 2 / 3);
+    uint16_t edge = mix565(C_BRONZE, C_GILT, lit);
+    for (dy = -r - 1; dy <= r + 1; dy++)
+        for (dx = -r - 1; dx <= r + 1; dx++) {
+            int32_t v, tone;
+            if (cut) {
+                int32_t ay = dy < 0 ? -dy : dy, out = (dx < 0 ? -dx : dx) * 5 / 4 + ay, e = shift * (r + 1 - ay) / (r + 1);
+                if (out > r + 2) continue;
+                if (out > r) { cv_pset(x + dx, y + dy, out > r + 1 ? C_GROUND : edge); continue; }
+                if (dx == e || dy == 0) { cv_pset(x + dx, y + dy, edge); continue; }
+                v = dx < e ? (dy < 0 ? 210 : 130) : (dy < 0 ? 90 : 40);
+                if (x < SUN_X) v = 250 - v;     /* (lit on the sun's side) */
+            } else {
+                int32_t d2 = dx * dx + dy * dy, hw;
+                if (d2 > (r + 1) * (r + 1)) continue;
+                if (d2 > r * r + r / 2) { cv_pset(x + dx, y + dy, C_GROUND); continue; }   /* (clear of what is behind) */
+                hw = root(r * r + r / 2 - dy * dy);
+                v = (dx + hw) * 256 <= (2 * hw + 1) * (int32_t)(2u * pw + 1u) ? 150 + root((r * r + r - d2) * 4) / 2 * 60 / r : 14;
+                for (k = 0; k < 5; k++) {
+                    int32_t ex = dx * 12 / r - CRATER[k][0], ey = dy * 12 / r - CRATER[k][1], q = CRATER[k][2], f = ex * ex + ey * ey;
+                    if (f <= q * q) v = v * 3 / 8;
+                    else if (f <= (q + 1) * (q + 1) && ex + ey > 0) v = v * 5 / 4;
+                }
+            }
+            tone = (clampi(v, 0, 255) * (int32_t)(4u + lit) / 20 + BAYER[(dy & 3) * 4 + (dx & 3)] * 2 - 15) / 16;
+            tone = clampi(tone, 1, 15);
+            cv_pset(x + dx, y + dy, tone < 9 ? mix565(C_GROUND, C_GOLD, (uint32_t)tone * 16u / 9u) : mix565(C_GOLD, C_GILT, (uint32_t)(tone - 8) * 2u));
+        }
+    if (!cut) ellipse(x, y, r, r, mix565(C_GROUND, C_GOLD, 4u + lit / 2u), 0, 0);
+}
+/* ORIGINAL's oscillators are comets. The head: a saw a solid spark, a pulse (and both) the moon, a sine a soft core in its
+ * coma, a triangle the crystal */
+static void comet_head(int32_t x, int32_t y, uint32_t w, uint32_t pw, uint32_t lit)
+{
+    uint16_t c = mix565(C_BRONZE, C_GILT, lit);
+    if (w == CW_TRI) { comet_rock(x, y, 7, 1, pw, lit); return; }
+    disc(x, y, 6, C_GROUND, C_GROUND);
+    if (w & CW_PLS) { comet_rock(x, y, 5, 0, pw, lit); return; }
+    if (w == CW_SINE) { ellipse(x, y, 6, 6, mix565(C_GROUND, C_GOLD, lit / 2u + 1u), 0, 0); disc(x, y, 3, c, c); return; }
+    disc(x, y, 4, c, mix565(C_GROUND, C_GOLD, lit));
+}
+/* the tail, back along the orbit and a little away from the sun, longer the louder (a fifth of a turn to 0.36), the far or
+ * the near part of it, nothing over the sun's disc. A saw a fan of sharp streaks; a pulse blocks running out, as long as
+ * the duty; both, the fan in blocks; a sine two strands winding round each other; a triangle a wedge down to a point */
+static void comet_tail(uint32_t o, uint32_t near, int32_t level)
+{
+    const uint8_t *pv = cv_live.v;
+    const int32_t n = 120;
+    uint32_t w = pv[o ? CP_O2_WAVE : CP_O1_WAVE], t = fm1_ms * 2600000u;
+    int32_t duty = 2 * clampi(pv[o ? CP_O2_PW : CP_O1_PW] + sun.m_pw, 0, 127) + 1, gain = o ? cv_lvl2(pv[CP_MIX]) : cv_lvl1(pv[CP_MIX]);
+    int32_t rx = ORBIT_RX[pv[o ? CP_O2_FOOT : CP_O1_FOOT] & 3u], g = clampi(sun.glow / 64, 0, 256), i, s;
+    int32_t ns = w == CW_SAW || w == CW_BOTH ? 5 : w == CW_PLS ? 5 : w == CW_SINE ? 2 : 9;
+    uint32_t step = (uint32_t)(200 + g * 170 / 256) * 4194304u / (uint32_t)n;   /* (a fifth of a turn .. 0.36) */
+    int32_t light = (level > 300 ? 22 : 12) * (gain + CV_LVL / 2) / (CV_LVL * 3 / 2);
+    uint16_t hue = o ? C_SAND : C_GILT;
+    if (!w) return;
+    for (s = 0; s < ns; s++) {
+        int32_t px = 0, py = 0, was = 0, side = 2 * s - (ns - 1), end = n;   /* side: -(ns-1) .. ns-1 */
+        if (w == CW_SAW || w == CW_BOTH) end = n * (12 - (side < 0 ? -side : side)) / 12 - (int32_t)(hash32((uint32_t)s + 9u) % 14u);
+        for (i = 0; i <= end; i++) {
+            uint32_t a = sun.orbit[o] - (uint32_t)i * step;
+            int32_t u = i * 256 / n, d, x, y, ex, ey, on, l = light * (end - i) / end;
+            if (w == CW_SINE) d = sn((uint32_t)i * 130000000u - t + (s ? 0x80000000u : 0u), 512 + u * 7);
+            else if (w == CW_TRI) d = side * (256 - u) * 7 / 8;
+            else if (w == CW_PLS) d = side * (180 + u) / 2;
+            else d = side * (50 + u * 5 / 2);
+            d = (d + u * 5) / 256;              /* (the sun's wind: outward) */
+            x = SUN_X + cs(a, rx + d); y = SUN_Y + sn(a, ORB_RY(rx) + d);
+            ex = x - SUN_X; ey = y - SUN_Y;
+            on = (sn(a, 1024) >= 0) == (near != 0u) && (!near || ex * ex + ey * ey > 33 * 33);
+            if ((w == CW_PLS || w == CW_BOTH) && (int32_t)(((uint32_t)i * 268435456u - t) >> 24) > duty) on = 0;   /* (16 steps a block) */
+            if ((w == CW_PLS || w == CW_TRI) && side) l = l * (ns + 2 - (side < 0 ? -side : side)) / (ns + 2);
+            if (on && was) cv_line(px, py, x, y, mix565(C_GROUND, i < 14 ? C_GILT : hue, (uint32_t)clampi(l, 0, 16)));
+            px = x; py = y; was = on;
+        }
+    }
+}
+static void comets(uint32_t near, int32_t level)   /* the oscillators on their orbits, the far or the near ones */
 {
     const uint8_t *pv = cv_live.v;
     uint32_t o;
@@ -159,8 +248,8 @@ static void planets(uint32_t near, int32_t level)   /* the oscillators on their 
         if (!w) continue;                       /* (an oscillator switched off) */
         if ((sn(sun.orbit[o], 1024) >= 0) != (near != 0u)) continue;
         planet_pos(o, &x, &y);
-        planet(x, y, w, (uint32_t)clampi((int32_t)pv[o ? CP_O2_PW : CP_O1_PW] + sun.m_pw, 0, 127),
-               (uint32_t)(l * (level > 300 ? 14 : 7) / CV_LVL) + 2u);
+        comet_head(x, y, w, (uint32_t)clampi((int32_t)pv[o ? CP_O2_PW : CP_O1_PW] + sun.m_pw, 0, 127),
+                   (uint32_t)(l * (level > 300 ? 14 : 7) / CV_LVL) + 2u);
     }
 }
 
@@ -237,13 +326,17 @@ static uint32_t ray_wave(void)                  /* the long rays' wave: OSC1's, 
     return w ? w : cv_live.v[CP_O2_WAVE];
 }
 
+static int32_t moon_off(int32_t r)              /* the moon on the sun's level by CUTOFF: over it when the filter is
+                                                 * closed, 2r + 8 to the left (clear) when all open */
+{
+    return (2 * r + 8) * clampi(sun.moon / 256, 0, 127) / 127;
+}
+
 /* The same eclipse for ORIGINAL, HORIZON and TWO WAVES. */
 static void sun_disc(int32_t cx, int32_t cy, int32_t r, uint32_t hold, uint32_t red, int compact)
 {
     uint32_t i;
-    int32_t moff;
-    moff = (2 * r + 8) * clampi(sun.moon / 256, 0, 127) / 127;   /* the moon on the sun's level by CUTOFF: over it
-                                                 * when the filter is closed, 2r + 8 to the left (clear) when all open */
+    int32_t moff = moon_off(r);
     if (compact || moff < 2 * r + 4) {                     /* its corona, under the sun's disc so it only shows round the rims:
                                                  * ENV AMT makes it wider and brighter, standing (the author: at a low
                                                  * amount nothing showed); it flares as the envelope and the LFO move
@@ -271,32 +364,68 @@ static void sun_disc(int32_t cx, int32_t cy, int32_t r, uint32_t hold, uint32_t 
     }
 }
 
-/* ORIGINAL: fine, curved filaments appear behind the rays as the moon covers the sun.
- * Stable per-strand variation, with two slower lobes and smaller ripples. */
-static void eclipse_corona(int32_t cx, int32_t cy, int32_t r, int32_t eclipse, int32_t brightness)
+/* ORIGINAL: the rays give way to a corona rim point by rim point, as the moon covers them (specs/screen.md). */
+static int32_t ease(int32_t t) { t = clampi(t, 0, 256); return t * t * (768 - 2 * t) / 65536; }   /* 0..256 */
+static uint32_t lum565(uint32_t c) { return (c >> 11) * 4u + ((c >> 5) & 63u) * 3u + (c & 31u); }   /* (red counts: DELAY THROW) */
+static void light_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)   /* cv_line, keeping what is brighter */
+{
+    int32_t dx = x1 > x0 ? x1 - x0 : x0 - x1, sx = x0 < x1 ? 1 : -1;
+    int32_t dy = y1 > y0 ? y0 - y1 : y1 - y0, sy = y0 < y1 ? 1 : -1, err = dx + dy;
+    uint32_t lum = lum565(c);
+    for (;;) {
+        int32_t y = y0 + cv_oy, e2 = 2 * err;
+        if ((uint32_t)x0 < cv_w && (uint32_t)y < cv_h) {
+            uint16_t *p = cv_px + (uint32_t)y * cv_w + (uint32_t)x0;
+            if (lum > lum565(swap16(*p))) *p = swap16(c);
+        }
+        if (x0 == x1 && y0 == y1) break;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+}
+/* how far the moon, moff px to the left, has covered the sun's rim at angle a: 0..256, over a soft edge */
+static int32_t rim_cover(uint32_t a, int32_t r, int32_t moff)
+{
+    int32_t x = cs(a, r * 16) + moff * 16, y = sn(a, r * 16), d2 = x * x + y * y, d = 0, b;   /* (Q4) */
+    int32_t soft = clampi((2 * r + 4 - moff) * 8, 1, 26 * 16);
+    for (b = 2048; b; b >>= 1) if ((d + b) * (d + b) <= d2) d += b;
+    return ease((soft + r * 16 + 3 - d) * 256 / soft);   /* (3: the sines' rounding) */
+}
+static int32_t corona_reach(uint32_t a)         /* the corona's height at an angle: two slow lobes, smaller ripples */
+{
+    uint32_t t = fm1_ms * 500000u, slow = fm1_ms * 125000u, tilt = 0x10000000u + (uint32_t)(sn(t, 900) * 110000);
+    return 20 + cs(2u * a + tilt, 12) + sn(5u * a + slow, 6) + sn(9u * a - t, 4) + sn(17u * a + t, 2);
+}
+static void eclipse_corona(int32_t cx, int32_t cy, int32_t r, int32_t moff)   /* fine, curved filaments, each its own */
 {
     uint32_t i, t = fm1_ms * 500000u, slow = fm1_ms * 125000u;
-    uint32_t tilt = 0x10000000u + sn(t, 900) * 110000u;
     for (i = 0; i < 320u; i++) {
         uint32_t a = i * 13421772u, h = hash32(i);   /* one turn / 320 */
-        int32_t reach = 20 + cs(2u * a + tilt, 12) + sn(5u * a + slow, 6)
-                      + sn(9u * a - t, 4) + sn(17u * a + t, 2) + (int32_t)(h % 10u);
-        int32_t len = reach * eclipse / 256, j;
-        if (len <= 0) continue;
+        int32_t e = rim_cover(a, r, moff), up = e * (512 - e) / 256, j;   /* (length and light come early) */
+        int32_t len = (corona_reach(a) + (int32_t)(h % 10u)) * up / 256;
         int32_t bend = sn(2u * a + slow, 7) + sn(6u * a - t, 3);
         int32_t x = cx + cs(a, r + 1), y = cy + sn(a, r + 1);
+        if (len <= 0) continue;
         for (j = 1; j <= 7; j++) {
             int32_t rr = r + 1 + len * j / 7;
             uint32_t angle = a + (uint32_t)(bend * j * j) * 350000u;
             int32_t xx = cx + cs(angle, rr), yy = cy + sn(angle, rr);
-            uint32_t light = (8 - j) * (11u + h % 7u) * brightness / (7u * 256u);
-            cv_line(x, y, xx, yy, mix565(C_GROUND, cv_fx_throw ? C_THROW : C_GILT, light));
+            uint32_t light = (uint32_t)((8 - j) * (int32_t)(11u + h % 7u) * up) / (7u * 256u);
+            cv_line(x, y, xx, yy, mix565(C_GROUND, cv_fx_throw ? C_THROW : C_GILT, light > 16u ? 16u : light));
             x = xx; y = yy;
         }
     }
 }
+/* a ray where the rim is covered: no longer than the corona there, its light (returned, 0..16) going out */
+static uint32_t ray_fade(uint32_t a, int32_t r, int32_t moff, int32_t *len)
+{
+    int32_t e = rim_cover(a, r, moff), to = corona_reach(a) + 4;
+    if (!e) return 16u;
+    if (to < *len) *len += (to - *len) * e / 256;
+    return (uint32_t)(256 - ease(e * 5 / 4 - 64)) / 16u;
+}
 
-/* the look: the sun in the middle, fine rays and long ones, the footages' orbits with the oscillators as planets, the
+/* the look: the sun in the middle, fine rays and long ones, the footages' orbits with the oscillators as comets, the
  * effects' stars */
 static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32_t *oy)
 {
@@ -313,40 +442,36 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
         cx += (int32_t)(h % 3u) - 1;
         cy += (int32_t)(h / 3u % 3u) - 1;
     }
-    /* Overlap along the diameter, Q8. Ease both ends of the transition. */
-    int32_t cover = clampi(256 - sun.moon * (2 * r + 8) / (127 * 2 * r), 0, 256);
-    int32_t eclipse = cover * cover * (768 - 2 * cover) / 65536;
-    int32_t rays = 65536 - eclipse * eclipse;
-    /* Overlap the two light curves so neither fades to half strength at mid-eclipse. */
-    int32_t lift = eclipse * (256 - eclipse) / 256;
+    int32_t moff = moon_off(r);
+    uint32_t eclipse = moff < 2 * r + 4;        /* (the moon is there: sun_disc) */
+    void (*line)(int32_t, int32_t, int32_t, int32_t, uint16_t) = eclipse ? light_line : cv_line;
     *ox = cx; *oy = cy;
     fx_stars();
-    for (i = 0; i < 4u; i++)                    /* the orbits' far halves, then the planets behind the sun */
+    for (i = 0; i < 4u; i++)                    /* the orbits' far halves, then what is behind the sun */
         ellipse(SUN_X, SUN_Y, ORBIT_RX[i], ORB_RY(ORBIT_RX[i]), mix565(C_GROUND, C_BRONZE, 9u), 1, 1);
-    planets(0, level);
-    if (eclipse) eclipse_corona(cx, cy, r, eclipse, eclipse + lift);
-    {                                           /* the corona: fine rays, then the long ones */
+    for (i = 0; i < 2u; i++) comet_tail(i, 0, level);
+    if (eclipse) eclipse_corona(cx, cy, r, moff);
+    comets(0, level);                          /* (over the corona, which would eat them) */
+    {                                           /* the fine rays, then the long ones */
         int32_t r0 = r + 2, base = 3 + g * 10 / 256 + (int32_t)pv[CP_RESO] * 32 / 127, len, amp = 3 + base / 4;
         uint16_t fr = mix565(C_GROUND, ray, 6u + pv[CP_RESO] * 10u / 127u), fd = mix565(C_GROUND, ray, 4u + pv[CP_RESO] * 5u / 127u);
-        fr = mix565(fr, ray, lift / 8);
-        fd = mix565(fd, ray, lift / 12);
         for (i = 0; i < 120u; i++) {
-            uint32_t a = sun.turn + i * 35791394u, h = hash32(i), q;   /* 2^32 / 120 */
+            uint32_t a = sun.turn + i * 35791394u, h = hash32(i), q, lit = 16u;   /* 2^32 / 120 */
             uint16_t c = h >> 3 & 1u ? fr : fd;
             len = base + (int32_t)(h & 3u) + (beat ? sn(sun.shimmer + i * 0x15555555u, amp) : 0)
                 + (int32_t)(hash32(i ^ fm1_ms / 50u) & 15u) * fury / 16;   /* (REC: flickering) */
             if (len < 2) len = 2;
-            len = len * rays / 65536;
-            if (!len) continue;
             if (ca) a += (uint32_t)((sine(cho_ph + i * 0x15555555u) >> 7) * (int32_t)ca * 740);   /* (CHORUS: +-2 deg) */
             q = a - (ph_ph >> 1);               /* PHASER: two notches opposite, turning with its sweep */
             if (nw && (q < nw || q > 0u - nw || q - 0x80000000u < nw || 0x80000000u - q < nw)) { c = mix565(C_GROUND, ray, 2u); len /= 3; }
-            cv_line(cx + cs(a, r0), cy + sn(a, r0), cx + cs(a, r0 + len), cy + sn(a, r0 + len), c);
+            if (eclipse) lit = ray_fade(a, r, moff, &len);
+            if (!lit || len <= 0) continue;
+            line(cx + cs(a, r0), cy + sn(a, r0), cx + cs(a, r0 + len), cy + sn(a, r0 + len), mix565(C_GROUND, c, lit));
         }
         for (i = 0; w && i < 24u; i++) {
-            uint32_t a = sun.turn + i * 178956970u + 89478485u, flame = w == CW_SAW || (w == CW_BOTH && (i & 1u)) || fury > 8, s;
+            uint32_t a = sun.turn + i * 178956970u + 89478485u, flame = w == CW_SAW || (w == CW_BOTH && (i & 1u)) || fury > 8, s, lit = 16u;
             int32_t px = cx + cs(a, r0), py = cy + sn(a, r0), face = ra ? cs(a - beacon, 32767) : 0;
-            uint16_t spike = mix565(hold ? C_GILT : C_GOLD, C_FURY, (uint32_t)fury);
+            uint16_t spike = mix565(hold ? C_GILT : C_GOLD, C_FURY, (uint32_t)fury), side;
             len = long_ray(i, 17 + g * 32 / 256);
             len += len * fury / 32;                 /* (REC: half as long again) */
             if (ra) {                           /* the beacon: lit and longer facing the drum's opening, dim behind */
@@ -354,21 +479,22 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
                 spike = face > 0 ? mix565(spike, C_GILT, (uint32_t)face * 16u / 32768u) : mix565(spike, C_BRONZE, (uint32_t)(-face) * ra / 127u * 12u / 32768u);
                 if (len < 4) len = 4;
             }
-            len = len * rays / 65536;
-            if (len < 2) continue;
             if (cv_fx_throw) spike = C_THROW;
-            if (eclipse) spike = mix565(C_GROUND, spike, (256 - eclipse + lift + 8) / 16);
+            if (eclipse) lit = ray_fade(a, r, moff, &len);
+            if (!lit || len < 2) continue;
+            spike = mix565(C_GROUND, spike, lit);
+            side = mix565(C_GROUND, ray, lit);
             if (!flame) {                       /* a straight ray, a dim one beside it */
-                cv_line(px, py, cx + cs(a + 0x00800000u, r0 + len * 3 / 4), cy + sn(a + 0x00800000u, r0 + len * 3 / 4), ray);
-                cv_line(px, py, cx + cs(a, r0 + len), cy + sn(a, r0 + len), spike);
+                line(px, py, cx + cs(a + 0x00800000u, r0 + len * 3 / 4), cy + sn(a + 0x00800000u, r0 + len * 3 / 4), side);
+                line(px, py, cx + cs(a, r0 + len), cy + sn(a, r0 + len), spike);
                 continue;
             }
             for (s = 1; s <= 4u; s++) {         /* a flame: four segments, swaying */
                 int32_t rr = r0 + len * (int32_t)s / 4, off = sn(fm1_ms * (1400000u + (uint32_t)fury * 250000u) + s * 0x50000000u + (i << 25),
                                                                   (s == 2u ? 3 : 2) + fury / 4);   /* (REC: lashing) */
                 int32_t x = cx + cs(a, rr) - sn(a, off), y = cy + sn(a, rr) + cs(a, off);
-                cv_line(px, py, x, y, spike);
-                if (s == 1u) cv_line(px + 1, py, x + 1, y, ray);   /* (thicker at the root) */
+                line(px, py, x, y, spike);
+                if (s == 1u) line(px + 1, py, x + 1, y, side);   /* (thicker at the root) */
                 px = x; py = y;
             }
         }
@@ -380,13 +506,17 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
     }
     sun_disc(cx, cy, r, hold, red, 0);
     ell_hole = r + 3;
-    for (i = 0; i < 4u; i++)                    /* the orbits' near halves, the planets in front */
+    for (i = 0; i < 4u; i++)                    /* the orbits' near halves, the comets in front */
         ellipse(SUN_X, SUN_Y, ORBIT_RX[i], ORB_RY(ORBIT_RX[i]), mix565(C_GROUND, C_BRONZE, 12u), 2, 1);
     ell_hole = 0;
-    planets(1, level);
+    for (i = 0; i < 2u; i++) comet_tail(i, 1, level);
+    comets(1, level);
 }
 
 #include "helios_home.h"
+
+/* a sky star's place, by its hash (FREEZE and MASTER share them) */
+static void star_pos(uint32_t h, int32_t *x, int32_t *y) { *x = 4 + (int32_t)(h % 232u); *y = 4 + (int32_t)((h >> 8) % (STAGE_H - 8u)); }
 
 /* ---- REC's live looks over any HOME picture, after it is drawn */
 #define LIVE_R 72                               /* how far round the sun they reach, px */
@@ -439,15 +569,39 @@ static void live_fx(int32_t cx, int32_t cy, int32_t r)
         uint32_t n = (uint32_t)sun.frost * 64u >> 12;   /* (0..64 as it whitens) */
         for (i = 0; i < n; i++) {
             uint32_t h = hash32(i * 0x9E3779B9u + 7u), tw = hash32(i ^ (fm1_ms / 120u) * 0x85EBCA6Bu);
-            int32_t x = 4 + (int32_t)(h % 232u), y = 4 + (int32_t)((h >> 8) % (STAGE_H - 8u));
-            int32_t dx = x - cx, dy = y - cy;
+            int32_t x, y, dx, dy;
             uint16_t c = mix565(C_GROUND, (tw & 3u) ? C_ICE : C_FROST, 9u + tw % 8u);
+            star_pos(h, &x, &y);
+            dx = x - cx; dy = y - cy;
             if (dx * dx + dy * dy < (r + 22) * (r + 22)) continue;
             cv_pset(x, y, c);
             if (h >> 28 < 10u && tw & 4u) {     /* (most of them a small cross, twinkling) */
                 uint16_t d = mix565(C_GROUND, c, 8u);
                 cv_pset(x - 1, y, d); cv_pset(x + 1, y, d); cv_pset(x, y - 1, d); cv_pset(x, y + 1, d);
             }
+        }
+    }
+}
+
+/* the sky behind any HOME picture: MASTER's level. The knob brings the stars out one after another and brightens them; the
+ * first 64 are FREEZE's, which turns them to ice */
+static void sky_stars(void)
+{
+    static int32_t knob;                        /* 0..511, linear in the knob's turn */
+    int32_t now = root(master_q12 * 64), i, x, y;
+    if (now - knob > 3 || knob - now > 3 || now < 4) knob = now;   /* (the ADC's jitter does not flicker the sky) */
+    for (i = 0; i < 96; i++) {
+        uint32_t h = hash32((uint32_t)i * 0x9E3779B9u + 7u);
+        int32_t l = (knob - i * 4) / 10, top = 3 + knob / 50;
+        uint16_t c;
+        if (l <= 0) break;
+        l = clampi((l < top ? l : top) + sn(fm1_ms * 1200000u + h, 2), 1, 16);   /* (a slow, slight twinkle) */
+        star_pos(h, &x, &y);
+        c = mix565(C_GROUND, C_SAND, (uint32_t)l);
+        cv_pset(x, y, c);
+        if (h >> 30 == 0u && l > 6) {           /* (a quarter of them larger) */
+            uint16_t d = mix565(C_GROUND, c, 6u);
+            cv_pset(x - 1, y, d); cv_pset(x + 1, y, d); cv_pset(x, y - 1, d); cv_pset(x, y + 1, d);
         }
     }
 }
@@ -483,7 +637,7 @@ static void sun_frame(uint32_t hold, uint32_t home)
     }
 
     /* the turn: the mean pitch (pitch_inc is 2^(p/12): C4's / 194 = 2.0 in Q16), a turn in ~22 s at C4, x2 an
-     * octave, C6 at most; the planets each by their own note, a turn in ~6 s at C4 */
+     * octave, C6 at most; the comets each by their own note, a turn in ~6 s at C4 */
     if (level > 300) target = (int32_t)(pitch_inc(clampi(cv_ui_pitch8, 24 * 256, 84 * 256)) / 194u);
     sun.speed += (target - sun.speed) * (int32_t)elapsed / (180 + (int32_t)elapsed);
     sun.turn += (uint32_t)sun.speed * elapsed * 3u / 2u;
@@ -533,6 +687,7 @@ static void sun_frame(uint32_t hold, uint32_t home)
         sun.frost = cv_freeze ? (sun.frost + rt < 16 << 8 ? sun.frost + rt : 16 << 8) : (sun.frost > rt ? sun.frost - rt : 0);
     }
 
+    sky_stars();
     if (home == HOME_ORIGINAL) look_sun(hold, g, level, &cx, &cy);
     else {
         cx = SUN_X;

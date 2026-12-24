@@ -54,16 +54,17 @@ enum {
                                                  * CP_CHO_1..4); the phaser (helios_mod.h) */
     CP_CHO_3,
     CP_TRM_RATE, CP_TRM_DEPTH, CP_TRM_SHAPE, CP_TRM_HARM,   /* the tremolo (helios_mod.h); HARM: SPREAD's byte, 1 on */
-    CP_OLD_ROT_SPREAD, CP_PHS_SCRIPT, CP_OLD_ROT_REFL,   /* (the chorus's and phaser's MIX's bytes the rotary's;
+    CP_OLD_ROT_SPREAD, CP_PHS_SCRIPT, CP_ENV_TRIG,   /* (the chorus's and phaser's MIX's bytes the rotary's;
                                                  * PHS_AMT: AMOUNT, the wet and the sweep together; SCRIPT: COLOR's
-                                                 * byte, no feedback when on) */
+                                                 * byte, no feedback when on; ENV_TRIG: the rotary's REFLECT's
+                                                 * byte, MULTI at 1 only) */
     CP_BIAS, CP_CHO_2,                          /* the drive stage's asymmetry */
     CP_PHS_TYPE,                                /* the phaser's stages: 45 (two) or 90 (four) */
     CP_ROT_SPEED, CP_ROT_AMT,                   /* the rotary (helios_mod.h): its speed (0.5 .. 8 Hz), AMOUNT; */
     CP_NOISE_TYPE, CP_ROT_DRIVE,                /* the noise's colour (WHITE 0, so an older preset's 0 is
                                                  * the white it had; the rotary's old rate byte); its amp's overdrive
                                                  * (the 64 bytes of a preset are full now: the next parameter takes a
-                                                 * CP_OLD_* byte (two are free) or a new bank format) */
+                                                 * CP_OLD_* byte (one is free) or a new bank format) */
     NCP
 };
 enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH, CW_SINE = OSC_SINE, CW_TRI = OSC_TRI };      /* waves: the bits are OSC_SAW / OSC_PLS (helios_dsp.h) */
@@ -119,7 +120,7 @@ typedef struct { uint32_t stage; int32_t level; } env_t;
 static inline int32_t env_k(uint32_t k, int32_t vt) { return (int32_t)k + (int32_t)(((int64_t)k * vt) >> 7); }
 static inline void env_tick(env_t *e, uint32_t a, uint32_t d, int32_t sus, uint32_t r, int32_t gate, int32_t vt)
 {
-    if (gate && (e->stage == E_IDLE || e->stage >= E_REL)) e->stage = E_ATT;   /* (a key held through: no retrigger) */
+    if (gate && (e->stage == E_IDLE || e->stage >= E_REL)) e->stage = E_ATT;   /* (a key held through: cv_block) */
     if (!gate && e->stage && e->stage < E_REL) e->stage = E_REL;
     switch (e->stage) {
     case E_ATT:
@@ -209,9 +210,6 @@ static uint32_t cv_mod;                         /* the mod wheel 0..127: vibrato
 static volatile uint32_t cv_ui_note[2], cv_ui_n;   /* the oscillators' notes as last assigned, how many keys are held */
 static volatile int32_t cv_ui_pitch8;           /* the oscillators' mean pitch, Q8 semitones, glide and footage in,
                                                  * weighted by their levels */
-/* One return sample per control block for the FEEDBACK rays. */
-static volatile int16_t cv_return[128];
-static volatile uint32_t cv_return_pos;
 static volatile int32_t cv_ui_level;            /* the amp, Q15 (envelope x velocity x volume) */
 static volatile uint32_t cv_ui_attacks;         /* counts the notes struck (each sends a flare from the sun) */
 static volatile uint32_t cv_ui_kills;           /* counts KILLs */
@@ -281,7 +279,8 @@ static void cv_block(void)
     uint32_t n, lo = 0, hi = 0, old, dest;
     int32_t d, fenv, lfo, lfo_to, ld, p1, p2, kp, cut, vint = pv[CP_VINTAGE], a, velg, sus_f, sus_a, reso_k, vt;
 
-    /* the notes: the first key starts the envelopes, more keys only move the oscillators (legato). KILL: silent
+    /* the notes: the first key starts the envelopes; more keys only move the oscillators (TRIG LEGATO) or start
+     * the envelopes again from where they are, so without a click (MULTI: played keys, not ARP or SEQ). KILL: silent
      * within this control block (the amp ramps to 0 over its 16 frames). ARP on: the voice plays its step instead;
      * SEQ on: the pattern's step, the keys only transposing it */
     const cn_stack_t *src = &cv_held;
@@ -321,6 +320,9 @@ static void cv_block(void)
             cv.nv_tune[1] = nv_draw(&cv.rnd3, NV_TUNE8);
             cv.nv_cut = nv_draw(&cv.rnd3, NV_CUT8);
             cv.nv_env = nv_draw(&cv.rnd3, NV_ENV);
+        } else if (ons && pv[CP_ENV_TRIG] == 1u && !cv_arp.on && !cv_seq.on) {
+            cv.vel = src->vel[src->n - 1u];
+            cv.fe.stage = cv.ae.stage = E_ATT;
         }
         cv_ui_note[0] = lo; cv_ui_note[1] = hi;
     }
@@ -581,10 +583,6 @@ static void cv_render_block(int32_t *out)
         y = (y * (amp0 + ((da * (int32_t)i) >> 4))) >> 15;
         out[2u * i] += y;
         out[2u * i + 1u] += y;
-    }
-    if (pv[CP_FEEDBACK]) {
-        cv_return[cv_return_pos & 127u] = (int16_t)((clampi(cv.dk_y, -32767, 32767) * cv.feedback) >> 15);
-        cv_return_pos++;
     }
     cv.pk = pk;
     cv.o2_out = o2n;

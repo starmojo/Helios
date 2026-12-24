@@ -6,6 +6,16 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Helios 1.4 – 2026-12-24
+
+- SUB OSC and FEEDBACK share one EDIT page, SUB FEEDBACK (K1, K2), drawn as a gravity well: SUB sinks the sun into it, FEEDBACK winds a spiral disc round it. The sound and the presets are unchanged.
+- TRIG on SUB FEEDBACK (K3): LEGATO as before, or MULTI, where every key struck starts the envelopes again, so a melody over a held bass keeps its attack. Stored with the preset; older presets and the factory sounds stay LEGATO.
+- On the ORIGINAL home screen the corona follows the moon: it appears where the moon has covered the sun's edge, while the rays on the open side keep their full length. Stray cyan pixels round the full eclipse are gone.
+- On the ORIGINAL home screen the oscillators are comets. The head and the tail show the wave: a fan for a saw, blocks for a pulse, two winding strands for a sine, a wedge for a triangle. The tail grows with the level.
+- The MASTER knob lights the sky on every HOME picture: more and brighter stars the higher it is, a dark sky with it down.
+- Notes on the panel's keys are read while a frame goes out to the screen, not only between frames. Only the changed rows of the stage are sent.
+- The README and the FM-1 guide show the whole signal path as a diagram, with SUB, NOISE and the FEEDBACK loop where they join.
+
 ## Helios 1.3 – 2026-12-23
 
 - FX + REC now cycles THROW, TREMOLO and FREEZE. ROTARY is no longer a REC mode; set its speed with SPEED on its page.

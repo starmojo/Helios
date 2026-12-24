@@ -1,0 +1,4 @@
+# HOME as it opens (ORIGINAL), silent, CUTOFF to 0: the full eclipse, the moon settled (tests/stage_check.py)
+500 enc 2 -127
+3000 shot
+3100 end

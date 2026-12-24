@@ -5,7 +5,8 @@ checks the voice's trace (helios.c, host builds: "osc LO HI held N"):
   - HOLD (PLAY) keeps both notes sounding after the keys are let go;
   - HOLD off (PLAY again) lets them go at once (within a control block or two);
 then tiles every shot the script asks for into build/host/stage-sheet.png (specs/screen.md#validation: idle, one
-note, two notes, HOLD, SYNC, DELAY THROW, HOLD off, footages, octave, GLOBAL) to look at."""
+note, two notes, HOLD, SYNC, DELAY THROW, HOLD off, footages, octave, GLOBAL) to look at. Last, tests/scripts/eclipse.txt:
+  - the full eclipse is gold on black: no pixel greener than it is red (a colour mix past its end)."""
 import re
 import subprocess
 import sys
@@ -14,6 +15,7 @@ from pathlib import Path
 from PIL import Image
 
 SCRIPT = "tests/scripts/stage.txt"
+ECLIPSE = "tests/scripts/eclipse.txt"           # (its shot at 3000 ms)
 KEYS_UP, OFF = 1600, 2800                       # (the script: the keys let go under HOLD; PLAY tapped again)
 
 
@@ -40,6 +42,11 @@ def main():
         sheet.paste(Image.open(f"build/host/dinghy-{t}.png").resize((240, 240)), ((i % 5) * 240, (i // 5) * 240))
     sheet.save("build/host/stage-sheet.png")
     print(f"{len(shots)} shots -> build/host/stage-sheet.png")
+    subprocess.run(["sh", "tests/run_host.sh", ECLIPSE], capture_output=True, check=True)
+    stage = Image.open("build/host/dinghy-3000.png").convert("RGB").resize((240, 240), Image.NEAREST).crop((0, 0, 240, 168))
+    stray = sum(g > r + 8 for r, g, b in stage.getdata())
+    fail |= stray > 0
+    print(f"full eclipse: {stray} pixels off the gold {'ok' if not stray else 'FAIL'}")
     print("stage: " + ("FAIL" if fail else "ok"))
     return 1 if fail else 0
 

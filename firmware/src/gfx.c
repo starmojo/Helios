@@ -70,6 +70,27 @@ static void cv_begin(uint32_t w, uint32_t h, uint16_t bg)
 
 static void cv_blit(uint32_t x, uint32_t y) { lcd_blit(x, y, cv_w, cv_h, cv_px); }
 
+/* the canvas at the top of the screen, a stage drawn again and again: only the rows from the first band that changed
+ * to the last, in one transfer (it runs on while the main loop goes on). A band is CV_BAND rows, known by a hash: a
+ * copy of the last frame would not fit the RAM. cv_seen_ok = 0: the panel shows something else, all of it goes */
+#define CV_BAND 8u
+static uint32_t cv_seen[240u / CV_BAND], cv_seen_ok;
+static void cv_blit_changed(void)
+{
+    uint32_t b, n = (cv_h + CV_BAND - 1u) / CV_BAND, first = n, last = 0;
+    for (b = 0; b < n; b++) {
+        uint32_t end = (b + 1u) * CV_BAND < cv_h ? (b + 1u) * CV_BAND : cv_h, h = 2166136261u;
+        const uint16_t *p = cv_px + b * CV_BAND * cv_w, *e = cv_px + end * cv_w;
+        for (; p < e; p++) h = (h ^ *p) * 16777619u;
+        if (cv_seen_ok && cv_seen[b] == h) continue;
+        cv_seen[b] = h;
+        if (first == n) first = b;
+        last = end;
+    }
+    cv_seen_ok = 1;
+    if (first < n) lcd_blit(0, first * CV_BAND, cv_w, last - first * CV_BAND, cv_px + first * CV_BAND * cv_w);
+}
+
 /* canvas rows r0 .. cv_h-1 only, to screen row y + r0 */
 static void cv_blit_from(uint32_t x, uint32_t y, uint32_t r0)
 {
@@ -179,5 +200,6 @@ static void draw_text_box(uint32_t x, uint32_t y, uint32_t w, const felucca_font
         tx = (int32_t)w - tw;
     cv_text(tx, 0, f, s, c);
     cv_blit(x, y);
+    cv_seen_ok = 0;                 /* (over whatever cv_blit_changed sent) */
     lcd_sync();                     /* one-shots (boot, crash, UBOOT, update) finish here */
 }

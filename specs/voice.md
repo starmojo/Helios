@@ -4,7 +4,9 @@ Helios targets the sound and playing response of a two-oscillator Dreadbox Erebu
 
 ## Signal path
 
-**OSC1 + OSC2 (+ noise) → blend → drive → filter → soft knee → amplifier → chorus → phaser → tremolo → rotary → echo → hall → output**
+**OSC1 + OSC2 → blend (+ sub, + noise, + feedback) → drive → filter → soft knee → amplifier → chorus → phaser → tremolo → rotary → echo → hall → MASTER → output**
+
+FEEDBACK is taken after the soft knee and returns before the drive. The [README](../README.md#the-sound) has the diagram.
 
 One voice. The filter, the amplifier and their envelopes are shared by both oscillators; that is what makes the instrument paraphonic rather than polyphonic.
 
@@ -29,8 +31,8 @@ Helios is an Erebus: the voice must be **fat** on its own and **cut through a mi
 
 - One held key: both oscillators follow it, each at its own footage and detune.
 - Two or more held keys without HOLD (paraphonic legato): OSC1 follows the lowest held key, OSC2 the highest. Releasing either key moves that oscillator to the next lowest or highest key still held.
-- With HOLD and no arpeggiator, OSC1's bass stays pinned and OSC2 takes the latest note other than the bass, even if it is below the bass. A latched bass or melody struck again ends when its key is released; until a new bass is struck, the remaining notes follow the rule for no HOLD. The shared envelopes remain legato. See [Stage UI](stage-ui.md#gestures).
-- The envelopes start on the first key and release after the last key is lifted. A new key while others are held does not retrigger them (legato).
+- With HOLD and no arpeggiator, OSC1's bass stays pinned and OSC2 takes the latest note other than the bass, even if it is below the bass. A latched bass or melody struck again ends when its key is released; until a new bass is struck, the remaining notes follow the rule for no HOLD. The shared envelopes follow TRIG (below). See [Stage UI](stage-ui.md#gestures).
+- The envelopes start on the first key and release after the last key is lifted. TRIG (SUB FEEDBACK's K3) says what a new key does while others are held: LEGATO, the default, only moves the oscillators; MULTI also starts both envelopes again, from the level they are at (no click), with the new key's velocity, so a melody over a held bass keeps its attack. The envelopes are shared, so the bass swells with it. Letting go of a key never retriggers. ARP and SEQ keep their own attacks (GATE), whatever TRIG says.
 - Keys, USB MIDI and TRS MIDI share one held-note stack. Sustain (CC 64) and HOLD keep released notes in the stack.
 - Each oscillator has its own glide, GLIDE 1 and GLIDE 2, toward its own target, so a paraphonic interval glides as two lines, each at its own time (CC 5 sets both). Footage and detune are offsets applied on top of the gliding base pitch, so a new note never dips. A glide starts from where the oscillator is, also after a release.
 - All notes off empties the stack in order with the other note events: a key struck after it still plays.
@@ -140,6 +142,7 @@ Implemented in `firmware/src/helios_seq.h` (pure C, run by `cv_block` in the aud
 | Filter | Type (24 dB, 12 dB, HP), cutoff, resonance, envelope amount (±63), key tracking, velocity (SMK-37) |
 | Filter envelope | Attack, decay, sustain (the release: the amp's) |
 | Amp envelope | Attack, decay, sustain, release, velocity (SMK-37) |
+| Both envelopes | TRIG (LEGATO, MULTI) |
 | LFO | Rate, shape (TRI, SAW, RAMP, SQR, S+H, RND), depth, target (pitch, cutoff, pulse width, OSC2's pitch), delay |
 | Modulation | Chorus: MODE 1–4 (four switches); phaser: rate, type (45, 90), script, amount; tremolo: rate, shape (sine, chop, saw), harmonic, depth; rotary: speed, balance, drive, amount |
 | Echo | Time, feedback, tone, mix |

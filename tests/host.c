@@ -46,6 +46,7 @@ static uint32_t fm1_ticks(void)
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (uint32_t)((uint64_t)t.tv_sec * 24000000u + (uint64_t)t.tv_nsec * 24u / 1000u);
 }
+static int32_t master_q12 = 2047;               /* the MASTER knob, 0..4088 (platform.c's curve; the WAV does not take it) */
 #if BOARD_SMK37
 /* the SMK-37 (hal/smk_input.h's API): keys with velocity, pads as events, 4 faders, 2 wheels, the outer keys, the
  * pad LEDs; 8 encoders (K1 = MASTER) */
@@ -102,6 +103,7 @@ static void fm1_led_backlight(uint32_t buttons, uint32_t keys, uint32_t ns)
 /* the screen: 240 x 240 RGB565, as the ST7789 gets it (gfx.c sends the bytes swapped) */
 static uint16_t fb[240 * 240];
 static void lcd_sync(void) {}
+static uint64_t host_lcd_px;                    /* the pixels sent so far (tests/performance_test.c) */
 static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
 {
     uint32_t i, j;
@@ -112,6 +114,7 @@ static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
 static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px)
 {
     uint32_t i, j;
+    host_lcd_px += w * h;
     for (j = 0; j < h; j++)
         for (i = 0; i < w; i++)
             if (x + i < 240u && y + j < 240u) {

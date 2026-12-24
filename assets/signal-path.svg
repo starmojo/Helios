@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-14 -14 1008 436" role="img">
+<title>Helios signal path</title>
+<desc>Signal path: OSC1 and OSC2 meet in BLEND. SUB and NOISE join after it. The mix goes through DRIVE and BIAS, FILTER, AMP, CHORUS, PHASER, TREMOLO, ROTARY, ECHO, HALL and MASTER to the output. FEEDBACK returns the filter output to the mix before DRIVE. LFO, envelopes, X-MOD, SYNC and FILT FM modulate the voice.</desc>
+<style>
+text { fill:#fff5da;font:600 13px system-ui,sans-serif;text-anchor:middle }
+.sub { fill:#c0b9a7;font-size:10px;font-weight:400 }
+.tag { fill:#c0b9a7;font-size:11px;font-weight:400 }
+.l { text-anchor:start }
+rect,circle.box { fill:#1d1c1a;stroke:#6a5c42;stroke-width:1.5 }
+rect.hot { stroke:#f6cb74;stroke-width:2.5 }
+rect.mod { stroke-dasharray:4 3 }
+.wire { fill:none;stroke:#fff5da;stroke-width:1.7 }
+.loop { fill:none;stroke:#f6cb74;stroke-width:2.5 }
+.ctl { fill:none;stroke:#c0b9a7;stroke-width:1.2;stroke-dasharray:4 3 }
+.plus { fill:none;stroke:#fff5da;stroke-width:1.7 }
+.fa { fill:#fff5da }
+.fc { fill:#c0b9a7 }
+.fl { fill:#f6cb74 }
+</style>
+<rect x="-14" y="-14" width="1008" height="436" rx="14" style="fill:#090b10;stroke:none"/>
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path class="fa" d="M0 0L8 4L0 8Z"/></marker><marker id="c" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path class="fc" d="M0 0L8 4L0 8Z"/></marker><marker id="l" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path class="fl" d="M0 0L8 4L0 8Z"/></marker></defs>
+<path class="wire" d="M130 101H160V131H188" marker-end="url(#a)"/>
+<path class="wire" d="M130 177H160V147H188" marker-end="url(#a)"/>
+<path class="wire" d="M270 139H299" marker-end="url(#a)"/>
+<path class="wire" d="M130 235H310V151" marker-end="url(#a)"/>
+<path class="wire" d="M130 289H310V235"/>
+<path class="wire" d="M322 139H337" marker-end="url(#a)"/>
+<path class="wire" d="M361 139H384" marker-end="url(#a)"/>
+<path class="wire" d="M496 139H524" marker-end="url(#a)"/>
+<path class="wire" d="M636 139H728" marker-end="url(#a)"/>
+<path class="wire" d="M820 139H960V335H18V381H38" marker-end="url(#a)"/>
+<path class="loop" d="M682 139V205H572" marker-end="url(#l)"/>
+<path class="loop" d="M450 205H349V152" marker-end="url(#l)"/>
+<path class="ctl" d="M330 27H75V78" marker-end="url(#c)"/>
+<path class="ctl" d="M375 48V66H580V116" marker-end="url(#c)"/>
+<path class="ctl" d="M500 48V66"/>
+<path class="ctl" d="M640 48V66H580"/>
+<path class="ctl" d="M775 48V116" marker-end="url(#c)"/>
+<path class="ctl" d="M50 156V125" marker-end="url(#c)"/>
+<path class="ctl" d="M100 122V153" marker-end="url(#c)"/>
+<path class="wire" d="M138 381H154" marker-end="url(#a)"/>
+<path class="wire" d="M254 381H270" marker-end="url(#a)"/>
+<path class="wire" d="M370 381H386" marker-end="url(#a)"/>
+<path class="wire" d="M486 381H502" marker-end="url(#a)"/>
+<path class="wire" d="M602 381H618" marker-end="url(#a)"/>
+<path class="wire" d="M718 381H734" marker-end="url(#a)"/>
+<path class="wire" d="M834 381H850" marker-end="url(#a)"/>
+<rect class="box" x="20" y="80" width="110" height="42" rx="8"/><text x="75" y="100">OSC1</text><text class="sub" x="75" y="115">EDIT</text>
+<rect class="box" x="20" y="156" width="110" height="42" rx="8"/><text x="75" y="176">OSC2</text><text class="sub" x="75" y="191">EDIT</text>
+<rect class="hot" x="20" y="214" width="110" height="42" rx="8"/><text x="75" y="234">SUB</text><text class="sub" x="75" y="249">OSC1 −1 oct · EDIT</text>
+<rect class="box" x="20" y="268" width="110" height="42" rx="8"/><text x="75" y="288">NOISE</text><text class="sub" x="75" y="303">EDIT</text>
+<rect class="box" x="190" y="118" width="80" height="42" rx="8"/><text x="230" y="138">BLEND</text><text class="sub" x="230" y="153">EDIT</text>
+<rect class="box" x="386" y="118" width="110" height="42" rx="8"/><text x="441" y="138">DRIVE · BIAS</text><text class="sub" x="441" y="153">EDIT</text>
+<rect class="box" x="526" y="118" width="110" height="42" rx="8"/><text x="581" y="138">FILTER</text><text class="sub" x="581" y="153">HOME · EDIT</text>
+<rect class="box" x="730" y="118" width="90" height="42" rx="8"/><text x="775" y="144">AMP</text>
+<rect class="hot" x="450" y="184" width="120" height="42" rx="8"/><text x="510" y="204">FEEDBACK</text><text class="sub" x="510" y="219">EDIT</text>
+<rect class="mod" x="330" y="6" width="90" height="42" rx="8"/><text x="375" y="26">LFO</text><text class="sub" x="375" y="41">LFO</text>
+<rect class="mod" x="440" y="6" width="120" height="42" rx="8"/><text x="500" y="26">FILTER ENV</text><text class="sub" x="500" y="41">ENV</text>
+<rect class="mod" x="580" y="6" width="120" height="42" rx="8"/><text x="640" y="26">FILT FM</text><text class="sub" x="640" y="41">from OSC2 · EDIT</text>
+<rect class="mod" x="720" y="6" width="110" height="42" rx="8"/><text x="775" y="26">AMP ENV</text><text class="sub" x="775" y="41">ENV</text>
+<circle class="box" cx="310" cy="139" r="12"/><path class="plus" d="M305 139h10M310 134v10"/>
+<circle class="box" cx="349" cy="139" r="12"/><path class="plus" d="M344 139h10M349 134v10"/>
+<circle class="fl" cx="682" cy="139" r="3.5"/>
+<text class="tag" x="200" y="20">pitch, pulse width</text>
+<text class="tag" x="440" y="80" >cutoff</text>
+<text class="tag l" x="4" y="143">X-MOD</text>
+<text class="tag l" x="106" y="143">SYNC</text>
+<text class="tag" x="490" y="328">to the effects</text>
+<rect class="box" x="40" y="360" width="98" height="42" rx="8"/><text x="89" y="380">CHORUS</text><text class="sub" x="89" y="395">LFO</text>
+<rect class="box" x="156" y="360" width="98" height="42" rx="8"/><text x="205" y="380">PHASER</text><text class="sub" x="205" y="395">LFO</text>
+<rect class="box" x="272" y="360" width="98" height="42" rx="8"/><text x="321" y="380">TREMOLO</text><text class="sub" x="321" y="395">LFO</text>
+<rect class="box" x="388" y="360" width="98" height="42" rx="8"/><text x="437" y="380">ROTARY</text><text class="sub" x="437" y="395">LFO</text>
+<rect class="box" x="504" y="360" width="98" height="42" rx="8"/><text x="553" y="380">ECHO</text><text class="sub" x="553" y="395">FX</text>
+<rect class="box" x="620" y="360" width="98" height="42" rx="8"/><text x="669" y="380">HALL</text><text class="sub" x="669" y="395">FX</text>
+<rect class="box" x="736" y="360" width="98" height="42" rx="8"/><text x="785" y="380">MASTER</text><text class="sub" x="785" y="395">FX</text>
+<rect class="box" x="852" y="360" width="98" height="42" rx="8"/><text x="901" y="380">OUT</text><text class="sub" x="901" y="395">GLO</text>
+</svg>

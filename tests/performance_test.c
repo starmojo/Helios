@@ -28,12 +28,112 @@ static uint64_t hall_energy(unsigned blocks, int play)
     return energy;
 }
 
+/* A key pressed or let go while the screen's DMA runs (app_idle) sounds then, once, not after the frame. */
+static void keys_while_drawing(void)
+{
+    uint32_t w = cn_qw;
+    fm1_in.notes = 1u << 7;
+    app_idle();
+    assert(cn_qw == w);                         /* (outside the drawing the main loop reads them) */
+    idle_ok = 1;
+    app_idle();
+    assert(cn_qw == w + 1 && cn_q[w % CN_Q].on == 1 && cn_q[w % CN_Q].note == 60);
+    app_idle();
+    idle_ok = 0;
+    app_loop();
+    assert(cn_qw == w + 1);
+    set.oct = 1;                                /* (the octave moved under a held key: its own note ends) */
+    fm1_in.notes = 0;
+    idle_ok = 1;
+    app_idle();
+    idle_ok = 0;
+    app_loop();
+    assert(cn_qw == w + 2 && !cn_q[(w + 1) % CN_Q].on && cn_q[(w + 1) % CN_Q].note == 60);
+    assert(!(note_on[0] | note_on[1] | note_on[2] | note_on[3]));
+    set.oct = 0;
+}
+
+/* Only the rows that changed go to the panel, and the panel always shows the canvas. */
+static void check_screen(uint32_t sent)
+{
+    uint64_t px = host_lcd_px;
+    cv_blit_changed();
+    assert(host_lcd_px - px == sent);
+    for (unsigned i = 0; i < STAGE_H * 240; i++) assert(swap16(fb[i]) == cv_px[i]);
+}
+static void changed_rows(void)
+{
+    cv_begin(240, STAGE_H, C_GROUND);
+    cv_seen_ok = 0;
+    check_screen(240 * STAGE_H);
+    check_screen(0);
+    cv_pset(120, 17, C_GOLD);
+    check_screen(240 * 8);
+    cv_pset(0, 0, C_GOLD);
+    cv_pset(239, STAGE_H - 1, C_GOLD);
+    check_screen(240 * STAGE_H);
+    draw_text_box(0, 92, 240, &FONT_S, "UPDATE", C_WHITE, 1);   /* (over the stage: all of it again) */
+    cv_begin(240, STAGE_H, C_GROUND);
+    check_screen(240 * STAGE_H);
+    /* what each page sends with a note held, a frame each 50 ms */
+    fm1_in.notes = 1u << 7;
+    cv_live.v[CP_CHO_1] = 1;
+    cv_live.v[CP_PHS_AMT] = cv_live.v[CP_TRM_DEPTH] = cv_live.v[CP_ROT_AMT] = cv_live.v[CP_SUB] = cv_live.v[CP_FEEDBACK] = cv_live.v[CP_NOISE] = 90;
+    app_loop();
+    for (unsigned p = 0; p < NPG; p++) {
+        int32_t out[2 * HALF_FRAMES];
+        uint64_t px = 0;
+        if (GLO_PAGE(p)) continue;
+        for (unsigned j = 0; j < 24; j++) {
+            for (unsigned b = 0; b < 9; b++) { memset(out, 0, sizeof out); app_audio(out, HALF_FRAMES); }
+            fm1_ms += 50;
+            if (j == 4) px = host_lcd_px;       /* (the page has settled) */
+            draw_stage(p, 0, 0, 0);
+        }
+        printf("%-16s %3u %% of the stage sent a frame\n", PAGE_NAME[p],
+               (unsigned)((host_lcd_px - px) * 100 / (20u * 240u * STAGE_H)));
+    }
+    fm1_in.notes = 0;
+    app_loop();
+}
+
+/* SUB FEEDBACK: each knob changes the picture at every step, sounding and silent, with OSC1 off too */
+static uint32_t subfb_hash(uint32_t p, uint32_t v)
+{
+    uint32_t h = 2166136261u;
+    cv_live.v[CP_SUB] = cv_live.v[CP_FEEDBACK] = 40;
+    cv_live.v[p] = (uint8_t)v;
+    draw_stage(PG_SUBFB, 0, 0, 0);
+    for (uint32_t i = 0; i < STAGE_H * 240; i++) h = (h ^ fb[i]) * 16777619u;
+    return h;
+}
+static void check_subfb(void)
+{
+    static const uint8_t P[2] = {CP_SUB, CP_FEEDBACK};
+    cv_patch_t keep = cv_live;
+    __typeof__(cv) voice = cv;
+    for (uint32_t c = 0; c < 4; c++) {
+        cv_live.v[CP_O1_WAVE] = c & 1u ? CW_OFF : CW_SAW;
+        if (c & 2u) memset(&cv, 0, sizeof cv);  /* (silent) */
+        assert(!!(c & 2u) == !!cv_quiet());
+        for (uint32_t k = 0; k < 2; k++)
+            for (uint32_t v = 0; v < 127; v++) assert(subfb_hash(P[k], v) != subfb_hash(P[k], v + 1u));
+        assert(subfb_hash(CP_ENV_TRIG, 0) != subfb_hash(CP_ENV_TRIG, 1));
+    }
+    cv = voice;
+    cv_live = keep;
+}
 int main(void)
 {
     const uint32_t fx = 1u << BTN_FX, play = 1u << BTN_PLAY, rec = 1u << BTN_REC;
     setvbuf(stdout, NULL, _IONBF, 0);          /* (the lines before a failed assert) */
     script_n = 0;
+    end_ms = ~0u;                               /* (the fake platform exits at the script's end) */
     app_init();
+    keys_while_drawing();
+    changed_rows();
+    kill();
+    cv_init();
     fm1_ms = 300;
     buttons(fx | play);
     assert(!hold && set.tempo == 120);
@@ -50,11 +150,11 @@ int main(void)
     buttons(0);
     clk_ext_quarter = 0;
 
-    page = PG_FEEDBACK;
+    page = PG_SUBFB;
     uint8_t xmod = cv_live.v[CP_XMOD];
-    host_enc[ENC_KNOB1] = 5;
+    host_enc[ENC_KNOB2] = 5;
     buttons(0);
-    assert(page == PG_FEEDBACK && cv_live.v[CP_FEEDBACK] && cv_live.v[CP_XMOD] == xmod);
+    assert(page == PG_SUBFB && !cv_live.v[CP_SUB] && cv_live.v[CP_FEEDBACK] && cv_live.v[CP_XMOD] == xmod);
     pre_t record = {0};
     for (unsigned i = 0; i <= 127; i++) {
         record.v[CP_FEEDBACK] = i;
@@ -65,6 +165,15 @@ int main(void)
     }
     record.v[CP_FEEDBACK] = 255;
     assert(!pre_val(&record, CP_FEEDBACK));
+    host_enc[ENC_KNOB3] = 5;                    /* TRIG: MULTI, stored; an older preset's byte is LEGATO */
+    buttons(0);
+    assert(cv_live.v[CP_ENV_TRIG] == 1);
+    pre_store(&record, &cv_live);
+    assert(pre_val(&record, CP_ENV_TRIG) == 1);
+    cv_live.v[CP_ENV_TRIG] = 0;
+    pre_store(&record, &cv_live);
+    assert(!pre_val(&record, CP_ENV_TRIG));
+    for (unsigned i = 2; i <= 255; i++) { record.v[CP_ENV_TRIG] = i; assert(!pre_val(&record, CP_ENV_TRIG)); }
 
     page = PG_HOME;
     static const uint32_t order[] = {1, 3, 0};   /* THROW -> TREMOLO -> FREEZE -> THROW: the rotary is not on REC */
@@ -188,15 +297,15 @@ int main(void)
     cv_live.v[CP_FEEDBACK] = 127;
     cv_render(wet, HALF_FRAMES);
     assert(memcmp(dry, wet, sizeof dry));
-    assert(cv_return_pos);
     for (unsigned j = 0; j < 20; j++) {
         memset(wet, 0, sizeof wet);
         cv_render(wet, HALF_FRAMES);
     }
     msg_t = 0;
-    draw_stage(PG_FEEDBACK, 0, 0, 0);
-    draw_strip(PG_FEEDBACK, 0, 0);
-    write_ppm_as("build/host/feedback.ppm");
+    draw_stage(PG_SUBFB, 0, 0, 0);
+    draw_strip(PG_SUBFB, 0, 0);
+    write_ppm_as("build/host/subfb.ppm");
+    check_subfb();
     for (unsigned type = CF_LP24; type <= CF_HP12; type++) {
         cv_live.v[CP_FTYPE] = type;
         for (unsigned j = 0; j < 200; j++) {
@@ -205,5 +314,6 @@ int main(void)
             for (unsigned i = 0; i < 2 * HALF_FRAMES; i++) assert(abs(wet[i]) < 131072);
         }
     }
+    puts("performance ok");
     return 0;
 }

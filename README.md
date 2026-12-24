@@ -8,12 +8,12 @@ Helios turns the FM-1 into a single instrument in the spirit of a two-oscillator
 own pitch and hard sync go through one resonant filter: one key plays both, two keys split them. An arpeggiator and a
 simple 16-step sequencer play it for you. A lo-fi echo you can
 throw into self-oscillation, a hall, a chorus, a phaser, a tremolo and a rotary are always under your fingers. On the screen a
-gold sun moves with the sound: the filter is a moon over it, the oscillators are planets on their octaves' orbits and
+gold sun moves with the sound: the filter is a moon over it, the oscillators are comets on their octaves' orbits and
 the effects are stars.
 
-<p align="center"><img src="docs/helios.png" width="240" alt="Helios's HOME screen: a gold sun with its corona, the filter's moon over it, two planets on their orbits, two stars for the echo and the hall, four knobs below"></p>
+<p align="center"><img src="docs/helios.png" width="240" alt="Helios's HOME screen: a gold sun with its corona, the filter's moon over it, two oscillators on their orbits, two stars for the echo and the hall, four knobs below"></p>
 
-> **Status: beta (1.3).** Helios runs on the FM-1. The SMK-37 packages are built and checked on a computer but not yet
+> **Status: beta (1.4).** Helios runs on the FM-1. The SMK-37 packages are built and checked on a computer but not yet
 > tried on a keyboard. The sound and the controls may still change, and a later release may not read this one's
 > presets. Installing firmware is at your own risk; the way back is always open (see [Install](#install)).
 
@@ -23,7 +23,7 @@ Take `helios-X.Y.fwsc` from the [releases](https://github.com/starmojo/Helios/re
 [FM-1 Firmware Hub](https://thefirmwarehub.com) in Chrome or Edge, or with Python over USB:
 
 ```sh
-python3 tools/fm1_install.py helios-1.3.fwsc     # asks before it writes, restarts into Helios
+python3 tools/fm1_install.py helios-1.4.fwsc     # asks before it writes, restarts into Helios
 python3 tools/fm1_install.py --info              # what runs on the connected FM-1
 ```
 
@@ -44,7 +44,7 @@ you switch away.
 
 | Control | What it does |
 | --- | --- |
-| Keys | One key plays both oscillators. With HOLD off, two or more keys give OSC1 the lowest and OSC2 the highest. The oscillators share a filter and envelopes (legato). |
+| Keys | One key plays both oscillators. With HOLD off, two or more keys give OSC1 the lowest and OSC2 the highest. The oscillators share a filter and envelopes; TRIG (EDIT, SUB FEEDBACK) says whether a key struck over a held one attacks again. |
 | K1–K4 | The four parameters of the page on screen. They speed up when turned fast. |
 | HOME | The sun and its four controls: CUTOFF, RESO, ENV AMT and PITCH. Press HOME again from these controls to center PITCH (up to ±12 semitones). |
 | SELECT on HOME | A quick panel: K1–K4 become another page's knobs (amp envelope, filter envelope, character, oscillators, echo, hall) while the sun stays. The moons at the bottom show which. |
@@ -54,7 +54,7 @@ you switch away.
 | ENV | AMP ENVELOPE → FILTER ENVELOPE → FILTER MOD, a page a press. |
 | LFO | LFO → CHORUS → PHASER → TREMOLO → ROTARY. |
 | FX | ECHO → HALL REVERB → MASTER. |
-| EDIT | OSCILLATORS → CHARACTER → GLIDE NOISE → HARMONICS → SUB OSC → FEEDBACK. |
+| EDIT | OSCILLATORS → CHARACTER → GLIDE NOISE → HARMONICS → SUB FEEDBACK. |
 | GLO | Settings: GLOBAL (MIDI channel, clock sync, tempo, K4 HOME animation), then BACKLIGHT (brightness and which buttons glow), then OUTPUT (STEREO, or MONO for one cable). |
 | PLAY | On the sequencer's page: start / stop. Elsewhere, HOLD: the first note stays on OSC1 as a bass drone. OSC2 plays and holds the latest other note. Strike either held note again: it ends when you let go (a new bass, without turning HOLD off). With ARP on, HOLD keeps the whole chord. |
 | REC, held | DELAY THROW: the echo opens fully and its feedback climbs, repeat by repeat, into self-oscillation, even with nothing played; on HOME, K3 sets the repeats and K4 the time (turn it for a tape-pitch bend). Let go: it howls on a moment and its tail fades over a few seconds. |
@@ -68,16 +68,9 @@ you switch away.
 
 ## The sound
 
-```text
-                        footage (PRESETS, ALGORITHM)   sync (HARMONICS)
-                                       │                    │
- keys ──► OSC1 ─┐                      ▼                    ▼
-          OSC2 ─┼─► BLEND ─► DRIVE ─► FILTER ─► AMP ─► CHORUS ─► PHASER ─► TREMOLO ─► ROTARY ─► ECHO ─► HALL ─► out
-         NOISE ─┘                       ▲        ▲
-                            filter envelope    amp envelope
+![Signal path. OSC1 and OSC2 meet in BLEND; SUB and NOISE join after it. Then DRIVE, FILTER, AMP, CHORUS, PHASER, TREMOLO, ROTARY, ECHO, HALL, MASTER and the output. FEEDBACK returns the filter output to DRIVE.](assets/signal-path.svg)
 
-          LFO ─► pitch, cutoff or pulse width
-```
+Solid lines carry sound, dashed lines modulate. The small text names the button that opens the block's page.
 
 One voice: the filter, the amplifier and their envelopes are shared by both oscillators, as on a paraphonic analog
 synth. The pages and their knobs, in the order of the signal:
@@ -111,8 +104,9 @@ synth. The pages and their knobs, in the order of the signal:
 | PHASER (LFO) | RATE, TYPE, SCRIPT, AMOUNT (K4) | After the MXR Phase 95: TYPE 45 (two stages, one notch: gentle) or 90 (four, two notches: deeper); SCRIPT ON the early script-logo pedal (no feedback, smooth), OFF the block-logo one (feedback: deeper notches, ringing peaks). AMOUNT the blend and the sweep's width together, from a breath to the whole effect. |
 | TREMOLO (LFO) | RATE, SHAPE, HARMONIC, DEPTH | 0.5–20 Hz; SINE, CHOP (on, off) or SAW (the level falls and jumps back up); HARMONIC on: the lows and the highs pulse against each other, as in the old brown amps, so the tone moves more than the level; how deep. |
 | ROTARY (LFO) | SPEED, BALANCE, DRIVE, AMOUNT (K4) | A Leslie: setBfree's, as [setBfree-fm1](https://github.com/R-Jeb/setBfree-fm1) runs it on this chip. A horn for the treble and a drum for the bass turn in front of two mics; the swirl, the swell and the shimmer come from their distance to each mic, the horn's beam and the cabinet's reflections. SPEED turns the horn from 0.5 to 8 Hz (setBfree's slow 0.67 Hz near the start, its fast 7.06 Hz near the end), and it spins up and down to it as a real one would. BALANCE is horn against drum, EVEN in the middle. DRIVE pushes the cabinet's amp into a warm overdrive without making it louder. AMOUNT is how much of it you hear: at 127 the Leslie alone. The Doppler, reflections and spin times are setBfree's. |
-| SUB OSC (EDIT) | LEVEL (K1) | A sine one octave below OSC1, before the shared drive and filter. Independent of BLEND. Set LEVEL to 0 or turn OSC1 off to mute it. |
-| FEEDBACK (EDIT) | K1 AMOUNT returns the filter output to DRIVE. Start at OFF and raise it slowly. The solar loops rise with AMOUNT. The fine rays follow the returned signal. K2-K4 are unused. |
+| SUB FEEDBACK (EDIT) | SUB (K1) | A sine one octave below OSC1, before the shared drive and filter. Independent of BLEND. OFF, or OSC1 off, mutes it. On screen the sun sinks deeper into its well. |
+| | FEEDBACK (K2) | Returns the filter output to DRIVE. Start at OFF and raise it slowly. On screen a spiral disc winds into the sun, wider and with more arms. |
+| | TRIG (K3) | What a key does while another is held. LEGATO: it only changes the pitch. MULTI: both envelopes start again, so a melody over a held bass keeps its attack (the bass swells with it: they share one filter and amplifier). Heard most with a short decay and a low sustain. ARP and SEQ have GATE instead. |
 | ECHO (FX) | TIME, REPEATS, TONE, MIX | A mono 16-bit delay from 10 ms to 1.5 s. TONE softens the first repeat and each pass through the feedback loop. Turning TIME bends the repeats' pitch like a tape motor. |
 | HALL REVERB (FX) | SIZE, AIR, MIX (K4) | A warm hall: decay 0.9–9.4 s; AIR from dark and still to bright and alive (the damping and the tail's sway together); the blend. |
 | MASTER (FX) | FILTER, DRIVE, COMP, MIX | The whole output, echo and hall too; settings, not part of a preset, so they stay when you change sounds. FILTER: a DJ filter, OFF in the middle, turn left for a low-pass down to ~55 Hz, right for a high-pass up to ~6 kHz. DRIVE: saturation; OFF is the sound as it was, up it gets warmer and denser at an even level. COMP: a compressor; up, quiet tails come up and the sound gets denser. MIX: how much of the compressed sound, the rest dry: below 100 % the attacks stay as played. |
@@ -163,7 +157,7 @@ sequencer follow it, and its start and stop run the sequencer). The FM-1 is also
 
 The same firmware, compiled to WebAssembly, plays in Chrome, Edge or Firefox with the computer keyboard, the mouse or a
 MIDI keyboard: [starmojo.github.io/Helios/emu](https://starmojo.github.io/Helios/emu/), built from `main` on every push
-(`.github/workflows/pages.yml`). Print [the cheat sheet](https://starmojo.github.io/Helios/cheat/) double-sided for a control reference on the front and 21 illustrated sound controls and effects on the back. In the emulator, hold **8** (FX) and tap **Space** for tempo or **Enter** to cycle REC modes. Release both, then hold **Enter** to play the selected effect.
+(`.github/workflows/pages.yml`). Print [the cheat sheet](https://starmojo.github.io/Helios/cheat/) double-sided for a control reference on the front and 20 illustrated sound controls and effects on the back. In the emulator, hold **8** (FX) and tap **Space** for tempo or **Enter** to cycle REC modes. Release both, then hold **Enter** to play the selected effect.
 
 Bugs and wishes: [issues](https://github.com/starmojo/Helios/issues).
 To run it yourself:

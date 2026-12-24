@@ -172,6 +172,44 @@ static void test_voice(void)
     blocks(3000);
 }
 
+/* TRIG: MULTI starts the envelopes again at each key struck, from where they are; LEGATO only at the first */
+static void test_trigger(void)
+{
+    static cv_patch_t p;
+    int32_t was;
+    p = CV_HELIOS;
+    p.v[CP_VINTAGE] = 0;
+    p.v[CP_ENV_TRIG] = 1;
+    cv_p = &p;
+    memset(&cv, 0, sizeof cv);
+    memset(&cv_held, 0, sizeof cv_held);
+    cv_init();
+    cn_post(CN_BASS_ON, 48, 100); cv_block();   /* HOLD's bass, then a melody over it */
+    blocks(2000);
+    was = cv.ae.level;
+    CHECK(cv.ae.stage == E_SUS && cv.fe.stage == E_SUS, "MULTI: the bass settles");
+    cn_post(CN_MELODY_ON, 60, 50); cv_block();
+    CHECK(cv.ae.stage != E_SUS && cv.fe.stage != E_SUS, "MULTI: a melody note attacks over the bass (amp %u filter %u)", cv.ae.stage, cv.fe.stage);
+    CHECK(cv.ae.level > was && cv.vel == 50, "MULTI: from where the level is, with its own velocity");
+    CHECK(cv.inc1 == pitch_inc(48 * 256), "MULTI: the bass stays on OSC1");
+    blocks(2000);
+    CHECK(cv.ae.stage == E_SUS, "MULTI: once a key, then sustain");
+    post_drain(0, 60);
+    CHECK(cv.gate && cv.ae.stage == E_SUS && cv.fe.stage == E_SUS, "MULTI: letting go of one key does not attack");
+    p.v[CP_ENV_TRIG] = 0;
+    cn_post(CN_MELODY_ON, 62, 100); cv_block();
+    CHECK(cv.ae.stage == E_SUS && cv.fe.stage == E_SUS, "LEGATO: no attack over a held key");
+    p.v[CP_ENV_TRIG] = 1;                       /* ARP: its steps and GATE strike, not the keys */
+    memset(&cv_arp, 0, sizeof cv_arp);
+    cv_arp.oct = 1; cv_arp.gate = 100; cv_arp.step_len = 44100u * 10u; cv_arp.on = 1;   /* (one long step) */
+    blocks(2000);
+    CHECK(cv.ae.stage == E_SUS, "ARP: the step holds (stage %u)", cv.ae.stage);
+    cn_post(1, 67, 100); cv_block();
+    CHECK(cv.ae.stage == E_SUS && cv.fe.stage == E_SUS, "ARP: a key added does not attack by itself");
+    cv_arp.on = 0;
+    cn_post_panic(); blocks(3000);
+}
+
 /* ---- the arpeggiator */
 static void arp_walk(uint32_t mode, uint32_t oct, const uint8_t *want, uint32_t n, const char *what)
 {
@@ -337,6 +375,7 @@ int main(void)
     test_stack();
     test_ring();
     test_voice();
+    test_trigger();
     test_arp();
     test_seq();
     test_xmod();
