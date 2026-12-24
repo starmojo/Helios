@@ -142,10 +142,9 @@ static void home_event(int32_t cy, int32_t g, int32_t level, uint16_t gold, uint
 static void home_picture(uint32_t home, uint32_t hold, int32_t g, int32_t level, int32_t cy)
 {
     uint32_t red = sun.red >> 8, i;
-    uint16_t gold = mix565(hold ? C_GILT : C_GOLD, C_FURY, red);
-    uint16_t hi = mix565(C_GILT, C_EMBER, red);
-    uint16_t dim = cv_fx_throw ? RGB(160, 0, 0) : C_BRONZE;
-    if (cv_fx_throw) gold = hi = C_THROW;
+    uint16_t gold = hot(hold ? C_GILT : C_GOLD);
+    uint16_t hi = hot(C_GILT);
+    uint16_t dim = mix565(C_BRONZE, RGB(160, 0, 0), red);
     int32_t lake = home == HOME_HORIZON;
     int32_t r = lake ? 30 + g / 64 : 18 + g * 3 / 256;
     if (home == HOME_EVENT) { home_event(cy, g, level, gold, hi); return; }

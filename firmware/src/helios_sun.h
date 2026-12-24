@@ -28,9 +28,11 @@
  *   REC        each gesture its own look (the author: one look for all did not tell them apart). DELAY THROW: the
  *              sun is angry: the disc glows ember red, shaking, its rays, corona and flares red, longer and all of them
  *              flames, lashing faster and wider, the fine ones flickering (the author: red alone did not look angry);
- *              it cools back. TREMOLO: a gilt halo breathes round the sun and rings ripple out, smoothly, at the
+ *              it cools back; the comets burn with it. TREMOLO: a gilt halo breathes round the sun and rings ripple out, smoothly, at the
  *              tremolo's rate up to 2 Hz, calmly at 2 Hz past it (the author: the whole sun dimming at 1.5 Hz flickered
- *              more than the screen could follow). FREEZE: the sun whitens to ice and stars come out one by one, twinkling
+ *              more than the screen could follow). FREEZE: the sun and the comets whiten to ice and stars come out one by
+ *              one, twinkling. Each comes and goes smoothly (ramp), and while it is there the moon shows its face, seas,
+ *              craters and rays, in its colour (moon_face)
  *   flares     each note struck sends a gilt ring out from the sun (650 ms; notes struck together, one)
  *   dust       the echo's repeats throw gold dust, fewer as it decays; DELAY THROW a burst
  *   HOLD       the sun's rim and the long rays gilt; KILL cuts the flares and the dust at once */
@@ -45,7 +47,6 @@
 #define C_MOON RGB(20, 18, 15)
 #define C_EMBER RGB(226, 82, 40)                /* the sun while REC throws */
 #define C_THROW RGB(255, 0, 0)
-#define C_FURY RGB(255, 56, 24)                 /* its rays then: hotter than the disc */
 #define C_FROST RGB(236, 244, 255)              /* the sun while REC freezes the hall */
 #define C_ICE RGB(170, 205, 255)                /* the stars then */
 
@@ -118,11 +119,14 @@ static struct {
                                                  * its rings, 1..6) */
     int32_t m_dy, m_moon, m_pw, m_tl, m_tr;   /* the modulation this frame: px, CUTOFF steps, PW steps, the
                                                  * tremolo's left and right level (0..32767, 32767 full) */
-    int32_t red;                                /* the ember while REC throws, 0..16 << 8 */
-    int32_t pulse, frost;                       /* REC's tremolo, REC's freeze: 0..16 << 8 */
+    int32_t red, pulse, frost;                  /* REC's looks, DELAY THROW, TREMOLO, FREEZE: 0..16 << 8, eased */
+    int32_t red_t, pulse_t, frost_t;            /* the same, linear in time (0..RAMP) */
+    uint32_t lash;                              /* the flames' phase: DELAY THROW hurries it */
     uint32_t breath;                            /* the tremolo look's phase: the tremolo's up to 2 Hz, its own past it */
     uint32_t flare[NFLARE];                     /* when each flare started (fm1_ms | 1), 0 free */
 } sun;
+static struct { uint16_t bronze, gold, gilt, sand; } tint;   /* the comets' and planets' colours this frame (rec_tint) */
+static uint16_t hot(uint32_t c) { return mix565(c, C_THROW, (uint32_t)sun.red >> 8); }   /* a colour as DELAY THROW reddens it */
 
 static void planet_pos(uint32_t o, int32_t *x, int32_t *y)
 {
@@ -135,7 +139,7 @@ static void planet_pos(uint32_t o, int32_t *x, int32_t *y)
 static void planet(int32_t x, int32_t y, uint32_t w, uint32_t pw, uint32_t lit)
 {
     const int32_t r = 5;
-    uint16_t c = mix565(C_BRONZE, C_GILT, lit), body = mix565(C_GROUND, C_GOLD, lit / 2u + 2u);
+    uint16_t c = mix565(tint.bronze, tint.gilt, lit), body = mix565(C_GROUND, tint.gold, lit / 2u + 2u);
     int32_t dy, hw = r;
     if (w == CW_SAW || w == CW_BOTH) ellipse(x, y, 10, 3, c, 1, 0);   /* (the ring's far half, behind) */
     for (dy = -r; dy <= r; dy++) {              /* the body, row by row */
@@ -155,14 +159,14 @@ static int32_t root(int32_t v)                  /* the square root, up to 511 */
     for (b = 256; b; b >>= 1) if ((d + b) * (d + b) <= v) d += b;
     return d;
 }
+static const uint8_t BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
 /* a comet's cut head, r px, lit 0..16, dithered between ground, gold and gilt: a crystal of four facets, its edge turning
  * (cut 1), or a cratered moon lit from the left as far as the duty */
 static void comet_rock(int32_t x, int32_t y, int32_t r, uint32_t cut, uint32_t pw, uint32_t lit)
 {
-    static const uint8_t BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
     static const int8_t CRATER[5][3] = {{-5, -4, 3}, {3, 3, 4}, {-3, 6, 2}, {6, -4, 2}, {-9, 2, 2}};   /* (of 12) */
     int32_t dx, dy, k, shift = sn(fm1_ms * 700000u, r * 2 / 3);
-    uint16_t edge = mix565(C_BRONZE, C_GILT, lit);
+    uint16_t edge = mix565(tint.bronze, tint.gilt, lit);
     for (dy = -r - 1; dy <= r + 1; dy++)
         for (dx = -r - 1; dx <= r + 1; dx++) {
             int32_t v, tone;
@@ -187,20 +191,20 @@ static void comet_rock(int32_t x, int32_t y, int32_t r, uint32_t cut, uint32_t p
             }
             tone = (clampi(v, 0, 255) * (int32_t)(4u + lit) / 20 + BAYER[(dy & 3) * 4 + (dx & 3)] * 2 - 15) / 16;
             tone = clampi(tone, 1, 15);
-            cv_pset(x + dx, y + dy, tone < 9 ? mix565(C_GROUND, C_GOLD, (uint32_t)tone * 16u / 9u) : mix565(C_GOLD, C_GILT, (uint32_t)(tone - 8) * 2u));
+            cv_pset(x + dx, y + dy, tone < 9 ? mix565(C_GROUND, tint.gold, (uint32_t)tone * 16u / 9u) : mix565(tint.gold, tint.gilt, (uint32_t)(tone - 8) * 2u));
         }
-    if (!cut) ellipse(x, y, r, r, mix565(C_GROUND, C_GOLD, 4u + lit / 2u), 0, 0);
+    if (!cut) ellipse(x, y, r, r, mix565(C_GROUND, tint.gold, 4u + lit / 2u), 0, 0);
 }
 /* ORIGINAL's oscillators are comets. The head: a saw a solid spark, a pulse (and both) the moon, a sine a soft core in its
  * coma, a triangle the crystal */
 static void comet_head(int32_t x, int32_t y, uint32_t w, uint32_t pw, uint32_t lit)
 {
-    uint16_t c = mix565(C_BRONZE, C_GILT, lit);
+    uint16_t c = mix565(tint.bronze, tint.gilt, lit);
     if (w == CW_TRI) { comet_rock(x, y, 7, 1, pw, lit); return; }
     disc(x, y, 6, C_GROUND, C_GROUND);
     if (w & CW_PLS) { comet_rock(x, y, 5, 0, pw, lit); return; }
-    if (w == CW_SINE) { ellipse(x, y, 6, 6, mix565(C_GROUND, C_GOLD, lit / 2u + 1u), 0, 0); disc(x, y, 3, c, c); return; }
-    disc(x, y, 4, c, mix565(C_GROUND, C_GOLD, lit));
+    if (w == CW_SINE) { ellipse(x, y, 6, 6, mix565(C_GROUND, tint.gold, lit / 2u + 1u), 0, 0); disc(x, y, 3, c, c); return; }
+    disc(x, y, 4, c, mix565(C_GROUND, tint.gold, lit));
 }
 /* the tail, back along the orbit and a little away from the sun, longer the louder (a fifth of a turn to 0.36), the far or
  * the near part of it, nothing over the sun's disc. A saw a fan of sharp streaks; a pulse blocks running out, as long as
@@ -215,7 +219,7 @@ static void comet_tail(uint32_t o, uint32_t near, int32_t level)
     int32_t ns = w == CW_SAW || w == CW_BOTH ? 5 : w == CW_PLS ? 5 : w == CW_SINE ? 2 : 9;
     uint32_t step = (uint32_t)(200 + g * 170 / 256) * 4194304u / (uint32_t)n;   /* (a fifth of a turn .. 0.36) */
     int32_t light = (level > 300 ? 22 : 12) * (gain + CV_LVL / 2) / (CV_LVL * 3 / 2);
-    uint16_t hue = o ? C_SAND : C_GILT;
+    uint16_t hue = o ? tint.sand : tint.gilt;
     if (!w) return;
     for (s = 0; s < ns; s++) {
         int32_t px = 0, py = 0, was = 0, side = 2 * s - (ns - 1), end = n;   /* side: -(ns-1) .. ns-1 */
@@ -233,7 +237,7 @@ static void comet_tail(uint32_t o, uint32_t near, int32_t level)
             on = (sn(a, 1024) >= 0) == (near != 0u) && (!near || ex * ex + ey * ey > 33 * 33);
             if ((w == CW_PLS || w == CW_BOTH) && (int32_t)(((uint32_t)i * 268435456u - t) >> 24) > duty) on = 0;   /* (16 steps a block) */
             if ((w == CW_PLS || w == CW_TRI) && side) l = l * (ns + 2 - (side < 0 ? -side : side)) / (ns + 2);
-            if (on && was) cv_line(px, py, x, y, mix565(C_GROUND, i < 14 ? C_GILT : hue, (uint32_t)clampi(l, 0, 16)));
+            if (on && was) cv_line(px, py, x, y, mix565(C_GROUND, i < 14 ? tint.gilt : hue, (uint32_t)clampi(l, 0, 16)));
             px = x; py = y; was = on;
         }
     }
@@ -266,16 +270,23 @@ static void star(int32_t x, int32_t y, int32_t len, uint32_t rot, uint16_t c)
 }
 static uint16_t star_c(uint32_t mix) { return mix565(C_BRONZE, C_GILT, 4u + mix * 12u / 127u); }
 static int32_t star_len(uint32_t mix) { return 3 + (int32_t)mix * 5 / 127; }
+static int32_t trm_seen(void)                   /* the tremolo's depth as drawn: DEPTH, gliding to REC's while it is held */
+{
+    int32_t d = cv_live.v[CP_TRM_DEPTH];
+    return d + ((int32_t)cv_trm_thr - d) * sun.pulse / 4096;
+}
 static void fx_stars(void)
 {
     const uint8_t *pv = cv_live.v;
-    uint32_t m, k;
-    if ((m = pv[CP_DLY_MIX]) != 0u || cv_fx_throw) {   /* ECHO: its repeats trail off to the right */
+    uint32_t m, k, fury = (uint32_t)sun.red >> 8;
+    m = pv[CP_DLY_MIX] + (127u - pv[CP_DLY_MIX]) * fury / 16u;   /* (DELAY THROW: full) */
+    if (m) {                                    /* ECHO: its repeats trail off to the right */
         int32_t e = cv_ui_echo >> 12, n = 1 + pv[CP_DLY_FB] * 4 / 127;
-        if (cv_fx_throw) m = 127u;
-        star(24, 40, star_len(m) + e, 0x10000000u, star_c(m));
+        uint32_t lit = pv[CP_DLY_MIX] ? 16u : fury;   /* (MIX at 0: it comes and goes with the throw) */
+        star(24, 40, star_len(m) + e, 0x10000000u, mix565(C_GROUND, star_c(m), lit));
+        cv_pset(24, 40, mix565(C_GROUND, C_GILT, lit));
         for (k = 1; k <= (uint32_t)n; k++)
-            cv_rect(24 + 6 + (int32_t)k * 6, 39, 3, 2, mix565(C_BRONZE, C_GOLD, 15u - k * 3u));
+            cv_rect(24 + 6 + (int32_t)k * 6, 39, 3, 2, mix565(C_GROUND, mix565(C_BRONZE, C_GOLD, 15u - k * 3u), lit));
     }
     if ((m = pv[CP_REV_MIX]) != 0u) {           /* HALL: in a halo as wide as its SIZE */
         int32_t h = 6 + pv[CP_REV_SIZE] * 6 / 127;
@@ -289,19 +300,21 @@ static void fx_stars(void)
     }
     if ((m = pv[CP_PHS_AMT]) != 0u)   /* PHASER: turning with its sweep */
         star(216, 132, star_len(m), ph_ph >> 2, star_c(m));
-    if ((m = cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH]) != 0u) {   /* TREMOLO: a pulsar, a beam each side
+    if (trm_seen()) {                           /* TREMOLO: a pulsar, a beam each side
                                                  * flashing with that side's level */
         int32_t s;
+        uint32_t lit = pv[CP_TRM_DEPTH] ? 16u : (uint32_t)sun.pulse >> 8;   /* (DEPTH at 0: it comes and goes with REC's) */
         for (s = 0; s < 2; s++) {
             int32_t lv = s ? sun.m_tr : sun.m_tl, len = 3 + lv * 13 / 32768, d = s ? 1 : -1;
-            uint16_t c = mix565(C_BRONZE, C_GILT, (uint32_t)(2 + lv * 14 / 32768));
+            uint16_t c = mix565(C_GROUND, mix565(C_BRONZE, C_GILT, (uint32_t)(2 + lv * 14 / 32768)), lit);
             cv_line(120 + d * 2, 12, 120 + d * (2 + len), 12, c);
             cv_line(120 + d * 2, 11, 120 + d * (1 + len * 2 / 3), 11, mix565(C_GROUND, c, 8u));
             cv_line(120 + d * 2, 13, 120 + d * (1 + len * 2 / 3), 13, mix565(C_GROUND, c, 8u));
         }
         s = (sun.m_tl + sun.m_tr) / 2;
-        disc(120, 12, 1 + s * 2 / 32768, C_GILT, mix565(C_BRONZE, C_GILT, (uint32_t)(4 + s * 12 / 32768)));
-        ellipse(120, 12, 5, 5, mix565(C_GROUND, C_BRONZE, (uint32_t)(4 + s * 8 / 32768)), 0, 1);
+        disc(120, 12, 1 + s * 2 / 32768, mix565(C_GROUND, C_GILT, lit),
+             mix565(C_GROUND, mix565(C_BRONZE, C_GILT, (uint32_t)(4 + s * 12 / 32768)), lit));
+        ellipse(120, 12, 5, 5, mix565(C_GROUND, C_BRONZE, (uint32_t)(4 + s * 8 / 32768) * lit / 16u), 0, 1);
     }
 }
 
@@ -332,6 +345,55 @@ static int32_t moon_off(int32_t r)              /* the moon on the sun's level b
     return (2 * r + 8) * clampi(sun.moon / 256, 0, 127) / 127;
 }
 
+/* the moon's face, there while a REC look is: seas, bright craters and Tycho's rays, dithered, in the look's colour and
+ * well under the sun's light. r: the moon's radius; cut: px off each row's left end (TWO WAVES: the sun's edge) */
+static void moon_face(int32_t mx, int32_t my, int32_t r, int32_t cut)
+{
+    static const int8_t SEA[11][4] = {          /* x, y, half width, half height, the moon's radius 64; north up */
+        {-19, -31, 23, 20}, {14, -27, 17, 15}, {28, -8, 20, 15}, {50, -21, 9, 7}, {43, 9, 12, 15}, {31, 20, 9, 8},
+        {-45, -8, 17, 31}, {-35, 27, 11, 10}, {-13, 25, 18, 13}, {-22, 7, 24, 14}, {2, -54, 30, 5}};
+    static const int8_t SPOT[5][3] = {{-8, 44, 5}, {-20, -7, 5}, {-39, -7, 3}, {-47, -25, 3}, {53, 32, 3}};   /* Tycho first */
+    static const int8_t RAY[6][3] = {{61, -20, 50}, {33, -55, 70}, {-14, -62, 40}, {-52, -37, 48}, {-58, 27, 26}, {45, 45, 24}};
+    int32_t red = sun.red, ice = sun.frost, gold = sun.pulse, all = red + ice + gold, w = r, k, dx, dy, j;
+    int32_t power, inv = 65536 / r, ix[11], iy[11];
+    uint16_t lut[16], c;
+    gold = gold * (24 + sn(sun.breath, 8)) / 32;   /* (TREMOLO: breathing with its halo) */
+    power = red > ice ? red : ice;
+    if (gold > power) power = gold;
+    if (power < 256) return;
+    c = mix565(RGB(164, 132, 66), RGB(112, 144, 190), ice ? (uint32_t)(ice * 16 / (ice + sun.pulse)) : 0u);
+    c = mix565(c, RGB(176, 34, 16), (uint32_t)(red * 16 / all));
+    for (k = 0; k < 16; k++) lut[k] = mix565(C_GROUND, c, (uint32_t)k + 1u);
+    for (k = 0; k < 11; k++) { ix[k] = 65536 / (SEA[k][2] * SEA[k][2]); iy[k] = 65536 / (SEA[k][3] * SEA[k][3]); }
+    for (dy = -r; dy <= r; dy++) {
+        int32_t y = dy * inv >> 10, row[11], id[11], n = 0;
+        for (w = r; w * w + dy * dy > r * r; ) w--;
+        for (k = 0; k < 11; k++) {              /* (the seas this row crosses) */
+            int32_t e = y - SEA[k][1], d = e * e * iy[k] >> 8;
+            if (d < 256) { id[n] = k; row[n++] = d; }
+        }
+        for (dx = cut - w; dx <= w; dx++) {
+            int32_t x = dx * inv >> 10, v = 216 - (x * x + y * y) / 48, sea = 0, tone;   /* (darker to the limb) */
+            for (j = 0; j < n; j++) {
+                int32_t e = x - SEA[id[j]][0], d = 256 - row[j] - (e * e * ix[id[j]] >> 8);
+                if (d > sea) sea = d;
+            }
+            v -= v * (sea > 150 ? 150 : sea) / 230;   /* (a soft shore) */
+            for (k = 0; k < 5; k++) {
+                int32_t ex = x - SPOT[k][0], ey = y - SPOT[k][1], d = ex * ex + ey * ey, q = SPOT[k][2] * SPOT[k][2];
+                if (d <= q) v = 250;
+                else if (!k) for (j = 0; j < 6; j++) {
+                    int32_t along = (ex * RAY[j][0] + ey * RAY[j][1]) >> 6, off = (ex * RAY[j][1] - ey * RAY[j][0]) >> 6;
+                    if (along > 0 && along < RAY[j][2] && off >= -1 && off <= 1) v += 80 * (RAY[j][2] - along) / RAY[j][2];
+                }
+            }
+            v += (int32_t)(hash32((uint32_t)(dx * 131 + dy)) & 31u) - 16;   /* (rough ground) */
+            tone = (clampi(v, 0, 255) * power / 4096 + BAYER[(dy & 3) * 4 + (dx & 3)] - 8) / 16;
+            if (tone > 0) cv_pset(mx + dx, my + dy, lut[tone > 15 ? 15 : tone]);
+        }
+    }
+}
+
 /* The same eclipse for ORIGINAL, HORIZON and TWO WAVES. */
 static void sun_disc(int32_t cx, int32_t cy, int32_t r, uint32_t hold, uint32_t red, int compact)
 {
@@ -344,11 +406,11 @@ static void sun_disc(int32_t cx, int32_t cy, int32_t r, uint32_t hold, uint32_t 
         int32_t h = sun.halo >> 8, n = sun.halo_n > 0 ? sun.halo_n : 1;
         for (i = (uint32_t)n; i > 0u; i--)
             ellipse(compact ? cx : cx - moff, cy - 1, r + 1 + 2 * (int32_t)i, r + 1 + 2 * (int32_t)i,
-                    mix565(C_GROUND, cv_fx_throw ? C_THROW : C_GILT, (uint32_t)(h * (n + 1 - (int32_t)i) / n)), 0, 0);
+                    mix565(C_GROUND, hot(C_GILT), (uint32_t)(h * (n + 1 - (int32_t)i) / n)), 0, 0);
     }
     disc(cx, cy, r, mix565(mix565(C_GILT, C_GOLD, 6u), C_EMBER, red), mix565(C_GOLD, C_EMBER, red));   /* the sun
                                                  * (ember red while REC throws), its rim, the moon */
-    ellipse(cx, cy, r + 1, r + 1, cv_fx_throw ? C_THROW : hold ? C_GILT : mix565(mix565(C_GOLD, C_BRONZE, 8u), C_EMBER, red), 0, 0);
+    ellipse(cx, cy, r + 1, r + 1, hot(hold ? C_GILT : mix565(C_GOLD, C_BRONZE, 8u)), 0, 0);
     if (compact) {
         /* Keep the shadow inside the dial, clear of the two waveforms. */
         int32_t dy, w = r;
@@ -358,9 +420,11 @@ static void sun_disc(int32_t cx, int32_t cy, int32_t r, uint32_t hold, uint32_t 
             cv_rect(cx - w, cy + dy, 2 * w + 1 - moff, 1, C_MOON);
             if (dy) cv_rect(cx - w, cy - dy, 2 * w + 1 - moff, 1, C_MOON);
         }
+        moon_face(cx - moff, cy, r, moff);
     } else if (moff < 2 * r + 4) {
         disc(cx - moff, cy - 1, r + 1, C_MOON, C_GROUND);
-        ellipse(cx - moff, cy - 1, r + 1, r + 1, mix565(C_GROUND, C_BRONZE, 6u), 0, 0);
+        moon_face(cx - moff, cy - 1, r + 1, 0);
+        ellipse(cx - moff, cy - 1, r + 1, r + 1, mix565(C_GROUND, tint.bronze, 6u), 0, 0);
     }
 }
 
@@ -399,6 +463,7 @@ static int32_t corona_reach(uint32_t a)         /* the corona's height at an ang
 static void eclipse_corona(int32_t cx, int32_t cy, int32_t r, int32_t moff)   /* fine, curved filaments, each its own */
 {
     uint32_t i, t = fm1_ms * 500000u, slow = fm1_ms * 125000u;
+    uint16_t gilt = hot(C_GILT);
     for (i = 0; i < 320u; i++) {
         uint32_t a = i * 13421772u, h = hash32(i);   /* one turn / 320 */
         int32_t e = rim_cover(a, r, moff), up = e * (512 - e) / 256, j;   /* (length and light come early) */
@@ -411,7 +476,7 @@ static void eclipse_corona(int32_t cx, int32_t cy, int32_t r, int32_t moff)   /*
             uint32_t angle = a + (uint32_t)(bend * j * j) * 350000u;
             int32_t xx = cx + cs(angle, rr), yy = cy + sn(angle, rr);
             uint32_t light = (uint32_t)((8 - j) * (int32_t)(11u + h % 7u) * up) / (7u * 256u);
-            cv_line(x, y, xx, yy, mix565(C_GROUND, cv_fx_throw ? C_THROW : C_GILT, light > 16u ? 16u : light));
+            cv_line(x, y, xx, yy, mix565(C_GROUND, gilt, light > 16u ? 16u : light));
             x = xx; y = yy;
         }
     }
@@ -436,9 +501,9 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
     uint32_t beacon = rot_vis >> 1;             /* (ROTARY: the drum's opening, at an eighth of its speed) */
     uint32_t nw = pa ? 0x05555555u + pa * 0x00155555u : 0u;   /* the phaser's notches: half as wide as 1/48 .. 1/16 turn */
     int32_t fine = (int32_t)pv[CP_O2_FINE] - 64, beat = fine < 0 ? -fine : fine;
-    uint16_t ray = cv_fx_throw ? C_THROW : mix565(mix565(C_BRONZE, C_GOLD, 4u + pv[CP_CUTOFF] * 12u / 127u), C_EMBER, (uint32_t)fury * 3u / 4u);
-    if (fury > 8) {                             /* REC: the sun shakes, a pixel each way */
-        uint32_t h = hash32(fm1_ms / 50u);
+    uint16_t ray = hot(mix565(C_BRONZE, C_GOLD, 4u + pv[CP_CUTOFF] * 12u / 127u));
+    uint32_t h = hash32(fm1_ms / 50u);
+    if ((int32_t)(h >> 16 & 15u) < fury) {      /* REC: the sun shakes, a pixel each way, the more often the angrier */
         cx += (int32_t)(h % 3u) - 1;
         cy += (int32_t)(h / 3u % 3u) - 1;
     }
@@ -469,9 +534,10 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
             line(cx + cs(a, r0), cy + sn(a, r0), cx + cs(a, r0 + len), cy + sn(a, r0 + len), mix565(C_GROUND, c, lit));
         }
         for (i = 0; w && i < 24u; i++) {
-            uint32_t a = sun.turn + i * 178956970u + 89478485u, flame = w == CW_SAW || (w == CW_BOTH && (i & 1u)) || fury > 8, s, lit = 16u;
+            uint32_t a = sun.turn + i * 178956970u + 89478485u, flame = w == CW_SAW || (w == CW_BOTH && (i & 1u)), s, lit = 16u;
             int32_t px = cx + cs(a, r0), py = cy + sn(a, r0), face = ra ? cs(a - beacon, 32767) : 0;
-            uint16_t spike = mix565(hold ? C_GILT : C_GOLD, C_FURY, (uint32_t)fury), side;
+            int32_t sway = flame ? 16 : fury;   /* (REC: a straight ray bends into a flame) */
+            uint16_t spike = hold ? C_GILT : C_GOLD, side;
             len = long_ray(i, 17 + g * 32 / 256);
             len += len * fury / 32;                 /* (REC: half as long again) */
             if (ra) {                           /* the beacon: lit and longer facing the drum's opening, dim behind */
@@ -479,22 +545,24 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
                 spike = face > 0 ? mix565(spike, C_GILT, (uint32_t)face * 16u / 32768u) : mix565(spike, C_BRONZE, (uint32_t)(-face) * ra / 127u * 12u / 32768u);
                 if (len < 4) len = 4;
             }
-            if (cv_fx_throw) spike = C_THROW;
+            spike = hot(spike);
             if (eclipse) lit = ray_fade(a, r, moff, &len);
             if (!lit || len < 2) continue;
             spike = mix565(C_GROUND, spike, lit);
             side = mix565(C_GROUND, ray, lit);
-            if (!flame) {                       /* a straight ray, a dim one beside it */
-                line(px, py, cx + cs(a + 0x00800000u, r0 + len * 3 / 4), cy + sn(a + 0x00800000u, r0 + len * 3 / 4), side);
+            if (sway < 16)                      /* a straight ray, a dim one beside it */
+                line(px, py, cx + cs(a + 0x00800000u, r0 + len * 3 / 4), cy + sn(a + 0x00800000u, r0 + len * 3 / 4),
+                     mix565(side, C_GROUND, (uint32_t)sway));
+            if (!sway) {
                 line(px, py, cx + cs(a, r0 + len), cy + sn(a, r0 + len), spike);
                 continue;
             }
             for (s = 1; s <= 4u; s++) {         /* a flame: four segments, swaying */
-                int32_t rr = r0 + len * (int32_t)s / 4, off = sn(fm1_ms * (1400000u + (uint32_t)fury * 250000u) + s * 0x50000000u + (i << 25),
-                                                                  (s == 2u ? 3 : 2) + fury / 4);   /* (REC: lashing) */
+                int32_t rr = r0 + len * (int32_t)s / 4, off = sn(sun.lash + s * 0x50000000u + (i << 25),
+                                                                  ((s == 2u ? 3 : 2) + fury / 4) * sway / 16);   /* (REC: lashing) */
                 int32_t x = cx + cs(a, rr) - sn(a, off), y = cy + sn(a, rr) + cs(a, off);
                 line(px, py, x, y, spike);
-                if (s == 1u) line(px + 1, py, x + 1, y, side);   /* (thicker at the root) */
+                if (s == 1u) line(px + 1, py, x + 1, y, mix565(C_GROUND, side, (uint32_t)sway));   /* (thicker at the root) */
                 px = x; py = y;
             }
         }
@@ -502,7 +570,7 @@ static void look_sun(uint32_t hold, int32_t g, int32_t level, int32_t *ox, int32
     for (i = 0; i < NFLARE; i++) {              /* the flares: a gilt ring out from the sun */
         uint32_t age = flare_age(i);
         int32_t fr = r + 4 + (int32_t)age * 120 / 650;
-        if (age < 650u) ellipse(cx, cy, fr, fr, mix565(C_GROUND, cv_fx_throw ? C_THROW : C_GILT, flare_gain(age, 14u)), 0, 0);
+        if (age < 650u) ellipse(cx, cy, fr, fr, mix565(C_GROUND, hot(C_GILT), flare_gain(age, 14u)), 0, 0);
     }
     sun_disc(cx, cy, r, hold, red, 0);
     ell_hole = r + 3;
@@ -540,6 +608,8 @@ static void live_tint(int32_t cx, int32_t cy, int32_t frost)
             lum = (c >> 5) & 63u;               /* (the gold's brightness, 0..63; the moon and the dark stay) */
             if (lum >= 12u) {
                 uint32_t t = (uint32_t)(frost * near >> 8) * lum * 2u / (63u * 256u);
+                int32_t warm = (int32_t)(c >> 11) - (int32_t)(c & 31u);   /* (ice already, the comets and the moon's face: left) */
+                t = t * (uint32_t)clampi(warm, 0, 4) / 4u;
                 row[x] = swap16(mix565(c, C_FROST, t < 16u ? t : 16u));
             }
         }
@@ -606,17 +676,32 @@ static void sky_stars(void)
     }
 }
 
+/* a REC look's way in and out: linear over in_ms and 1.2 s, from wherever it is, returned eased (0..16 << 8). gap: the ms since
+ * the last frame, all of them, so a look let go on another page is over when HOME comes back */
+#define RAMP 4800
+static int32_t ramp(int32_t *t, uint32_t on, int32_t in_ms, uint32_t gap)
+{
+    int32_t ms = gap > 1200u ? 1200 : (int32_t)gap;
+    *t = clampi(*t + (on ? ms * (RAMP / in_ms) : -ms * (RAMP / 1200)), 0, RAMP);
+    return ease(*t * 256 / RAMP) * 16;
+}
+static uint16_t rec_tint(uint32_t c, uint32_t fire, uint32_t ice)   /* a comet's colour under DELAY THROW and FREEZE */
+{
+    return mix565(mix565(c, ice, (uint32_t)sun.frost >> 8), fire, (uint32_t)sun.red >> 8);
+}
+
 /* one frame of the stage into the canvas (cv_begin(240, STAGE_H) done by the caller) */
 static void sun_frame(uint32_t hold, uint32_t home)
 {
     const uint8_t *pv = cv_live.v;
     static uint32_t throw_was;
-    uint32_t i, o, elapsed = fm1_ms - sun.last_frame;
+    uint32_t i, o, elapsed = fm1_ms - sun.last_frame, gap;
     int32_t level = cv_ui_level, target = 6553, cx, cy, g, mt;
     int32_t fine = (int32_t)pv[CP_O2_FINE] - 64, beat = fine < 0 ? -fine : fine;
 
     mt = (int32_t)pv[CP_CUTOFF] * 256;          /* the moon's place: CUTOFF, Q8 (it glides there) */
     if (!sun.started) { sun.started = 1; elapsed = 0; sun.speed = target; sun.moon = mt; sun.orbit[1] = 0x90000000u; }
+    gap = elapsed;
     if (elapsed > 100u) elapsed = 100u;
     sun.last_frame = fm1_ms;
     if (cv_ui_kills != sun.kills_seen) {        /* KILL: flares and dust cut */
@@ -653,9 +738,17 @@ static void sun_frame(uint32_t hold, uint32_t home)
     sun.glow += (level - sun.glow) / (level > sun.glow ? 2 : 6);   /* (up fast, down slower) */
     sun.moon += (mt - sun.moon) / 4;
     g = clampi(sun.glow / 96, 0, 256);
+    sun.red = ramp(&sun.red_t, cv_fx_throw, 400, gap);   /* REC's looks */
+    sun.pulse = ramp(&sun.pulse_t, cv_trm_throw, 400, gap);
+    sun.frost = ramp(&sun.frost_t, cv_freeze, 1200, gap);   /* (slower in: its stars come out one by one) */
+    sun.lash += (1400000u + ((uint32_t)sun.red >> 8) * 250000u) * elapsed;
+    tint.bronze = rec_tint(C_BRONZE, RGB(96, 18, 10), RGB(44, 62, 92));
+    tint.gold = rec_tint(C_GOLD, RGB(222, 40, 18), RGB(120, 165, 225));
+    tint.gilt = rec_tint(C_GILT, RGB(255, 150, 90), C_FROST);
+    tint.sand = rec_tint(C_SAND, RGB(236, 92, 54), C_ICE);
     {                                           /* the modulation: the LFO by its destinations' depths, the tremolo */
-        int32_t lfo = cv_lfo_shape(cv.lfo_ph, pv[CP_LFO_SHAPE]) / 256, td = (int32_t)(cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH]);
-        int32_t wl = trm_dip(trm_ph, pv[CP_TRM_SHAPE]), wr = cp_on(pv[CP_TRM_HARM]) ? 32767 - wl : wl, rt;   /* (HARMONIC: the
+        int32_t lfo = cv_lfo_shape(cv.lfo_ph, pv[CP_LFO_SHAPE]) / 256, td = trm_seen();
+        int32_t wl = trm_dip(trm_ph, pv[CP_TRM_SHAPE]), wr = cp_on(pv[CP_TRM_HARM]) ? 32767 - wl : wl;   /* (HARMONIC: the
                                                  * lows' beam and the highs') */
         int32_t ld = (int32_t)pv[CP_LFO_DEPTH], dest = pv[CP_LFO_DEST];   /* (the LFO's one destination) */
         sun.m_dy = dest == CD_PITCH ? lfo * ld / 127 * 7 / 128 : 0;   /* (up to +-7 px) */
@@ -676,15 +769,8 @@ static void sun_frame(uint32_t hold, uint32_t home)
         sun.m_pw = dest == CD_PWM ? lfo * ld / 127 * 60 / 128 : 0;
         sun.m_tl = 32767 - wl * td / 127;       /* (the pulsar's beams: each side's level) */
         sun.m_tr = 32767 - wr * td / 127;
-        if (throw_was && !cv_fx_throw) sun.red = 0;
-        rt = cv_fx_throw ? 16 << 8 : 0;        /* DELAY THROW: the ember, in fast, out slower */
-        sun.red += (rt - sun.red) / (rt > sun.red ? 2 : 8);
-        rt = cv_trm_throw ? 16 << 8 : 0;        /* TREMOLO: its pulse */
-        sun.pulse += (rt - sun.pulse) / (rt > sun.pulse ? 2 : 6);
         if (mod_trm_hz100(pv[CP_TRM_RATE]) <= 200u) sun.breath = trm_ph;   /* (in step with the sound) */
         else sun.breath += 200u * 42950u * elapsed;   /* (2 Hz: 2^32 / 100 000 per ms per Hz x 100) */
-        rt = (int32_t)elapsed * (16 << 8) / (cv_freeze ? 1200 : 500);   /* FREEZE: whitening in 1.2 s, gone in 0.5 */
-        sun.frost = cv_freeze ? (sun.frost + rt < 16 << 8 ? sun.frost + rt : 16 << 8) : (sun.frost > rt ? sun.frost - rt : 0);
     }
 
     sky_stars();

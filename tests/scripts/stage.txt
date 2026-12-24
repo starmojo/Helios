@@ -23,9 +23,10 @@
 2040 enc 4 1
 2050 btn 8
 2300 shot
-# DELAY THROW held: the burst
+# DELAY THROW held: the burst, half way in, then nearly all the way
 2400 btndown 13
 2600 shot
+2690 shot
 # HOLD off: the notes let go, the echo rings on
 2700 btnup 13
 2800 btn 12
@@ -34,6 +35,8 @@
 3000 enc 6 1
 3010 enc 1 -1
 3100 shot
+# the throw's red half way out
+3300 shot
 # OCT+ tapped: octave +1 (not shown on the screen)
 3400 btn 1
 3500 shot

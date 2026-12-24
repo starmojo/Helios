@@ -13,6 +13,33 @@ static void buttons(uint32_t mask)
     app_loop();
 }
 
+static void frames(unsigned n)                  /* HOME drawn n times, 50 ms apart */
+{
+    while (n--) { fm1_ms += 50; draw_stage(PG_HOME, 0, 0, 0); }
+}
+/* the lit pixels inside the full eclipse's moon, clear of its rim, the comets' orbits in front and the dust */
+static unsigned moon_lit(void)
+{
+    unsigned lit = 0;
+    for (int y = -20; y <= 8; y++)
+        for (int x = -16; x <= 16; x++) lit += lum565(fb[(SUN_Y + y) * 240 + SUN_X + x]) > 20u;
+    return lit;
+}
+/* the comets' pixels as red (red well over green and blue) or as icy (blue at least as bright as red), drawn alone */
+static unsigned comets_as(int icy)
+{
+    unsigned n = 0;
+    cv_begin(240, STAGE_H, C_GROUND);
+    for (uint32_t o = 0; o < 2; o++) { comet_tail(o, 0, 9000); comet_tail(o, 1, 9000); }
+    comets(0, 9000);
+    comets(1, 9000);
+    for (unsigned i = 0; i < STAGE_H * 240; i++) {
+        uint32_t c = swap16(cv_px[i]), r = c >> 11, g = c >> 6 & 31u, b = c & 31u;
+        if (r + g + b > 24u) n += icy ? b >= r : r > g + 6u && r > b + 8u;
+    }
+    return n;
+}
+
 static uint64_t hall_energy(unsigned blocks, int play)
 {
     int32_t buf[2 * HALF_FRAMES];
@@ -241,7 +268,7 @@ int main(void)
     write_ppm_as("build/host/freeze.ppm");
     assert(ice > 400 && stars >= 20 && sun.frost == 16 << 8 && !sun.red);
     buttons(0);
-    for (unsigned j = 0; j < 20; j++) { fm1_ms += 50; draw_stage(PG_HOME, 0, 0, 0); }
+    frames(25);                                 /* (gone in 1.2 s) */
     assert(!sun.frost);
     set.rec = 1;
     cv_live.v[CP_TRM_RATE] = 30;                /* (1.6 Hz: the look follows the tremolo's own phase) */
@@ -272,16 +299,57 @@ int main(void)
     buttons(0);
     assert(!set.rec && page == PG_HOME);
     cv_live.v[CP_RESO] = cv_live.v[CP_CUTOFF] = cv_live.v[CP_ROT_AMT] = 127;
+    frames(25);
     buttons(rec);
-    draw_stage(PG_HOME, 0, 0, 0);
+    int32_t last = sun.red;
+    assert(!last);
+    for (unsigned j = 0; j < 8; j++) {          /* DELAY THROW comes in over 0.4 s, no step over a third of it */
+        frames(1);
+        assert(sun.red > last && sun.red - last < 4096 / 3);
+        last = sun.red;
+    }
+    assert(sun.red == 4096);
     unsigned red = 0;
     for (unsigned i = 0; i < STAGE_H * 240; i++) red += fb[i] == C_THROW;
     assert(red > 200);
     draw_strip(PG_HOME, 0, 0);
     write_ppm_as("build/host/throw.ppm");
     buttons(0);
+    for (unsigned j = 0; j < 24; j++) {         /* and goes over 1.2 s */
+        frames(1);
+        assert(sun.red < last && last - sun.red < 4096 / 10);
+        last = sun.red;
+    }
+    assert(!sun.red);
+    buttons(rec);                               /* let go half way in: back from there, no jump */
+    frames(4);
+    last = sun.red;
+    assert(last > 1000 && last < 3000);
+    buttons(0);
+    frames(1);
+    assert(sun.red < last && last - sun.red < 4096 / 10);
+    fm1_ms += 5000;                             /* away on another page: over when HOME comes back */
     draw_stage(PG_HOME, 0, 0, 0);
     assert(!sun.red);
+
+    /* the comets burn and freeze with the sun; the moon shows its face with each gesture and is dark without */
+    static const uint32_t modes[] = {0, 1, 3};
+    cv_live.v[CP_CUTOFF] = 0;
+    sun.moon = 0;
+    frames(40);                                 /* (the dust gone) */
+    assert(!moon_lit() && !comets_as(0) && !comets_as(1));
+    for (unsigned m = 0; m < 3; m++) {
+        set.rec = modes[m];
+        buttons(rec);
+        frames(40);
+        unsigned face = moon_lit(), fire = comets_as(0), icy = comets_as(1);
+        printf("REC %u: moon %u px lit, comets %u px red, %u icy\n", (unsigned)modes[m], face, fire, icy);
+        assert(face > 300 && (fire > 30) == (modes[m] == 0) && (icy > 30) == (modes[m] == 3));
+        buttons(0);
+        frames(40);
+        assert(!moon_lit());
+    }
+    set.rec = 0;
 
     /* Compare the same two-note attack with and without the return path. */
     cv_live.v[CP_DRIVE] = cv_live.v[CP_SUB] = 127;

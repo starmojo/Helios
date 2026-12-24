@@ -6,6 +6,12 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Helios 1.5 – 2026-12-25
+
+- REC's looks come and go smoothly. DELAY THROW reddens the sun over 0.4 s and cools over 1.2 s after release, on every HOME picture; before, the rays switched at once. TREMOLO and FREEZE fade out over the same 1.2 s.
+- The comets, and the small planets on the other HOME pictures, burn red with DELAY THROW and turn to ice with FREEZE.
+- While REC is held the moon shows its face, with seas, craters and rays: blood red for DELAY THROW, gold for TREMOLO, ice for FREEZE.
+
 ## Helios 1.4 – 2026-12-24
 
 - SUB OSC and FEEDBACK share one EDIT page, SUB FEEDBACK (K1, K2), drawn as a gravity well: SUB sinks the sun into it, FEEDBACK winds a spiral disc round it. The sound and the presets are unchanged.
