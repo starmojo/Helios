@@ -13,6 +13,8 @@ the effects are stars.
 
 <p align="center"><img src="docs/helios.png" width="240" alt="Helios's HOME screen: a gold sun with its corona, the filter's moon over it, two oscillators on their orbits, two stars for the echo and the hall, four knobs below"></p>
 
+[Watch it played](https://starmojo.github.io/Helios/video/helios.mp4): two minutes, from a drone to a dance at 150 BPM, every sound and every picture of its screen from Helios itself.
+
 > **Status: beta (1.5).** Helios runs on the FM-1. The SMK-37 packages are built and checked on a computer but not yet
 > tried on a keyboard. The sound and the controls may still change, and a later release may not read this one's
 > presets. Installing firmware is at your own risk; the way back is always open (see [Install](#install)).
@@ -166,6 +168,13 @@ To run it yourself:
 python3 -m venv .venv-zig && .venv-zig/bin/pip install ziglang   # once (Windows: .venv-zig/Scripts)
 sh web/emu/build.sh                                               # -> build/emu/
 python3 -m http.server -d build/emu 8790                          # http://localhost:8790/
+```
+
+The film is that firmware played by a score, [web/video/score.js](web/video/score.js). To render it again (Node 22 and Edge or Chrome):
+
+```sh
+npm i --prefix build/video/mux --ignore-scripts mediabunny@1.66.8  # once: writes the mp4
+node tools/make_video.mjs                                         # -> build/video/helios.mp4, helios-portrait.mp4
 ```
 
 ## Build

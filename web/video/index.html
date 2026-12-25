@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Helios: the video</title>
+<!-- SPDX-License-Identifier: GPL-3.0-only. The picture of Helios's video: the FM-1, engraved in gold on black, and
+     its screen beside it, large; the screen and the lights are the firmware's own (build/emu/helios.wasm), score.js
+     plays it. Nothing in the picture moves but what the hands and the firmware move. Open it from a server at the repository's root to watch it (?layout=portrait for
+     9:16); tools/make_video.mjs renders it frame by frame. The panel's places are web/emu/index.html's. -->
+<style>
+html, body { margin: 0; height: 100%; background: rgb(8,8,0); display: grid; place-items: center; }
+canvas { max-width: 100vw; max-height: 100vh; cursor: pointer; }
+</style>
+<canvas id="c"></canvas>
+<script type="module">
+import { Performer, FS, FPS, CHUNK, CHUNKS, SECONDS, BTN, CAPTIONS, PASSED, beatAt } from "./score.js";
+
+const PORTRAIT = new URLSearchParams(location.search).get("layout") === "portrait";
+const cv = document.getElementById("c"), W = cv.width = PORTRAIT ? 1080 : 1920, H = cv.height = PORTRAIT ? 1920 : 1080;
+const main = cv.getContext("2d", { alpha: false });
+let g = main;                                   // where the drawing goes
+const TAU = Math.PI * 2, GOLD = "#d4af37", INK = "#fff5da", MUTED = "#b9ad8c", GROUND = "8,8,0";   // (C_GROUND as the screen shows it)
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ease = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+const mix = (a, b, x) => a + (b - a) * x;
+const rgb = (c, a = 1) => `rgba(${c.map(Math.round).join(",")},${a})`;
+const mixc = (a, b, x) => a.map((v, i) => mix(v, b[i], x));
+
+// ---- what the picture remembers from frame to frame
+const st = { heat: 0, ice: 0, fade: 0, seen: 0 };
+function feel(p) {
+  const rec = p.down.REC && !p.down.FX, beat = beatAt(p.time), frozen = beat > 89.9 && beat < 105;
+  st.heat += ((rec && !frozen ? 1 : 0) - st.heat) * (rec ? .14 : .05);
+  st.ice += ((rec && frozen ? 1 : 0) - st.ice) * (rec ? .1 : .05);
+}
+const glow = () => mixc(mixc([232, 178, 70], [235, 62, 34], st.heat), [190, 224, 255], st.ice);
+
+// ---- the FM-1, in web/emu's units (1000 x 640)
+const WHITE = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26], BLACK = [1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25], AFTER = [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14];
+const KNOBS = { MASTER: [105, 95, 25], SELECT: [215, 95, 25], PRESETS: [105, 210, 25], ALGORITHM: [215, 210, 25], KNOB1: [612, 95, 23], KNOB2: [716, 95, 23], KNOB3: [820, 95, 23], KNOB4: [924, 95, 23] };
+const BUTTONS = { "OCT-": [72, 272, 82, 38], "OCT+": [172, 272, 82, 38] };
+["FX", "SEL", "ENV", "LFO", "EDIT", "GLO"].forEach((n, i) => BUTTONS[n] = [582 + i * 63, 186, 54, 44]);
+["HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC"].forEach((n, i) => BUTTONS[n] = [582 + i * 63, 256, 54, 44]);
+const KEYS = [], pitch = 904 / 16, kw = pitch * .8;
+WHITE.forEach((k, i) => KEYS[k] = [48 + i * pitch + (pitch - kw) / 2, 342 + 270 * .43, kw, 270 * .52]);
+AFTER.forEach((a, j) => KEYS[BLACK[j]] = [48 + (a + 1) * pitch - kw / 2, 342 + 270 * .06, kw, 270 * .33]);
+const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+const small = document.createElement("canvas"); small.width = small.height = 240;
+const sg = small.getContext("2d"), img = sg.createImageData(240, 240);
+function lcd(fb) {
+  for (let i = 0, j = 0, d = img.data; i < fb.length; i++, j += 4) {
+    const c = fb[i];
+    d[j] = ((c >> 11) * 527 + 23) >> 6; d[j + 1] = (((c >> 5) & 63) * 259 + 33) >> 6; d[j + 2] = ((c & 31) * 527 + 23) >> 6; d[j + 3] = 255;
+  }
+  sg.putImageData(img, 0, 0);
+}
+function hatch(x, y, w, h, step, a) {           // an engraver's shading
+  g.save(); g.clip(); g.strokeStyle = `rgba(212,175,55,${a})`; g.lineWidth = .8; g.beginPath();
+  for (let i = -h; i < w; i += step) { g.moveTo(x + i, y + h); g.lineTo(x + i + h, y); }
+  g.stroke(); g.restore();
+}
+function device(p) {
+  const [lo, hi, blo, bhi, level] = p.leds(), t = p.time;
+  const led = (id, a, b) => (id < 32 ? a >>> id : b >>> (id - 32)) & 1;
+  for (let i = 3; i > 0; i--) { rr(4, 4 + i * 11, 992, 632, 44); g.fillStyle = "#0b0a08"; g.fill(); g.strokeStyle = "#8a7233"; g.lineWidth = 2; g.stroke(); }
+  rr(4, 4, 992, 632, 44); g.fillStyle = "#17140f"; g.fill(); hatch(4, 4, 992, 632, 9, .07);
+  rr(4, 4, 992, 632, 44); g.strokeStyle = GOLD; g.lineWidth = 3; g.stroke();
+  rr(14, 14, 972, 612, 36); g.strokeStyle = "rgba(212,175,55,.35)"; g.lineWidth = 1; g.stroke();
+  for (const [x, y, w, h, r] of [[58, 262, 210, 58, 14], [568, 172, 400, 142, 18], [36, 342, 928, 270, 30]]) {
+    rr(x, y, w, h, r); g.fillStyle = "#0f0d0a"; g.fill(); g.strokeStyle = "rgba(212,175,55,.45)"; g.lineWidth = 1.2; g.stroke();
+  }
+  g.textAlign = "center"; g.textBaseline = "alphabetic";
+  // the screen
+  rr(288, 34, 260, 256, 30); g.fillStyle = "#040404"; g.fill(); g.strokeStyle = GOLD; g.lineWidth = 2; g.stroke();
+  g.imageSmoothingQuality = "high";
+  g.drawImage(now, 300, 46, 236, 236);
+  // knobs: the mark turns with the detents, the ring shows a ridden value
+  for (const [n, [x, y, r]] of Object.entries(KNOBS)) {
+    const a = n === "MASTER" ? (p.master / 1023 * 280 - 140) / 360 * TAU : (p.angle[n] || 0) * 15 / 360 * TAU;
+    const live = clamp(1.6 - (t - (p.since[n] ?? -9)) * 1.6);
+    g.beginPath(); g.arc(x, y, r + 6, 0, TAU); g.fillStyle = "#0a0907"; g.fill(); g.strokeStyle = "rgba(212,175,55,.6)"; g.lineWidth = 1.4; g.stroke();
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = "#241f16"; g.fill(); g.stroke();
+    g.beginPath();
+    for (let i = 0; i < 24; i++) { const q = a + i * TAU / 24; g.moveTo(x + (r - 4) * Math.cos(q), y + (r - 4) * Math.sin(q)); g.lineTo(x + r * Math.cos(q), y + r * Math.sin(q)); }
+    g.lineWidth = 1; g.stroke();
+    g.beginPath(); g.moveTo(x + 6 * Math.sin(a), y - 6 * Math.cos(a)); g.lineTo(x + (r - 4) * Math.sin(a), y - (r - 4) * Math.cos(a));
+    g.strokeStyle = INK; g.lineWidth = 3.4; g.lineCap = "round"; g.stroke();
+    if (live > 0) {
+      const v = n === "MASTER" ? p.master / 1023 : p.param[n] ? p.val[p.param[n]] / 127 : null, c = rgb(mixc(glow(), [255, 240, 200], .35), live);
+      g.strokeStyle = rgb([212, 175, 55], .25 * live); g.lineWidth = 5; g.beginPath(); g.arc(x, y, r + 14, TAU * .375, TAU * 1.125); g.stroke();
+      g.strokeStyle = c; g.beginPath(); g.arc(x, y, r + 14, v === null ? 0 : TAU * .375, v === null ? TAU : TAU * (.375 + .75 * Math.max(v, .01))); g.stroke();
+    }
+    g.lineCap = "butt"; g.fillStyle = MUTED; g.font = "600 13px 'Segoe UI', sans-serif"; g.fillText(n.startsWith("KNOB") ? "KNOB " + n[4] : n, x, y - r - 22);
+  }
+  // buttons and keys: lit as the firmware lights them
+  for (const [n, [x, y, w, h]] of Object.entries(BUTTONS)) {
+    const on = led(BTN[n], lo, hi), bg = level > 0 && led(BTN[n], blo, bhi), dn = p.down[n] ? 2 : 0;
+    rr(x, y + dn, w, h, 9); g.fillStyle = on ? (n === "REC" && st.ice < .5 && st.heat > .3 ? "#e8502c" : "#e0b63c") : bg ? "#4a3b15" : "#1e1a13"; g.fill();
+    g.strokeStyle = on ? "#fff0bd" : "rgba(212,175,55,.65)"; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = on ? "#1a1406" : "#e4d8b4"; g.font = "700 14px 'Segoe UI', sans-serif"; g.fillText(n.replace("-", "\u2212"), x + w / 2, y + h / 2 + 5 + dn);
+  }
+  KEYS.forEach(([x, y, w, h], k) => {
+    const on = led(14 + k, lo, hi), bg = level > 0 && led(14 + k, blo, bhi), dn = p.down["key" + k] ? 4 : 0;
+    rr(x, y + dn, w, h, w / 2); g.fillStyle = on ? "#f3cb55" : bg ? "#5d4a19" : "#1e1a13"; g.fill();
+    if (!on) { rr(x, y + dn, w, h, w / 2); hatch(x, y, w, h, 7, .1); rr(x, y + dn, w, h, w / 2); }
+    g.strokeStyle = on ? "#fff3c9" : "rgba(212,175,55,.65)"; g.lineWidth = 1.5; g.stroke();
+    rr(x + w / 2 - 2.5, y + h * .3 + dn, 5, h * .4, 2.5); g.fillStyle = on ? "#6b5210" : "#070605"; g.fill();
+  });
+  // what the hands hold: a ring that opens on the press and fades after it
+  const ring = (id, cx, cy, r) => {
+    const since = t - (p.since[id] ?? -9), a = p.down[id] ? 1 : clamp(1 - since / .3);
+    if (a <= 0) return;
+    const q = p.down[id] ? r + 9 * Math.exp(-since * 9) : r + since * 30;
+    g.strokeStyle = rgb(id === "REC" ? mixc(glow(), [255, 255, 255], .25) : [255, 240, 200], a); g.lineWidth = 4.5; g.beginPath(); g.arc(cx, cy, q, 0, TAU); g.stroke();
+  };
+  for (const [n, [x, y, w, h]] of Object.entries(BUTTONS)) ring(n, x + w / 2, y + h / 2, n.startsWith("OCT") ? 47 : 37);
+  KEYS.forEach(([x, y, w, h], k) => ring("key" + k, x + w / 2, y + h / 2, 31));
+}
+
+// ---- the screen, large: a dot is a square with a thin grid round it
+const DOT = 8, SIDE = 240 * DOT, square = () => Object.assign(document.createElement("canvas"), { width: SIDE, height: SIDE });
+const grid = square(), now = square(), before = square();
+{
+  const q = grid.getContext("2d");
+  q.fillStyle = `rgba(${GROUND},.42)`;
+  for (let i = 0; i < 240; i++) { q.fillRect(i * DOT + DOT - 1.6, 0, 1.6, SIDE); q.fillRect(0, i * DOT + DOT - 1.6, SIDE, 1.6); }
+}
+let last = null;
+function screen(p) {
+  const t = p.time, page = p.since.page, home = p.leds()[0] >>> BTN.HOME & 1, q = now.getContext("2d");
+  if (t - st.seen > .1) { st.fade = 0; last = null; }   // (a frame on its own: nothing to melt from)
+  else if (PASSED.some(([a, b]) => t >= a && t < b)) { st.seen = t; return; }
+  st.seen = t;
+  if (last && (page !== last.page || home !== last.home)) { before.getContext("2d").drawImage(now, 0, 0); st.fade = 1; }   // one page melts into the next
+  last = { page, home };
+  q.imageSmoothingEnabled = false; q.drawImage(small, 0, 0, SIDE, SIDE); q.drawImage(grid, 0, 0);
+  if (st.fade > .01) { q.globalAlpha = ease(st.fade); q.drawImage(before, 0, 0); q.globalAlpha = 1; }
+  st.fade = Math.max(0, st.fade - 1 / 24);
+}
+
+// ---- the words, in the firmware's own letters: firmware/gen/felucca_font.h, Terminus, 4 bits a pixel
+const header = await (await fetch("../../firmware/gen/felucca_font.h")).text(), start = header.indexOf("{", header.indexOf("FONT_S_DATA[9120]"));
+const FONT = header.slice(start + 1, header.indexOf("}", start)).match(/0x../g).map(Number);
+function pixels(str, x, y, k, colour) {         // k picture pixels a dot, eight dots a letter
+  g.fillStyle = colour;
+  [...str].forEach((ch, i) => {
+    const o = (ch.charCodeAt(0) - 32) * 96;
+    for (let r = 0; r < 16; r++) for (let d = 0; d < 12; d++) {
+      const b = FONT[o + r * 6 + (d >> 1)];
+      if ((d & 1 ? b & 15 : b >> 4) > 7) g.fillRect(x + (i * 8 + d - 2) * k, y + r * k, k, k);
+    }
+  });
+}
+function wrap(str, n) {
+  const out = [""];
+  for (const w of str.split(" ")) if (!out.at(-1)) out[out.length - 1] = w; else if (out.at(-1).length + 1 + w.length <= n) out[out.length - 1] += " " + w; else out.push(w);
+  return out;
+}
+const said = (t) => { const c = CAPTIONS.find(([a, b]) => t >= a - .1 && t < b + .5); return c ? [c, Math.min(ease((t - c[0] + .1) / .6), ease((c[1] + .5 - t) / .5))] : [null, 0]; };
+function words(t) {
+  const [c, a] = said(t);
+  if (!c || a <= 0) return;
+  const [, , title, line] = c, gilt = rgb(mixc(glow(), [250, 222, 140], .5));
+  g.save(); g.globalAlpha = a;
+  if (PORTRAIT) { pixels(title, 72, 1040, 6, gilt); wrap(line, 30).forEach((l, i) => pixels(l, 72, 1146 + i * 66, 4, "#f5e6bb")); }
+  else { pixels(title, 60, 930, 5, gilt); pixels(line, W - 48 - line.length * 32, 941, 4, "#f5e6bb"); }
+  g.restore();
+}
+
+// ---- a frame
+const SCREEN = PORTRAIT ? [72, 60, 936] : [60, 48, 816], PANEL = PORTRAIT ? [90, 1300, .9] : [912, 132, .96];   // x, y, size
+function draw(p) {
+  const t = p.time;
+  feel(p); lcd(p.screen()); screen(p);
+  g.fillStyle = `rgb(${GROUND})`; g.fillRect(0, 0, W, H);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(now, SCREEN[0], SCREEN[1], SCREEN[2], SCREEN[2]);
+  g.save(); g.translate(PANEL[0], PANEL[1]); g.scale(PANEL[2], PANEL[2]); device(p); g.restore();
+  words(t);
+  const out = Math.max(1 - ease(t / 1.2), ease((t - SECONDS + 1.5) / 1.4));   // from black, and back
+  if (out > 0) { g.fillStyle = `rgba(${GROUND},${out})`; g.fillRect(0, 0, W, H); }
+}
+const PER = FS / FPS / CHUNK;                   // chunks a frame
+function advance(p, sink) { for (let c = 0; c < PER; c++) { const [l, r] = p.step(); sink?.(l, r); } }   // a frame's sound
+const module = await WebAssembly.compileStreaming(fetch("../../build/emu/helios.wasm"));
+
+// ---- the renderer's calls (tools/make_video.mjs)
+window.stills = async (times) => {              // a sheet: the frames at these seconds, a quarter of their size
+  const cols = PORTRAIT ? 7 : 3, sw = PORTRAIT ? 270 : 640, sh = sw * H / W, page = new OffscreenCanvas(cols * sw, Math.ceil(times.length / cols) * sh), q = page.getContext("2d"), p = new Performer(module);
+  let i = 0;
+  for (let f = 0; f < SECONDS * FPS && i < times.length; f++) {
+    advance(p); const due = p.time >= times[i];
+    if (due) { draw(p); q.drawImage(cv, i % cols * sw, Math.floor(i / cols) * sh, sw, sh); i++; } else feel(p);
+  }
+  await fetch("/out/" + `stills${PORTRAIT ? "-portrait" : ""}.png`, { method: "POST", body: await page.convertToBlob() });
+};
+window.frame = async (time, name) => {
+  const p = new Performer(module);
+  while (p.time < time) { advance(p); feel(p); }
+  draw(p);
+  await fetch("/out/" + name, { method: "POST", body: await new Promise((r) => cv.toBlob(r)) });
+};
+window.movie = async (name, bitrate, cuts = [[0, SECONDS]]) => {   // cuts: only these seconds, one after another
+  const { Output, Mp4OutputFormat, BufferTarget, CanvasSource, AudioBufferSource } = await import("../../build/video/mux/node_modules/mediabunny/dist/bundles/mediabunny.min.mjs");
+  const out = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
+  const video = new CanvasSource(cv, { codec: "avc", bitrate, keyFrameInterval: 2 }), sound = new AudioBufferSource({ codec: "aac", bitrate: 192000 });
+  out.addVideoTrack(video, { frameRate: FPS }); out.addAudioTrack(sound);
+  await out.start();
+  const p = new Performer(module), L = [], R = [];
+  let n = 0;
+  const flush = async () => {
+    const b = new AudioBuffer({ length: L.length * CHUNK, numberOfChannels: 2, sampleRate: FS });
+    L.forEach((x, i) => b.getChannelData(0).set(x, i * CHUNK)); R.forEach((x, i) => b.getChannelData(1).set(x, i * CHUNK));
+    L.length = R.length = 0;
+    await sound.add(b);
+  };
+  for (let f = 0; f < SECONDS * FPS; f++) {
+    const keep = cuts.some(([a, z]) => f >= a * FPS && f < z * FPS);
+    advance(p, keep ? (l, r) => { L.push(l.slice()); R.push(r.slice()); } : null);
+    if (!keep) { feel(p); continue; }
+    draw(p);
+    await video.add(n++ / FPS, 1 / FPS);
+    if (n % FPS === 0) await flush();
+  }
+  if (L.length) await flush();
+  await out.finalize();
+  const r = await fetch("/out/" + name, { method: "POST", body: out.target.buffer });
+  return `${r.status} ${out.target.buffer.byteLength}`;
+};
+
+// ---- watching it here: a click plays
+{ const p = new Performer(module); while (p.time < 3) { advance(p); feel(p); } draw(p); }
+let playing = false;
+cv.addEventListener("click", async () => {
+  if (playing) return;
+  playing = true;
+  const ctx = new AudioContext({ sampleRate: FS }), b = new AudioBuffer({ length: CHUNKS * CHUNK, numberOfChannels: 2, sampleRate: FS }), q = new Performer(module);
+  for (let c = 0; c < CHUNKS; c++) { const [l, r] = q.step(); b.getChannelData(0).set(l, c * CHUNK); b.getChannelData(1).set(r, c * CHUNK); }
+  const src = new AudioBufferSourceNode(ctx, { buffer: b }), p = new Performer(module), t0 = ctx.currentTime + .1;
+  src.connect(ctx.destination); src.start(t0);
+  src.onended = () => { playing = false; ctx.close(); };
+  requestAnimationFrame(function tick() {
+    let moved = false;
+    while (p.time < Math.min(ctx.currentTime - t0, SECONDS - 1 / FPS)) { advance(p); moved = true; }
+    if (moved) draw(p);
+    if (playing) requestAnimationFrame(tick);
+  });
+});
+window.ready = true;
+</script>
+</html>

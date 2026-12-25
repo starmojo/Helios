@@ -25,6 +25,16 @@ Released without these (the author's call for a beta); each is worth doing befor
 
 A tag `vX.Y` on GitHub builds, tests and publishes the packages (`.github/workflows/release.yml` hands it to the Firmware Hub's shared workflow `zvenson/fm1-build@v1`, which builds, tests, attests and releases `helios-X.Y*.fwsc`, so the hub can show "Built from source on GitHub"); the release's notes are the CHANGELOG's `## Helios X.Y – date` section. `fmhub.json` and `docs/card.png` are the hub's card; the `verify` code comes with the submission.
 
+## The film
+
+`fmhub.json`'s `video` is the film on the hub's card: `web/video/helios.mp4`, 1920 x 1080, two minutes, served by GitHub Pages. A 9:16 cut for social media is rendered beside it in `build/video/` and not kept in Git.
+
+- Every sound is the firmware's own output, played through the panel only (keys, buttons, encoder detents, MASTER), with no processing after it: the film must not promise what an FM-1 cannot do.
+- The whole FM-1 is always in the picture, its screen beside it, large. A caption, in the firmware's letters, names a function and says one checkable thing about it, then goes: the sun and the sound carry the film.
+- The camera stands still: no zooms, no cuts on the beat. A page stays up long enough to be read (the shortest, the scale guide and the presets, just under two seconds), a knob turns slowly enough to be followed, and the pages a hand only passes on its way are not shown.
+- Sound and picture share the emulator's clock, a chunk of audio at a time, so they cannot drift and the same sources give the same performance.
+- `web/video/score.js` follows the parameters' order (`CP_*`), the knobs' acceleration, the settings' layout and the preset bank's format. A change to any of them needs a new render and a look at it.
+
 ## Identity
 
 - **Package:** `FM-1_96XY`, `SMK-37 Pro_96XY` (and the Elite's, the MKE-P37's), X.Y the release (0.1: `FM-1_9601`), `00` a build of your own (`tools/build.py`: `BOARD_PREFIX`, `PRODUCT`). Four digits keep the `FM-1_9` form the installers resume. Taken by others on the hub: `900` SLOOP, `91N` Felucca, `93N` sloopDX, `9537`/`9538` OberVave, `963x`–`969x` Shine On, `97N` zp12, `98N`, `99N` Dinghy, and Meldream's own. The hub's submission page checks an identity again before listing.

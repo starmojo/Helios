@@ -1,6 +1,7 @@
 # Helios's site on GitHub Pages (starmojo.github.io/Helios), built from main on every push (after Meldream's pages.yml):
 # the browser emulator at emu/ (web/emu/build.sh: the firmware compiled to WebAssembly with Zig's clang), the cheat
-# sheet at cheat/ (web/cheat/), the root sends to emu/. The Firmware Hub's card links them (fmhub.json: play, cheat).
+# sheet at cheat/ (web/cheat/), the film at video/ (web/video/helios.mp4), the root sends to emu/. The Firmware Hub's
+# card links them (fmhub.json: play, cheat, video).
 # Needs Settings > Pages > Source: GitHub Actions. Run it by hand (Actions > Pages > Run workflow) to publish again.
 name: Pages
 
@@ -32,10 +33,11 @@ jobs:
         run: |
           pip install ziglang==0.17.0.post0
           ZIG="python -m ziglang" APP_VER="$(git rev-parse --short HEAD)" sh web/emu/build.sh
-          mkdir -p _site/emu _site/cheat
+          mkdir -p _site/emu _site/cheat _site/video
           cp build/emu/index.html build/emu/worklet.js build/emu/helios.wasm _site/emu/
           cp build/emu/orbit.css build/emu/orbit.svg build/emu/logo.png _site/emu/
           cp -R web/cheat/index.html web/cheat/clips _site/cheat/
+          cp web/video/helios.mp4 _site/video/
           printf '<!doctype html><meta charset="utf-8"><title>Helios</title><meta http-equiv="refresh" content="0; url=emu/"><a href="emu/">Helios in the browser</a>\n' > _site/index.html
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa   # v3.0.1
         with:

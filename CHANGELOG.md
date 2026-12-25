@@ -6,6 +6,10 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Unreleased
+
+- A film of Helios played live, two minutes, for the Firmware Hub's card: a drone in C Phrygian, a heavy riff, DELAY THROW and FREEZE, then a dance through its pages. The whole FM-1 stays in the picture, its screen beside it. `node tools/make_video.mjs` renders it from the firmware in the emulator.
+
 ## Helios 1.5 – 2026-12-25
 
 - REC's looks come and go smoothly. DELAY THROW reddens the sun over 0.4 s and cools over 1.2 s after release, on every HOME picture; before, the rays switched at once. TREMOLO and FREEZE fade out over the same 1.2 s.

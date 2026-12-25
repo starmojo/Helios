@@ -28,6 +28,7 @@ complete source under the same licence too.
 | Helios's hall `firmware/src/helios_hall.h` | J. Dattorro's figure-of-eight tank (JAES 1997: lengths, diffusions, output taps) as OberVave's `obv_fx.h` v3.8 carries it in integers, Copyright (C) 2026 zvenson (GPL-3.0); `exp2_neg` and the half-rate, mix and sleep scheme from Felucca's HALL (Copyright (C) 2026 Leo Kuroshita, Hügelton Instruments) as Meldream's `mel_fx.c` ports it (starmojo/meldream, GPL-3.0); the warm voicing (lengths, diffusion, sway, bandwidth, damping, pre-delay, rounding) by the Helios authors |
 | Helios's lights and scale guide in `firmware/src/helios.c` (`lights_apply`, `fm1_led_backlight`, the scale masks), the emulator's backlight | from [Meldream](https://github.com/starmojo/meldream)'s `firmware/src/mel.c` LIGHTS and SCALE and its `web/emu/` (GPL-3.0) |
 | `tests/stage_check.py`, `tests/hall_check.py`, `tests/lights_check.py`, `tests/hold_check.py`, `tests/quick_check.py` and their `tests/scripts/`; `fmhub.json`, `docs/card.png`, `docs/helios.png` | the Helios authors |
+| Helios's film `web/video/`, `tools/make_video.mjs` | the Helios authors; the panel's places from the browser emulator, the letters from the firmware's font (Terminus: see below) |
 
 ## Third-party material
 
