@@ -155,13 +155,29 @@ static uint32_t glyph(const felucca_font_t *f, uint32_t ch)
     return ch - f->first;
 }
 
-/* text, alpha-blended onto black with colour c; returns the end x */
+/* blend colour c onto the existing canvas pixel (a: 0..16, 16 opaque) */
+static inline void cv_blend(int32_t x, int32_t y, uint16_t c, uint32_t a)
+{
+    y += cv_oy;
+    if ((uint32_t)x >= cv_w || (uint32_t)y >= cv_h || !a)
+        return;
+    if (a >= 16u) {
+        cv_px[(uint32_t)y * cv_w + (uint32_t)x] = swap16(c);
+        return;
+    }
+    {
+        uint16_t *p = &cv_px[(uint32_t)y * cv_w + (uint32_t)x];
+        uint32_t bg = swap16(*p), ia = 16u - a;
+        uint32_t r = ((bg >> 11) * ia + (c >> 11) * a) >> 4;
+        uint32_t g = (((bg >> 5) & 63u) * ia + ((c >> 5) & 63u) * a) >> 4;
+        uint32_t b = ((bg & 31u) * ia + (c & 31u) * a) >> 4;
+        *p = swap16((r << 11) | (g << 5) | b);
+    }
+}
+
+/* text, alpha-blended onto the canvas with colour c; returns the end x */
 static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
 {
-    uint16_t ramp[16];
-    uint32_t r = c >> 11, g = (c >> 5) & 63u, b = c & 31u, a;
-    for (a = 0; a < 16u; a++)
-        ramp[a] = (uint16_t)(((r * a / 15u) << 11) | ((g * a / 15u) << 5) | (b * a / 15u));
     for (; *s; s++) {
         uint32_t gi = glyph(f, (uint8_t)*s), gx, gy, w, bpr;
         const uint8_t *gd;
@@ -173,7 +189,7 @@ static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char
                 uint32_t v = gd[gy * bpr + gx / 2u];
                 v = (gx & 1u) ? (v & 15u) : (v >> 4);
                 if (v)
-                    cv_pset(x - f->pad + (int32_t)gx, y + (int32_t)gy, ramp[v]);
+                    cv_blend(x - f->pad + (int32_t)gx, y + (int32_t)gy, c, v == 15u ? 16u : v);
             }
         x += f->adv[gi];
     }

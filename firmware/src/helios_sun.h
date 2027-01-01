@@ -37,18 +37,34 @@
  *   dust       the echo's repeats throw gold dust, fewer as it decays; DELAY THROW a burst
  *   HOLD       the sun's rim and the long rays gilt; KILL cuts the flares and the dust at once */
 #pragma once
+#include "helios_fonts.h"
 
 #define STAGE_H 168                              /* the stage above the strip (240 - 72) */
-#define C_GROUND RGB(10, 9, 7)
-#define C_GOLD RGB(212, 175, 55)
-#define C_GILT RGB(250, 222, 140)
-#define C_SAND RGB(214, 196, 150)
-#define C_BRONZE RGB(92, 70, 32)
-#define C_MOON RGB(20, 18, 15)
+#define C_GROUND RGB(8, 7, 6)                   /* deep warm black enamel */
+#define C_PANEL RGB(15, 12, 8)                  /* subtle dark enamel inset */
+#undef C_DIM
+#define C_DIM RGB(54, 38, 16)                   /* deep antique umber/brass */
+#define C_BRONZE RGB(112, 80, 30)               /* warm antique brass */
+#define C_GOLD RGB(224, 178, 66)                /* 18K warm gold */
+#define C_GILT RGB(255, 236, 176)               /* champagne highlight */
+#define C_SAND RGB(192, 172, 132)               /* warm parchment for labels */
+#define C_PLAT RGB(220, 212, 196)               /* cool platinum/ivory for 2nd channel */
+#define C_PLAT_DIM RGB(88, 82, 70)              /* dim platinum for 2nd-channel shading */
+#define C_MOON RGB(18, 16, 14)
 #define C_EMBER RGB(226, 82, 40)                /* the sun while REC throws */
 #define C_THROW RGB(255, 0, 0)
 #define C_FROST RGB(236, 244, 255)              /* the sun while REC freezes the hall */
 #define C_ICE RGB(170, 205, 255)                /* the stars then */
+
+/* non-linear warm black-gold LUT (0..16): avoids muddy olive midtones on RGB565 IPS panels */
+static const uint16_t GOLD_LUT[17] = {
+    RGB(8, 7, 6),    RGB(20, 14, 7),  RGB(34, 23, 10),  RGB(52, 36, 15),
+    RGB(74, 52, 20), RGB(98, 70, 26), RGB(124, 90, 33), RGB(150, 110, 40),
+    RGB(176, 132, 48), RGB(200, 154, 56), RGB(222, 176, 64), RGB(234, 192, 84),
+    RGB(242, 206, 106), RGB(248, 218, 128), RGB(252, 228, 150), RGB(254, 234, 166),
+    RGB(255, 238, 180)
+};
+static inline uint16_t gold_lut(int32_t t) { return GOLD_LUT[t < 0 ? 0 : t > 16 ? 16 : t]; }
 
 static uint16_t mix565(uint32_t a, uint32_t b, uint32_t t)   /* a .. b, t 0..16 */
 {
@@ -64,31 +80,173 @@ static uint32_t hash32(uint32_t x)
     x ^= x >> 16; x *= 0x7FEB352Du; x ^= x >> 15; x *= 0x846CA68Bu; x ^= x >> 16;
     return x;
 }
-
-/* a filled disc, shaded from top to bottom */
-static void disc(int32_t cx, int32_t cy, int32_t r, uint16_t top, uint16_t bot)
+static uint32_t isqrt32(uint32_t v)
 {
-    int32_t dy, w = r;
-    for (dy = 0; dy <= r; dy++) {
-        while (w > 0 && w * w > r * r - dy * dy) w--;
-        cv_rect(cx - w, cy - dy, 2 * w + 1, 1, mix565(top, bot, (uint32_t)((r - dy) * 16 / (2 * r + 1))));
-        if (dy) cv_rect(cx - w, cy + dy, 2 * w + 1, 1, mix565(top, bot, (uint32_t)((r + dy) * 16 / (2 * r + 1))));
+    uint32_t r = 0, b = 1u << 30;
+    while (b > v) b >>= 2;
+    while (b) {
+        if (v >= r + b) { v -= r + b; r = (r >> 1) + b; }
+        else r >>= 1;
+        b >>= 2;
+    }
+    return r;
+}
+
+/* translucent darkening box toward C_GROUND (a: 0..16) */
+static void cv_fade_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t a)
+{
+    int32_t x1 = x + w, y1 = y + h, ix, iy;
+    for (iy = y; iy < y1; iy++)
+        for (ix = x; ix < x1; ix++)
+            cv_blend(ix, iy, C_GROUND, a);
+}
+
+/* integer Xiaolin Wu anti-aliased line with opacity a (0..16) */
+static void cv_line_aa_a(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c, uint32_t a)
+{
+    int32_t dx = x1 - x0, dy = y1 - y0, adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
+    if (!a) return;
+    if (adx == 0 && ady == 0) { cv_blend(x0, y0, c, a); return; }
+    if (adx == 0) {
+        int32_t y = y0 < y1 ? y0 : y1, ye = y0 < y1 ? y1 : y0;
+        for (; y <= ye; y++) cv_blend(x0, y, c, a);
+        return;
+    }
+    if (ady == 0) {
+        int32_t x = x0 < x1 ? x0 : x1, xe = x0 < x1 ? x1 : x0;
+        for (; x <= xe; x++) cv_blend(x, y0, c, a);
+        return;
+    }
+    if (adx >= ady) {
+        int32_t step, acc, x;
+        if (x0 > x1) { int32_t t = x0; x0 = x1; x1 = t; t = y0; y0 = y1; y1 = t; }
+        step = ((y1 - y0) << 12) / (x1 - x0);
+        acc = y0 << 12;
+        for (x = x0; x <= x1; x++, acc += step) {
+            int32_t yi = acc >> 12;
+            uint32_t f = (uint32_t)((acc >> 8) & 15);
+            cv_blend(x, yi, c, ((16u - f) * a) >> 4);
+            if (f) cv_blend(x, yi + 1, c, (f * a) >> 4);
+        }
+    } else {
+        int32_t step, acc, y;
+        if (y0 > y1) { int32_t t = x0; x0 = x1; x1 = t; t = y0; y0 = y1; y1 = t; }
+        step = ((x1 - x0) << 12) / (y1 - y0);
+        acc = x0 << 12;
+        for (y = y0; y <= y1; y++, acc += step) {
+            int32_t xi = acc >> 12;
+            uint32_t f = (uint32_t)((acc >> 8) & 15);
+            cv_blend(xi, y, c, ((16u - f) * a) >> 4);
+            if (f) cv_blend(xi + 1, y, c, (f * a) >> 4);
+        }
+    }
+}
+static inline void cv_line_aa(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
+{
+    cv_line_aa_a(x0, y0, x1, y1, c, 16u);
+}
+
+/* uniform ~1.8 px anti-aliased line (thick across both shallow and steep slopes) */
+static void cv_line_w(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
+{
+    int32_t dx = x1 - x0, dy = y1 - y0, adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
+    cv_line_aa_a(x0, y0, x1, y1, c, 16u);
+    if (adx >= ady) {
+        cv_line_aa_a(x0, y0 + 1, x1, y1 + 1, c, 11u);
+        cv_line_aa_a(x0, y0 - 1, x1, y1 - 1, c, 4u);
+    } else {
+        cv_line_aa_a(x0 + 1, y0, x1 + 1, y1, c, 11u);
+        cv_line_aa_a(x0 - 1, y0, x1 - 1, y1, c, 4u);
     }
 }
 
-/* an ellipse of 48 segments: half 0 all of it, 1 the far (upper) half, 2 the near (lower) half; dash: every other;
- * no segment ends within ell_hole px of the sun's centre (the orbits' near halves pass in front of it, not over it) */
+/* smooth translucent vertical gradient fill from y0 (top_a, 0..16) fading down to y1 (0) */
+static void cv_vfill(int32_t x, int32_t y0, int32_t y1, uint16_t c, uint32_t top_a)
+{
+    int32_t span = y1 - y0, y;
+    if (span <= 0 || !top_a) return;
+    for (y = y0; y < y1; y++) {
+        uint32_t t = (uint32_t)(y1 - y) * 16u / (uint32_t)span;
+        uint32_t a = (top_a * t * t) >> 8;
+        if (a) cv_blend(x, y, c, a);
+    }
+}
+
+/* anti-aliased 1 px circle via 8-way symmetry (a: 0..16) */
+static void cv_ring_aa(int32_t cx, int32_t cy, int32_t r, uint16_t c, uint32_t a)
+{
+    int32_t x, y, r2 = r * r;
+    if (r <= 0 || !a) return;
+    for (x = 0; ; x++) {
+        uint32_t v = (uint32_t)(r2 - x * x) << 8;
+        uint32_t q = isqrt32(v);
+        y = (int32_t)(q >> 4);
+        if (x > y) break;
+        {
+            uint32_t f = q & 15u, a0 = ((16u - f) * a) >> 4, a1 = (f * a) >> 4;
+            cv_blend(cx + x, cy + y, c, a0); cv_blend(cx + x, cy + y + 1, c, a1);
+            cv_blend(cx - x, cy + y, c, a0); cv_blend(cx - x, cy + y + 1, c, a1);
+            cv_blend(cx + x, cy - y, c, a0); cv_blend(cx + x, cy - y - 1, c, a1);
+            cv_blend(cx - x, cy - y, c, a0); cv_blend(cx - x, cy - y - 1, c, a1);
+            if (x != y) {
+                cv_blend(cx + y, cy + x, c, a0); cv_blend(cx + y + 1, cy + x, c, a1);
+                cv_blend(cx - y, cy + x, c, a0); cv_blend(cx - y - 1, cy + x, c, a1);
+                cv_blend(cx + y, cy - x, c, a0); cv_blend(cx + y + 1, cy - x, c, a1);
+                cv_blend(cx - y, cy - x, c, a0); cv_blend(cx - y - 1, cy - x, c, a1);
+            }
+        }
+    }
+}
+
+/* smooth anti-aliased circular arc: a0 & span in 32-bit phase (0 = 12 o'clock, CW positive) */
+static void cv_arc_aa(int32_t cx, int32_t cy, int32_t r, uint32_t a0, uint32_t span, uint32_t segs, uint16_t c, uint32_t thick, uint32_t a)
+{
+    uint32_t i, step;
+    int32_t px = cx + sn(a0, r), py = cy - cs(a0, r);
+    if (!segs || !span) return;
+    step = span / segs;
+    for (i = 1u; i <= segs; i++) {
+        uint32_t ph = i == segs ? a0 + span : a0 + step * i;
+        int32_t x = cx + sn(ph, r), y = cy - cs(ph, r);
+        if (thick) cv_line_w(px, py, x, y, c);
+        else cv_line_aa_a(px, py, x, y, c, a);
+        px = x; py = y;
+    }
+}
+
+/* a filled disc, shaded from top to bottom, with anti-aliased outer edge */
+static void disc(int32_t cx, int32_t cy, int32_t r, uint16_t top, uint16_t bot)
+{
+    int32_t dy;
+    if (r <= 0) { cv_pset(cx, cy, top); return; }
+    for (dy = 0; dy <= r; dy++) {
+        uint32_t q = isqrt32((uint32_t)(r * r - dy * dy) << 8);
+        int32_t w = (int32_t)(q >> 4);
+        uint32_t f = q & 15u;
+        uint16_t ct = mix565(top, bot, (uint32_t)((r - dy) * 16 / (2 * r + 1)));
+        uint16_t cb = mix565(top, bot, (uint32_t)((r + dy) * 16 / (2 * r + 1)));
+        cv_rect(cx - w, cy - dy, 2 * w + 1, 1, ct);
+        if (f) { cv_blend(cx - w - 1, cy - dy, ct, f); cv_blend(cx + w + 1, cy - dy, ct, f); }
+        if (dy) {
+            cv_rect(cx - w, cy + dy, 2 * w + 1, 1, cb);
+            if (f) { cv_blend(cx - w - 1, cy + dy, cb, f); cv_blend(cx + w + 1, cy + dy, cb, f); }
+        }
+    }
+}
+
+/* an ellipse of 48 segments (or exact AA circle when rx==ry and whole): half 0 all, 1 far (upper), 2 near (lower) */
 static int32_t ell_hole;
 static void ellipse(int32_t cx, int32_t cy, int32_t rx, int32_t ry, uint16_t c, uint32_t half, uint32_t dash)
 {
     uint32_t a;
     int32_t px = cx + rx, py = cy;
+    if (rx == ry && !half && !dash && !ell_hole) { cv_ring_aa(cx, cy, rx, c, 16u); return; }
     for (a = 1; a <= 48u; a++) {
         uint32_t ph = a * 89478485u;            /* 2^32 / 48 */
         int32_t x = cx + cs(ph, rx), y = cy + sn(ph, ry), mid = sn(ph - 44739242u, 1024);
         int32_t dx = x - 120, dy = y - 84;      /* (SUN_X, SUN_Y) */
         if ((!dash || (a & 1u)) && (!half || (half == 1u) == (mid < 0)) && dx * dx + dy * dy >= ell_hole * ell_hole)
-            cv_line(px, py, x, y, c);
+            cv_line_aa(px, py, x, y, c);
         px = x; py = y;
     }
 }
@@ -264,7 +422,7 @@ static void star(int32_t x, int32_t y, int32_t len, uint32_t rot, uint16_t c)
     for (k = 0; k < 8u; k++) {
         uint32_t a = rot + k * 0x20000000u;
         int32_t l = k & 1u ? len / 2 : len;
-        cv_line(x, y, x + cs(a, l), y + sn(a, l), c);
+        cv_line_aa(x, y, x + cs(a, l), y + sn(a, l), c);
     }
     cv_pset(x, y, C_GILT);
 }

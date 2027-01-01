@@ -1093,10 +1093,11 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t
     }
 }
 
-static int32_t mark(int32_t x, const char *t)  /* a mark at the lower left, over the moons, on black */
+static int32_t mark(int32_t x, const char *t)  /* a mark at the lower left, over the moons, softly darkened */
 {
-    cv_rect(x - 2, MARK_Y - 1, text_w(&FONT_S, t) + 4, 18, C_GROUND);
-    return cv_text(x, MARK_Y, &FONT_S, t, C_GILT) + 8;
+    int32_t w = text_w(&FONT_XS, t);
+    cv_fade_rect(x - 2, MARK_Y + 6, w + 4, 11, 11u);
+    return cv_text(x, MARK_Y + 8, &FONT_XS, t, C_GILT) + 7;
 }
 /* HOME's overlay on the sun: the sound's name, the footages, HOLD / SYNC / THROW */
 static void stage_overlay(uint32_t foot_lit)
@@ -1104,61 +1105,76 @@ static void stage_overlay(uint32_t foot_lit)
     char s[20], *p;
     int32_t w;
     p = put_pre(s, set.preset);
-    memcpy(s + 3, cv_live.name, sizeof cv_live.name - 1u);   /* (the live name: a preset saved elsewhere keeps it) */
+    memcpy(s + 3, cv_live.name, sizeof cv_live.name - 1u);
     s[3 + sizeof cv_live.name - 1u] = 0;
     for (p = s; *p; p++) {}
     if (pre_edited()) put(p, "*");
-    w = text_w(&FONT_S, s);
-    cv_rect(0, 0, w + 8, 19, C_GROUND);         /* (the text on black: a look may draw under it) */
-    cv_text(4, 2, &FONT_S, s, C_SAND);
+    w = text_w(&FONT_M, s);
+    cv_fade_rect(2, 1, w + 8, 15, 11u);         /* translucent fade: orbits and rays show gently beneath */
+    cv_text(6, 4, &FONT_M, s, C_SAND);
     p = put(s, FOOT_NAME[cv_live.v[CP_O1_FOOT] & 3u]);
     p = put(p, " ");
     put(p, FOOT_NAME[cv_live.v[CP_O2_FOOT] & 3u]);
-    w = text_w(&FONT_S, s);
-    cv_rect(232 - w, 0, w + 8, 19, C_GROUND);
-    cv_text(236 - w, 2, &FONT_S, s, foot_lit ? C_GILT : C_SAND);
-    w = 4;
+    w = text_w(&FONT_M, s);
+    cv_fade_rect(230 - w, 1, w + 8, 15, 11u);
+    cv_text(234 - w, 4, &FONT_M, s, foot_lit ? C_GILT : C_SAND);
+    w = 6;
     if (hold) w = mark(w, "HOLD");
     if (cv_live.v[CP_SYNC]) w = mark(w, "SYNC");
     if (cv_seq.on) w = mark(w, "SEQ");
     if (cv_fx_throw) w = mark(w, "THROW");
     if (cv_trm_throw) w = mark(w, "TREM");
     if (cv_freeze) w = mark(w, "FREEZE");
-    if (knob_bend != 64u) {                     /* PITCH stays where it was turned: said, so it is not forgotten */
+    if (knob_bend != 64u) {
         put_bend(put(s, "PITCH "), knob_bend);
         mark(w, s);
     }
-    s[0] = 0; p = s;                            /* the MIDI source and an external clock, at the lower right (on the
-                                                 * other pages they are on the stage's top line) */
+    s[0] = 0; p = s;
     if (midi_src) p = put(p, midi_src == 2u ? "TRS" : "USB");
     if (clk_ext()) put(p, p != s ? "  CLOCK" : "CLOCK");
-    if (s[0]) { cv_rect(232 - text_w(&FONT_S, s), MARK_Y - 1, text_w(&FONT_S, s) + 8, 18, C_GROUND); cv_text(236 - text_w(&FONT_S, s), MARK_Y, &FONT_S, s, C_SAND); }
+    if (s[0]) {
+        w = text_w(&FONT_XS, s);
+        cv_fade_rect(232 - w, MARK_Y + 6, w + 6, 11, 11u);
+        cv_text(234 - w, MARK_Y + 8, &FONT_XS, s, C_SAND);
+    }
 }
 
-/* the graphs, on black from x 14 to 226: gold curves, a bronze axis; a gilt point shows what runs now */
+/* the graphs, Astrolabe observatory style: dotted grid, crisp bronze axes, uniform AA gold curves (platinum 2nd
+ * channel), smooth translucent gradient fill, and an engraved reticle on the live point */
 #define G_X0 14
 #define G_W 212
-#define G_B (STAGE_H - 18)                     /* the common graph floor */
-#define G_H (STAGE_H - 40)                     /* their height above it */
-#define G_MID (STAGE_H / 2)                    /* the axis of the waves (LFO, CHORUS) */
-/* the graphs' one style, an engraved plate like HOME's (the author asked for one look across the pages): an axis is a
- * dim bronze rule with a tick every eighth, a curve is a 2 px gold line (a second channel sand), hatching is dim, and
- * what runs now is a gilt bead in a faint ring, as the sun's points are */
-#define C_HATCH mix565(C_GROUND, C_BRONZE, 11u)
+#define G_B (STAGE_H - 18)
+#define G_H (STAGE_H - 40)
+#define G_MID (STAGE_H / 2)
+#define C_HATCH C_DIM
 static void g_axis(int32_t y)
 {
     int32_t k;
-    cv_rect(G_X0 - 2, y, G_W + 4, 1, mix565(C_GROUND, C_BRONZE, 10u));
-    for (k = 0; k <= 8; k++) cv_rect(G_X0 + k * G_W / 8, y - 2, 1, 5, mix565(C_GROUND, C_BRONZE, 12u));
+    cv_rect(G_X0 - 2, y, G_W + 4, 1, C_BRONZE);
+    for (k = 0; k <= 8; k++) cv_rect(G_X0 + k * G_W / 8, y - 2, 1, 5, C_BRONZE);
+}
+static void g_grid_h(int32_t x0, int32_t w, int32_t y)   /* fine dotted horizontal guide */
+{
+    int32_t x;
+    for (x = x0; x <= x0 + w; x += 4) cv_blend(x, y, C_DIM, 11u);
+}
+static void g_brackets(int32_t x, int32_t y, int32_t w, int32_t h)   /* 5 px engraved corner brackets */
+{
+    const int32_t L = 5;
+    cv_rect(x, y, L, 1, C_DIM); cv_rect(x, y, 1, L, C_DIM);
+    cv_rect(x + w - L, y, L, 1, C_DIM); cv_rect(x + w - 1, y, 1, L, C_DIM);
+    cv_rect(x, y + h - 1, L, 1, C_DIM); cv_rect(x, y + h - L, 1, L, C_DIM);
+    cv_rect(x + w - L, y + h - 1, L, 1, C_DIM); cv_rect(x + w - 1, y + h - L, 1, L, C_DIM);
 }
 static void g_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
 {
-    cv_line(x0, y0, x1, y1, c);
-    cv_line(x0, y0 + 1, x1, y1 + 1, c);
+    cv_line_w(x0, y0, x1, y1, c);
 }
-static void g_bead(int32_t x, int32_t y)
+static void g_bead(int32_t x, int32_t y)        /* engraved observatory reticle */
 {
-    ellipse(x, y, 5, 5, mix565(C_GROUND, C_GILT, 7u), 0, 0);
+    cv_ring_aa(x, y, 5, C_GILT, 11u);
+    cv_line_aa(x - 8, y, x - 6, y, C_BRONZE);
+    cv_line_aa(x + 6, y, x + 8, y, C_BRONZE);
     disc(x, y, 2, C_GILT, C_GILT);
 }
 /* SPACE, live (the author chose these from mock-ups, 2026-12-09: the old graphs played once a note and then stood
@@ -1246,20 +1262,25 @@ static uint32_t arm_ago(uint32_t a, uint32_t ms)   /* whether arm a's note was g
     return arm_bits[a][s >> 5] >> (s & 31u) & 1u;
 }
 #define GAL_X 120
-#define GAL_Y 84
-#define GAL_R 70                                /* an arm's length, px */
-static void arm_xy(uint32_t a, int32_t r, int32_t *x, int32_t *y)   /* r px out along arm a: it curls 0.6 turn */
+#define GAL_Y 92
+/* Astrolabe chronograph spiral: u_q8 in 0..256 traces 2.8 turns elliptically from the central voice sun */
+static void spiral_xy(int32_t u_q8, int32_t dr, int32_t *x, int32_t *y)
 {
-    uint32_t ph = a * 429496730u + (uint32_t)r * 36709020u;   /* (2^32 / 10, 2^32 / 117 a px) */
-    *x = GAL_X + cs(ph, r) * 3 / 2; *y = GAL_Y + sn(ph, r);
+    uint32_t ph = (uint32_t)u_q8 * 46976205u - 0x33333333u;   /* 2.8 turns over 256 */
+    int32_t rx = 10 + ((u_q8 * 86) >> 8) + dr;
+    int32_t ry = 7 + ((u_q8 * 52) >> 8) + dr;
+    *x = GAL_X + cs(ph, rx);
+    *y = GAL_Y + sn(ph, ry);
 }
 static void stage_echo(void)
 {
     const uint8_t *pv = cv_live.v;
     uint32_t a, i, nb, t_ms = fx_dly_samples(pv[CP_DLY_TIME]) * 10u / 441u, on = pv[CP_DLY_MIX] || cv_fx_throw;
-    int32_t fb = cv_fx_throw ? throw_fb_q15(cv_throw_fb) : fx_dly_fb_q15(pv[CP_DLY_FB]), amp = 32767, amps[NBEAD], x, y, len;
-    int32_t lvl = clampi(cv_ui_level / 1000, 0, 16);
-    uint16_t tc = mix565(C_BRONZE, C_GOLD, 6u + pv[CP_DLY_TONE] * 10u / 127u);
+    int32_t fb = cv_fx_throw ? throw_fb_q15(cv_throw_fb) : fx_dly_fb_q15(pv[CP_DLY_FB]), amp = 32767, amps[NBEAD], x, y, px = 0, py = 0;
+    int32_t lvl = clampi(cv_ui_level / 1000, 0, 16), mix = cv_fx_throw ? 127 : (int32_t)pv[CP_DLY_MIX];
+    int32_t tone = (int32_t)pv[CP_DLY_TONE], span_q8, tail_q8;
+    uint16_t tc = cv_fx_throw ? C_EMBER : mix565(C_BRONZE, C_GOLD, 4u + (uint32_t)tone * 12u / 127u);
+    char lb[16];
     echo_sample();
     amps[0] = 32767;
     for (nb = 1u; nb < NBEAD; nb++) {           /* how many repeats stay above -26 dB */
@@ -1267,116 +1288,151 @@ static void stage_echo(void)
         if (amp < 1638) break;
         amps[nb] = amp;
     }
-    if (nb < 4u) for (i = nb; i < 4u; i++) amps[i] = amps[i - 1u] / 3;   /* (at least three repeats) */
+    if (nb < 4u) for (i = nb; i < 4u; i++) amps[i] = amps[i - 1u] / 3;
     nb = nb < 4u ? 4u : nb;
-    echo_life = t_ms * nb + 50u;                /* (an arm is free once its last repeat has passed) */
-    len = 8 + (int32_t)t_ms * 30 / 1500;        /* a pulse's glowing stretch: 8 .. 38 px, longer with a longer TIME */
-    for (a = 0; a < NARM; a++) {                /* each arm a thread; pulses of light run out along it, one every
-                                                 * TIME from the strike while the note is held, fading repeat by repeat */
-        uint32_t age = (fm1_ms | 1u) - arm_hit[a], fr = 0, pn = 0, pq[NBEAD], held = 0;
-        int32_t r, px = 0, py = 0;
+    echo_life = t_ms * nb + 50u;
+    span_q8 = clampi(156 + (int32_t)t_ms * 96 / 1500, 156, 252);   /* TIME spreads ticks across the chronograph */
+    tail_q8 = 16 + (int32_t)t_ms * 26 / 1500;
+    /* Engraved chronograph spiral always visible (scales with MIX, TONE and REPEATS) */
+    for (i = 0u; i <= 128u; i++) {
+        int32_t u = (int32_t)i * 256 / 128;
+        spiral_xy(u, 0, &x, &y);
+        if (i) {
+            int32_t in_span = u <= span_q8;
+            int32_t vis = in_span ? (256 - u * 130 / 256) : 112;
+            uint32_t lum = (uint32_t)clampi(3 + (vis * (5 + mix * 8 / 127)) / 256, 2, 12);
+            uint16_t c = in_span ? mix565(C_GROUND, tc, lum) : gold_lut(2 + (int32_t)(mix * 2 / 127));
+            cv_line_aa(px, py, x, y, c);
+        }
+        px = x; py = y;
+    }
+    /* Graduated radial repeat ticks & beads along the spiral (visible even at rest) */
+    for (i = 1u; i < nb; i++) {
+        int32_t u = (int32_t)(i * (uint32_t)span_q8 / (nb - 1u));
+        int32_t x0, y0, x1, y1, tx, ty;
+        uint32_t fade = (uint32_t)clampi(amps[i] * 16 / 32767, 3, 16);
+        uint32_t lit = on ? (uint32_t)clampi(5 + (int32_t)fade * (5 + mix * 8 / 127) / 16, 4, 16) : 5u;
+        uint16_t c = mix565(C_GROUND, cv_fx_throw ? C_EMBER : mix565(C_BRONZE, tc, fade), lit);
+        spiral_xy(u, -4, &x0, &y0);
+        spiral_xy(u, 4, &x1, &y1);
+        spiral_xy(u, 0, &tx, &ty);
+        cv_line_aa(x0, y0, x1, y1, c);
+        disc(tx, ty, fade > 9u && on ? 2 : 1, c, mix565(C_GROUND, c, 10u));
+    }
+    /* Live gliding comet pulses for all 10 note arms */
+    for (a = 0u; a < NARM; a++) {
+        uint32_t age = (fm1_ms | 1u) - arm_hit[a], fr = 0, pn = 0, pq[NBEAD];
+        int32_t dr = (int32_t)(a % 3u) - 1;     /* slight radial separation for concurrent notes */
         if (arm_hit[a] && t_ms) {
             fr = (age % t_ms) * 256u / t_ms;
             for (i = 0; on && i + 1u < nb; i++) {
                 uint32_t ago = (i * 256u + fr) * t_ms / 256u;
                 if (ago > age) break;
-                if (i == age / t_ms || arm_ago(a, ago)) pq[pn++] = i * 256u + fr;   /* (the strike's own, or a held one) */
+                if (i == age / t_ms || arm_ago(a, ago)) pq[pn++] = i * 256u + fr;
             }
-            for (i = 0; i < nb; i++) held |= arm_ago(a, i * t_ms);
         }
-        for (r = 4; r <= GAL_R; r += 2) {          /* the thread, dim; a little brighter while it carries a note */
-            arm_xy(a, r, &x, &y);
-            if (r > 4) cv_line(px, py, x, y, mix565(C_GROUND, held || pn ? tc : C_BRONZE, held || pn ? 6u : 4u));
-            px = x; py = y;
-        }
-        for (i = 0; i < pn; i++) {              /* each pulse: a glowing stretch, the head brightest, fading behind */
-            uint32_t k = pq[i] >> 8, f = pq[i] & 255u, j;
+        for (i = 0; i < pn; i++) {
+            uint32_t k = pq[i] >> 8, f = pq[i] & 255u, s;
             int32_t A = amps[k] + (((k + 1u < nb ? amps[k + 1u] : amps[k]) - amps[k]) * (int32_t)f >> 8);
-            int32_t rp = 10 + (int32_t)(pq[i] * (GAL_R - 10u) / (256u * (nb - 1u))), hb = 7 + A * 9 / 32767;
-            for (j = 0; j <= (uint32_t)len; j++) {
-                int32_t rr = rp - (int32_t)j, b = hb * (len - (int32_t)j) / len;
-                if (rr < 5) break;
-                arm_xy(a, rr, &x, &y);
-                if (j) {                        /* (two px wide) */
-                    uint16_t c = mix565(C_GROUND, j < (uint32_t)len / 3u ? C_GILT : C_GOLD, (uint32_t)b);
-                    cv_line(px, py, x, y, c);
-                    cv_line(px + 1, py, x + 1, y, c);
+            int32_t up = (int32_t)(pq[i] * (uint32_t)span_q8 / (256u * (nb - 1u)));
+            int32_t hb = 7 + A * 9 / 32767;
+            uint16_t head_c = cv_fx_throw ? C_GILT : C_GILT;
+            int32_t has = 0;
+            for (s = 0u; s <= 14u; s++) {
+                int32_t uu = up - tail_q8 * (int32_t)(14u - s) / 14;
+                if (uu < 4) continue;
+                spiral_xy(uu, dr, &x, &y);
+                if (has) {
+                    uint32_t lum = (uint32_t)(hb * (int32_t)s / 14);
+                    uint16_t col = cv_fx_throw ? mix565(C_GROUND, s > 10u ? C_GILT : C_EMBER, lum) : gold_lut((int32_t)lum);
+                    if (s > 9u && A > 12000) cv_line_w(px, py, x, y, col);
+                    else cv_line_aa_a(px, py, x, y, col, 4u + (uint32_t)s * 12u / 14u);
                 }
-                px = x; py = y;
+                px = x; py = y; has = 1;
             }
-            arm_xy(a, rp, &x, &y);
-            cv_rect(x - 1, y - 1, 3, 3, mix565(C_GROUND, C_GILT, (uint32_t)hb));
+            spiral_xy(up, dr, &x, &y);
+            disc(x, y, A > 18000 ? 3 : 2, head_c, cv_fx_throw ? C_EMBER : C_GOLD);
         }
     }
-    disc(GAL_X, GAL_Y, 5, mix565(C_BRONZE, C_GILT, (uint32_t)lvl), mix565(C_BRONZE, C_GOLD, (uint32_t)lvl));   /* the voice */
+    /* Central engraved voice sun */
+    cv_ring_aa(GAL_X, GAL_Y, 11, C_BRONZE, 12u);
+    disc(GAL_X, GAL_Y, 8, mix565(C_GOLD, C_GILT, (uint32_t)lvl), mix565(C_BRONZE, C_GOLD, (uint32_t)lvl));
+    cv_ring_aa(GAL_X, GAL_Y, 8, C_GILT, 6u + (uint32_t)lvl * 10u / 16u);
+    /* Subtle bottom-corner chronograph readouts */
+    put_time(lb, t_ms * 1000u);
+    cv_text(10, STAGE_H - 12, &FONT_XS, lb, C_SAND);
+    if (cv_fx_throw) put(lb, "THROW");
+    else { put(put_u(lb, nb - 1u), " TAPS"); }
+    cv_text(230 - text_w(&FONT_XS, lb), STAGE_H - 12, &FONT_XS, lb, cv_fx_throw ? C_EMBER : C_SAND);
 }
 #define HIST_N 128u                             /* the hall's level, a frame each (50 ms): 6.4 s back */
 static uint8_t hall_hist[HIST_N];
 static uint32_t hall_pos, hall_t;
-#define HALL_R 20                               /* the sun's radius on the hall's page */
+#define HALL_R 17                               /* the sun's radius on the hall's page */
 static uint32_t field_pt(int32_t L, uint32_t th, int32_t side, int32_t *x, int32_t *y)
 {                                               /* a dipole's field line r = L sin^2 th (th 0 .. pi from the north pole),
-                                                 * on the left (-1) or right (1), half as tall again (the stage is
-                                                 * wider than the loops); 0 inside the sun */
+                                                 * on the left (-1) or right (1); 0 inside the sun's halo */
     int32_t s = sine(th), r = (((s * s) >> 15) * L) >> 15;
-    int32_t dx = (r * s) >> 15, dy = ((r * sine(th + 0x40000000u)) >> 15) * 3 / 2;
-    *x = 120 + side * dx; *y = STAGE_H / 2 - dy;
-    return dx * dx + dy * dy > (HALL_R + 10) * (HALL_R + 10);   /* (outside the sun's clear ring of sky) */
+    int32_t dx = (r * s) >> 15, dy = ((r * sine(th + 0x40000000u)) >> 15) * 5 / 4;
+    *x = 120 + side * dx; *y = 94 - dy;
+    return dx * dx + dy * dy > (HALL_R + 7) * (HALL_R + 7);
 }
-static void hall_sun(int32_t lvl, uint32_t h)   /* a sun, as HOME's: a gold disc glowing with the voice, in a clear
-                                                 * ring of sky the field lines rise out of, filled by a halo of thin
-                                                 * rings that brightens and spreads with the hall */
+static void hall_sun(int32_t lvl, uint32_t h)   /* engraved Astrolabe sun + concentric AA corona rings */
 {
-    int32_t cy = STAGE_H / 2, k, n = 1 + (int32_t)h / 6;   /* (rings: 1 quiet, 3 at full) */
-    disc(120, cy, HALL_R + 10, C_GROUND, C_GROUND);
-    for (k = n; k >= 1; k--) {                  /* the halo: rings 3 px apart, fainter outward */
-        uint32_t t = (3u + h * 9u / 16u) * (uint32_t)(n + 1 - k) / (uint32_t)n;
-        ellipse(120, cy, HALL_R + 1 + 3 * k, HALL_R + 1 + 3 * k, mix565(C_GROUND, C_GOLD, t), 0, 0);
+    int32_t cy = 94, k, n = 1 + (int32_t)h / 6;
+    disc(120, cy, HALL_R + 6, C_GROUND, C_GROUND);
+    for (k = n; k >= 1; k--) {
+        uint32_t a = (4u + h * 9u / 16u) * (uint32_t)(n + 1 - k) / (uint32_t)n;
+        cv_ring_aa(120, cy, HALL_R + 2 + 3 * k, C_GOLD, a);
     }
-    disc(120, cy, HALL_R, mix565(mix565(C_GILT, C_GOLD, 6u), C_BRONZE, (uint32_t)(16 - lvl) / 3u),
-         mix565(C_GOLD, C_BRONZE, (uint32_t)(16 - lvl) / 2u));
-    ellipse(120, cy, HALL_R + 1, HALL_R + 1, lvl > 4 ? C_GILT : mix565(C_GOLD, C_BRONZE, 6u), 0, 0);
+    disc(120, cy, HALL_R, mix565(C_GOLD, C_GILT, 6u + (uint32_t)lvl * 10u / 16u),
+         mix565(C_BRONZE, C_GOLD, 6u + (uint32_t)lvl * 10u / 16u));
+    cv_ring_aa(120, cy, HALL_R, lvl > 4 ? C_GILT : C_GOLD, 14u);
 }
 static void stage_hall(void)
 {
     const uint8_t *pv = cv_live.v;
-    uint32_t i, nr = 5u + pv[CP_REV_SIZE] * 12u / 127u, span = hl_rt60_ms(pv[CP_REV_SIZE]) * 6u / 10u / 50u;   /* frames */
+    uint32_t i, nr = 5u + pv[CP_REV_SIZE] * 12u / 127u, span = hl_rt60_ms(pv[CP_REV_SIZE]) * 6u / 10u / 50u;
     uint32_t h = pv[CP_REV_MIX] ? (uint32_t)clampi((int32_t)cv_ui_hall * 16 / 2500, 0, 16) : 0u, k, cyc;
-    uint32_t tone = pv[CP_REV_CHAR] * 16u / 127u, base = 1u + pv[CP_REV_MIX] * 4u / 127u;
+    uint32_t tone = pv[CP_REV_CHAR] * 16u / 127u, base = 2u + pv[CP_REV_MIX] * 5u / 127u;
     int32_t lvl = clampi(cv_ui_level / 1500, 0, 16), x, y, px = 0, py = 0, side;
-    uint32_t ng = (pv[CP_REV_CHAR] + 31u) / 32u, gs = 2u + pv[CP_REV_CHAR] / 16u;   /* AIR's sway: the grains, none at 0,
-                                                 * up to 4 a side, faster with it */
-    uint16_t tc = mix565(C_BRONZE, C_SAND, tone);   /* AIR's damping: the late lines dark bronze .. pale sand */
-    echo_sample();                              /* (the echo keeps its past on this page too) */
-    if (fm1_ms - hall_t > 200u) for (k = 0; k < HIST_N; k++) hall_hist[k] = (uint8_t)h;   /* (back on the page) */
+    uint32_t ng = (pv[CP_REV_CHAR] + 31u) / 32u, gs = 2u + pv[CP_REV_CHAR] / 16u;
+    uint16_t tc = mix565(C_BRONZE, C_PLAT, tone);   /* AIR shifts outer shells from warm bronze to airy platinum */
+    echo_sample();
+    if (fm1_ms - hall_t > 200u) for (k = 0; k < HIST_N; k++) hall_hist[k] = (uint8_t)h;
     hall_t = fm1_ms;
     hall_hist[hall_pos = (hall_pos + 1u) % HIST_N] = (uint8_t)h;
     if (span >= HIST_N) span = HIST_N - 1u;
-    cyc = fm1_ms % (700u + pv[CP_REV_SIZE] * 12u) * 256u / (700u + pv[CP_REV_SIZE] * 12u);   /* (the crests: a round in 0.7 .. 2.2 s) */
-    for (i = 0; i < nr; i++) {                  /* the field lines, inner to outer: early to late in the tail */
-        int32_t L = 30 + (int32_t)i * 82 / (int32_t)nr;
+    cyc = fm1_ms % (700u + pv[CP_REV_SIZE] * 12u) * 256u / (700u + pv[CP_REV_SIZE] * 12u);
+    cv_line_aa_a(14, 94, 226, 94, C_DIM, 8u);   /* delicate equatorial reference axis */
+    for (i = 0; i < nr; i++) {
+        int32_t L = 32 + (int32_t)i * 78 / (int32_t)nr;
         uint32_t v = hall_hist[(hall_pos + HIST_N - (i * span / nr)) % HIST_N], j, crest = 0, in;
         uint16_t c;
-        for (j = 0; j < 2u; j++) {              /* two crests rolling outward, slower in a bigger hall */
+        for (j = 0; j < 2u; j++) {
             uint32_t at = (cyc + j * 128u) & 255u, ri = i * 256u / nr, d = at > ri ? at - ri : ri - at;
             if (d > 128u) d = 256u - d;
             if (d < 40u && 16u - d * 16u / 40u > crest) crest = 16u - d * 16u / 40u;
         }
-        v = v * (5u + crest * 11u / 16u) / 16u;   /* (between crests a lit line dims to a third) */
-        v = v * (16u - (16u - tone) * i / nr / 2u) / 16u;   /* (a dark TONE: the late lines die sooner, as the highs do) */
-        c = mix565(C_GROUND, mix565(C_GOLD, tc, i * 16u / nr), base + v * (16u - base) / 16u);
+        v = v * (5u + crest * 11u / 16u) / 16u;
+        v = v * (16u - (16u - tone) * i / nr / 2u) / 16u;
+        c = mix565(gold_lut((int32_t)(base + v * (16u - base) / 16u)),
+                   mix565(C_GROUND, tc, base + v * (16u - base) / 16u), i * 10u / nr);
         for (side = -1; side <= 1; side += 2) {
             in = 0;
-            for (j = 1u; j < 32u; j++) {        /* (pole to pole in 32 steps) */
-                uint32_t ok = field_pt(L, j << 26, side, &x, &y);
-                if (ok && in) cv_line(px, py, x, y, c);
+            for (j = 1u; j < 44u; j++) {        /* smooth AA dipole shells */
+                uint32_t ok = field_pt(L, j * (0x80000000u / 44u), side, &x, &y);
+                if (ok && in) cv_line_aa_a(px, py, x, y, c, crest > 8u ? 15u : 12u);
                 px = x; py = y; in = ok;
             }
-            if (v > 2u) for (j = 0; j < ng; j++) {   /* grains flowing along the lit lines north to south, inner faster */
+            if (v > 2u || (ng && pv[CP_REV_MIX] > 16u)) for (j = 0; j < ng; j++) {   /* fine 1-px celestial AIR motes */
                 uint32_t th = (i * 2654435769u + j * (4294967295u / ng) + fm1_ms * (2863311u / (i + 3u) * gs / 4u)) >> 1;
-                uint32_t g = v + 2u + tone / 3u;
-                if (field_pt(L, th, side, &x, &y))
-                    cv_rect(x - 1, y - 1, 2, 2, mix565(C_GROUND, C_GILT, g > 16u ? 16u : g));
+                uint32_t g = (v > 2u ? v + 3u : 4u) + tone / 3u;
+                if (field_pt(L, th, side, &x, &y)) {
+                    uint32_t ga = g > 16u ? 16u : g;
+                    cv_blend(x, y, C_GILT, ga);
+                    cv_blend(x, y - 1, C_GOLD, ga >> 1);
+                }
             }
         }
     }
@@ -1409,30 +1465,30 @@ static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_
     int32_t widths[] = {12 + (int32_t)a * 44 / 127, 12 + (int32_t)d * 44 / 127, 40, 12 + (int32_t)r * 44 / 127};
     int32_t left = (240 - widths[0] - widths[1] - widths[2] - widths[3]) / 2;
     int32_t sustain = (int32_t)s * 32767 / 127;
-    int32_t base = filter ? 121 : 146, reach = filter ? amount * 24 : 92 * 64;
+    int32_t base = filter ? 120 : 146, reach = filter ? amount * 24 : 94 * 64;
     int32_t prev_y = base, prev_shape = 74, prev_o2 = base, live_x = 0, live_y = 0;
     int32_t o2_amt = filter ? (int32_t)cv_live.v[CP_FENV_O2] - 64 : 0;
     uint32_t live_stage = e->stage;
     int32_t live_level = e->level >> 9;
-    uint16_t hatch = mix565(C_GROUND, C_GOLD, 5u);
 
     if (filter) {
         const char *polarity = amount > 0 ? "+" : amount < 0 ? "-" : "0";
-        cv_text(G_X0, 23, &FONT_S, "ENV SHAPE", C_SAND);
+        cv_text(G_X0, 26, &FONT_XS, "ENV SHAPE", C_SAND);
         if (o2_amt) {
             const char *op = o2_amt > 0 ? "O2+" : "O2-";
-            cv_text(G_X0 + G_W - text_w(&FONT_S, op), 23, &FONT_S, op, C_SAND);
+            cv_text(G_X0 + G_W - text_w(&FONT_XS, op), 26, &FONT_XS, op, C_PLAT);
         }
-        cv_text(G_X0, 77, &FONT_S, "CUTOFF MOD", C_SAND);
-        cv_text(G_X0 + G_W - 8, 77, &FONT_S, polarity, C_GILT);
+        cv_text(G_X0, 82, &FONT_XS, "CUTOFF MOD", C_SAND);
+        cv_text(G_X0 + G_W - 6, 82, &FONT_XS, polarity, C_GILT);
         cv_rect(G_X0, 74, G_W, 1, C_BRONZE);
-        for (int32_t x = G_X0; x < G_X0 + G_W; x += 6) cv_rect(x, base, 3, 1, C_BRONZE);
+        for (int32_t x = G_X0; x < G_X0 + G_W; x += 5) cv_rect(x, base, 2, 1, C_BRONZE);
     } else {
+        int32_t gy, start = left;
+        for (gy = 52; gy < base; gy += 24) g_grid_h(G_X0, G_W, gy);
         cv_rect(G_X0, base, G_W, 1, C_BRONZE);
-        int32_t start = left;
         for (uint32_t phase = 0; phase < 4u; phase++) {
-            cv_text(start + widths[phase] / 2 - 4, 29, &FONT_S, labels[phase], C_SAND);
-            if (phase) cv_rect(start, 49, 1, base - 49, C_HATCH);
+            cv_text(start + widths[phase] / 2 - 2, 31, &FONT_XS, labels[phase], C_SAND);
+            if (phase) for (gy = 46; gy < base; gy += 3) cv_blend(start, gy, C_DIM, 13u);
             start += widths[phase];
         }
     }
@@ -1443,23 +1499,21 @@ static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_
             int32_t level = env_graph_level(phase, offset, width, sustain);
             int32_t y = base - level * reach / (32767 * 64);
             int32_t x = left + offset, prev_x = offset ? x - 1 : x;
-            if (x % 4 == 0) {
-                if (y < base - 2) cv_rect(x, y + 2, 1, base - y - 2, hatch);
-                if (y > base + 2) cv_rect(x, base + 1, 1, y - base - 1, hatch);
-            }
+            if (y < base - 1) cv_vfill(x, y + 1, base, C_GOLD, 4u);
+            else if (y > base + 1) cv_vfill(x, base + 1, y, C_GOLD, 4u);
             if (filter) {
-                int32_t shape = 74 - level * 30 / 32767;
-                cv_line(prev_x, prev_shape, x, shape, C_SAND);
+                int32_t shape = 74 - level * 32 / 32767;
+                cv_vfill(x, shape + 1, 74, C_PLAT, 2u);
+                cv_line_aa(prev_x, prev_shape, x, shape, C_PLAT);
                 prev_shape = shape;
                 if (o2_amt) {
                     int32_t yo2 = base - level * (o2_amt * 24) / (32767 * 64);
-                    if (offset || phase) cv_line(prev_x, prev_o2, x, yo2, C_SAND);
+                    if (offset || phase) cv_line_aa(prev_x, prev_o2, x, yo2, C_PLAT);
                     prev_o2 = yo2;
                 }
             }
             g_line(prev_x, prev_y, x, y, C_GOLD);
             prev_y = y;
-            /* Project the live level onto the drawn phase, including a release from above sustain. */
             if (!live_x && live_stage == phase + E_ATT &&
                 (phase == 2u ? offset == width / 2 :
                  offset == width || (phase == 0u ? level >= live_level : level <= live_level))) {
@@ -1471,40 +1525,41 @@ static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_
     }
     if (live_x) g_bead(live_x, live_y);
 }
-/* FILTER MOD's other knobs, under the floor at the right: KEY TRK a keyboard with the cutoff's line over it, rising
- * to the right as steeply as the tracking (flat at 0); on the SMK-37 VEL CUT and VEL AMP two wedges, as tall as each */
+/* FILTER MOD's other knobs, under the floor at the right: KEY TRK a keyboard with the cutoff's line over it;
+ * on the SMK-37 VEL CUT and VEL AMP two wedges */
 static void stage_depth(void)
 {
     const uint8_t *pv = cv_live.v;
-    int32_t x0 = 170, w = 54, yb = STAGE_H - 2, kt = pv[CP_KEYTRK], k;
-    for (k = 0; k <= 7; k++) cv_rect(x0 + k * w / 7, yb - 5, 1, 6, C_BRONZE);   /* (the keys) */
+    int32_t x0 = 172, w = 52, yb = STAGE_H - 4, kt = pv[CP_KEYTRK], k;
+    for (k = 0; k <= 7; k++) cv_rect(x0 + k * w / 7, yb - 5, 1, 6, C_BRONZE);
     cv_rect(x0, yb, w + 1, 1, C_BRONZE);
-    cv_line(x0, yb - 8, x0 + w, yb - 8 - kt * 6 / 127, kt ? C_GILT : C_BRONZE);
-    cv_text(x0 - 26, yb - 13, &FONT_S, "KEY", kt ? C_SAND : C_BRONZE);
+    cv_line_aa(x0, yb - 8, x0 + w, yb - 8 - kt * 7 / 127, kt ? C_GILT : C_BRONZE);
+    cv_text(x0 - 22, yb - 9, &FONT_XS, "KEY", kt ? C_SAND : C_BRONZE);
 #if BOARD_SMK37
     {
         int32_t vc = pv[CP_VEL_FLT], va = pv[CP_VEL_AMP], xv = 112, j;
-        for (j = 0; j <= 12; j++) {             /* (the wedges: soft at the left, hard at the right) */
+        for (j = 0; j <= 12; j++) {
             cv_rect(xv + j, yb - j * vc * 12 / (12 * 127), 1, j * vc * 12 / (12 * 127) + 1, vc ? C_GOLD : C_BRONZE);
-            cv_rect(xv + 18 + j, yb - j * va * 12 / (12 * 127), 1, j * va * 12 / (12 * 127) + 1, va ? C_SAND : C_BRONZE);
+            cv_rect(xv + 18 + j, yb - j * va * 12 / (12 * 127), 1, j * va * 12 / (12 * 127) + 1, va ? C_PLAT : C_BRONZE);
         }
-        cv_text(xv - 26, yb - 13, &FONT_S, "VEL", vc || va ? C_SAND : C_BRONZE);
+        cv_text(xv - 22, yb - 9, &FONT_XS, "VEL", vc || va ? C_SAND : C_BRONZE);
     }
 #endif
 }
-/* LFO: two cycles of its wave (four for the random ones), as tall as the depth K4 picks (flat at 0: it moves nothing);
- * a gilt point where it is, running over all the cycles drawn (it counts the wave's turns) */
+/* LFO: two cycles of its wave (four for random), dotted observatory grid, uniform AA gold curve, engraved target */
 static void stage_lfo(void)
 {
     const uint8_t *pv = cv_live.v;
     static uint32_t last, turns;
     uint32_t sh = pv[CP_LFO_SHAPE], cyc = sh >= CL_SH ? 4u : 2u, ph = cv.lfo_ph;
-    int32_t amp = (int32_t)pv[CP_LFO_DEPTH] * 62 / 127, x, y, v, px = 0, py = G_MID;
+    int32_t amp = (int32_t)pv[CP_LFO_DEPTH] * 54 / 127, x, y, v, px = 0, py = G_MID;
     uint16_t c = pv[CP_LFO_DEPTH] ? C_GOLD : C_BRONZE;
+    g_grid_h(G_X0, G_W, G_MID - 40);
+    g_grid_h(G_X0, G_W, G_MID + 40);
     g_axis(G_MID);
     for (x = 0; x <= G_W; x += 2) {
         uint32_t ph = (uint32_t)x * cyc * (0xFFFFFFFFu / G_W), n = (uint32_t)x * cyc / G_W;
-        if (sh >= CL_SH) {                      /* (a fixed draw of random values: one a cycle) */
+        if (sh >= CL_SH) {
             int32_t a0 = (int32_t)(hash32(n + 1u) >> 16) - 32768, b0 = (int32_t)(hash32(n + 2u) >> 16) - 32768;
             v = sh == CL_SH ? b0 : a0 + (((b0 - a0) * (int32_t)(ph >> 17)) >> 15);
         } else v = cv_lfo_shape(ph, sh);
@@ -1512,71 +1567,68 @@ static void stage_lfo(void)
         if (x) g_line(G_X0 + px, py, G_X0 + x, y, c);
         px = x; py = y;
     }
-    if (ph < last) turns++;                     /* (a turn of the wave since the last frame) */
+    if (ph < last) turns++;
     last = ph;
     x = (int32_t)(((turns % cyc) * 65536u + (ph >> 16)) * (uint32_t)G_W / (cyc * 65536u));
     y = G_MID - cv_lfo_shape(ph, sh) * amp / 32768;
     g_bead(G_X0 + x, y);
-    {   /* TARGET, under the wave: what it moves, moving as the LFO moves it (PITCH the sun up and down, CUT the moon's
-         * corona, PWM a pulse's width), and its name */
+    {
         uint32_t dest = pv[CP_LFO_DEST];
-        int32_t lv = cv_lfo_shape(ph, sh) * (int32_t)pv[CP_LFO_DEPTH] / 127, cx = 104, cy = 157, w;
+        int32_t lv = cv_lfo_shape(ph, sh) * (int32_t)pv[CP_LFO_DEPTH] / 127, cx = 104, cy = 154, w;
         static const char *const TN[3] = {"PITCH", "CUT", "PWM"};
-        if (dest == CD_PITCH) disc(cx, cy - lv * 5 / 32768, 4, C_GILT, C_GOLD);
+        if (dest == CD_PITCH) disc(cx, cy - lv * 4 / 32768, 4, C_GILT, C_GOLD);
         else if (dest == CD_CUT) {
-            ellipse(cx, cy, 7, 7, mix565(C_GROUND, C_GILT, (uint32_t)clampi(8 + lv * 8 / 32768, 1, 16)), 0, 0);
+            cv_ring_aa(cx, cy, 7, C_GILT, (uint32_t)clampi(8 + lv * 8 / 32768, 2, 16));
             disc(cx, cy, 5, C_SAND, C_BRONZE);
             disc(cx + 2, cy - 1, 4, C_GROUND, C_GROUND);
         } else {
-            w = 10 + lv * 8 / 32768;            /* (the high part: half of 20 px, +-8) */
-            cv_line(cx - 10, cy + 5, cx - 10, cy - 5, C_GOLD); cv_line(cx - 10, cy - 5, cx - 10 + w, cy - 5, C_GOLD);
-            cv_line(cx - 10 + w, cy - 5, cx - 10 + w, cy + 5, C_GOLD); cv_line(cx - 10 + w, cy + 5, cx + 10, cy + 5, C_GOLD);
+            w = 10 + lv * 8 / 32768;
+            cv_line_aa(cx - 10, cy + 4, cx - 10, cy - 4, C_GOLD); cv_line_aa(cx - 10, cy - 4, cx - 10 + w, cy - 4, C_GOLD);
+            cv_line_aa(cx - 10 + w, cy - 4, cx - 10 + w, cy + 4, C_GOLD); cv_line_aa(cx - 10 + w, cy + 4, cx + 10, cy + 4, C_GOLD);
         }
-        cv_text(cx + 14, cy - 6, &FONT_S, TN[dest <= CD_PWM ? dest : 0u], pv[CP_LFO_DEPTH] ? C_SAND : C_BRONZE);
+        cv_text(cx + 14, cy - 3, &FONT_XS, TN[dest <= CD_PWM ? dest : 0u], pv[CP_LFO_DEPTH] ? C_SAND : C_BRONZE);
     }
 }
-/* CHORUS: the dry origin, two taps and their sweep ranges on a 0..16 ms scale. */
+/* CHORUS: the dry origin, two taps (gold L, platinum R) and their sweep ranges on a 0..16 ms scale. */
 static void stage_cho(void)
 {
     const uint8_t *pv = cv_live.v;
     uint32_t active = cho_bits(pv), ch;
-    const int32_t start = 28, width = 178, middle = 83, max_delay_q4 = 11290;  /* 16 ms at 44.1 kHz */
+    const int32_t start = 28, width = 168, middle = 84, max_delay_q4 = 11290;
     int32_t c = active ? cho_c : 0, s = active ? cho_sw : 0;
     int32_t offset = (int32_t)(((int64_t)tri_q(cho_ph) * s) >> 11);
     int32_t delays[] = {c + offset, c - offset};
     int32_t span_lo = start + clampi((c - s) >> 12, 0, max_delay_q4) * width / max_delay_q4;
     int32_t span_hi = start + clampi((c + s) >> 12, 0, max_delay_q4) * width / max_delay_q4;
-    const uint16_t grid = mix565(C_GROUND, C_BRONZE, 9u);
     const char *const marks[] = {"0", "4", "8", "12", "16"};
     int32_t tick;
     for (tick = 0; tick <= 4; tick++) {
         int32_t x = start + tick * width / 4;
-        for (int32_t y = 41; y < 132; y += 5) cv_rect(x, y, 1, 2, grid);
-        cv_text(x - text_w(&FONT_S, marks[tick]) / 2, 139, &FONT_S, marks[tick], C_SAND);
+        for (int32_t y = 40; y < 134; y += 4) cv_blend(x, y, C_DIM, 11u);
+        cv_text(x - text_w(&FONT_XS, marks[tick]) / 2, 144, &FONT_XS, marks[tick], C_SAND);
     }
-    cv_text(218, 139, &FONT_S, "MS", C_SAND);
-    cv_rect(start, middle, width, 1, grid);
+    cv_text(228 - text_w(&FONT_XS, "MS"), 144, &FONT_XS, "MS", C_BRONZE);
+    cv_rect(start, middle, width, 1, C_DIM);
     for (ch = 0; ch < 2u; ch++) {
-        int32_t y = ch ? 116 : 50, dx, px = start, py = middle;
+        int32_t y = ch ? 116 : 52, dx, px = start, py = middle;
         int32_t x = start + clampi(delays[ch] >> 12, 0, max_delay_q4) * width / max_delay_q4;
-        uint16_t line = ch ? C_SAND : C_GOLD;
-        for (dx = 0; dx < width; dx += 5) cv_rect(start + dx, y, 2, 1, grid);
+        uint16_t line = ch ? C_PLAT : C_GOLD;
+        g_grid_h(start, width, y);
         if (active) {
-            cv_rect(span_lo, y - 6, span_hi - span_lo + 1, 13, mix565(C_GROUND, line, 3u));
+            cv_rect(span_lo, y - 6, span_hi - span_lo + 1, 13, mix565(C_GROUND, line, 2u));
             cv_rect(span_lo, y, span_hi - span_lo + 1, 1, mix565(C_GROUND, line, 8u));
-            for (dx = 1; dx <= 40; dx++) {
-                int32_t xx = start + (x - start) * dx / 40;
-                int32_t yy = middle + (y - middle) * dx * (80 - dx) / 1600;
-                cv_line(px, py, xx, yy, line);
-                cv_line(px, py + 1, xx, yy + 1, mix565(C_GROUND, line, 6u));
+            for (dx = 1; dx <= 32; dx++) {
+                int32_t xx = start + (x - start) * dx / 32;
+                int32_t yy = middle + (y - middle) * dx * (64 - dx) / 1024;
+                cv_line_w(px, py, xx, yy, line);
                 px = xx; py = yy;
             }
-            ellipse(x, y, 7, 7, mix565(C_GROUND, line, 9u), 1, 1);
+            cv_ring_aa(x, y, 6, line, 11u);
             disc(x, y, 3, C_GILT, line);
         }
-        cv_text(16, y - 9, &FONT_S, ch ? "R" : "L", active ? line : C_BRONZE);
+        cv_text(14, y - 3, &FONT_XS, ch ? "R" : "L", active ? line : C_BRONZE);
     }
-    ellipse(start, middle, 8, 8, mix565(C_GROUND, C_GOLD, 8u), 0, 0);
+    cv_ring_aa(start, middle, 7, C_GOLD, 11u);
     disc(start, middle, 3, C_GILT, C_GOLD);
 }
 /* Q16 half-angle for the plot's 80 Hz to 10.24 kHz. The audio LFO sine loses too much precision near
@@ -1630,69 +1682,73 @@ static void stage_phs(void)
     const char *const marks[] = {"80", "320", "1.3K", "5K"};
     uint32_t ph = ph_ph, amt = pv[CP_PHS_AMT], stages = pv[CP_PHS_TYPE] == CPT_45 ? 2u : 4u;
     int32_t a[2] = {ph_coef(ph_place(ph, amt)), ph_coef(ph_place(ph - 0x40000000u, amt))};
-    int32_t wet = ph_wet(amt), fbk = ph_fbk(pv), prev[2] = {53, 53}, x, ch, k;
-    uint16_t grid = mix565(C_GROUND, C_BRONZE, 10u);
+    int32_t wet = ph_wet(amt), fbk = ph_fbk(pv), prev[2] = {52, 52}, x, ch, k;
 
     for (k = 0; k < 4; k++) {
-        x = 20 + k * 57;
-        for (int32_t y = 28; y < 136; y += 5) cv_rect(x, y, 1, 2, grid);
-        cv_text(x - text_w(&FONT_S, marks[k]) / 2, 141, &FONT_S, marks[k], C_SAND);
-        cv_rect(20, 53 + k * 27, 201, 1, grid);
+        x = 20 + k * 56;
+        for (int32_t y = 28; y < 136; y += 4) cv_blend(x, y, C_DIM, 11u);
+        cv_text(x - text_w(&FONT_XS, marks[k]) / 2, 145, &FONT_XS, marks[k], C_SAND);
+        cv_rect(18, 52 + k * 28, 198, 1, C_DIM);
     }
-    cv_text(215, 141, &FONT_S, "HZ", C_SAND);
+    cv_text(224 - text_w(&FONT_XS, "HZ"), 145, &FONT_XS, "HZ", C_BRONZE);
     if (!amt) {
-        cv_rect(20, 53, 201, 1, C_BRONZE);
+        cv_rect(18, 52, 198, 1, C_BRONZE);
         return;
     }
-    for (k = 0; k <= 100; k++) {
+    for (k = 0; k <= 98; k++) {
         int32_t hc, hs;
-        ph_graph_angle(pitch_inc(10109 + k * 21504 / 100), &hc, &hs);
-        x = 20 + k * 2;
-        for (ch = 0; ch < 2; ch++) {
+        ph_graph_angle(pitch_inc(10109 + k * 21504 / 98), &hc, &hs);
+        x = 18 + k * 2;
+        for (ch = 1; ch >= 0; ch--) {           /* R (platinum) behind L (gold) */
             uint32_t power = ph_graph_power(a[ch], hc, hs, fbk, wet, stages);
             int32_t log = log2_q16(power ? power : 1u) - (20 << 16);
-            int32_t y = clampi(53 - ((log * 10) >> 16), 24, 136);
-            uint16_t color = ch ? C_SAND : C_GOLD;
-            if (k && !ch && y > 55) cv_rect(x, 54, 1, y - 54, mix565(C_GROUND, C_GOLD, 3u));
-            if (k) g_line(x - 2, prev[ch], x, y, color);
+            int32_t y = clampi(52 - ((log * 10) >> 16), 26, 136);
+            if (k && !ch && y > 53) cv_vfill(x, 53, y, C_GOLD, 4u);
+            if (k) {
+                if (ch) cv_line_aa(x - 2, prev[ch], x, y, C_PLAT);
+                else g_line(x - 2, prev[ch], x, y, C_GOLD);
+            }
             prev[ch] = y;
         }
     }
-    cv_text(228, 31, &FONT_S, "L", C_GOLD);
-    cv_text(228, 63, &FONT_S, "R", C_SAND);
+    cv_text(224, 34, &FONT_XS, "L", C_GOLD);
+    cv_text(224, 48, &FONT_XS, "R", C_PLAT);
 }
-/* TREMOLO: the level over two of its cycles as a sound's outline, mirrored about the middle of the stage (the author:
- * the old line hung at the top): full height is the full level, the middle silence; gold, and with HARMONIC the highs
- * in sand against the lows in gold; flat at the edges at DEPTH 0; where each is now, a gilt thread running along it
- * (the author: a thread, not a bead) */
+/* TREMOLO: mirrored level outline over two cycles with smooth translucent fill and AA gilt live thread */
 static void stage_trem(void)
 {
     const uint8_t *pv = cv_live.v;
     uint32_t sh = pv[CP_TRM_SHAPE], c, d = cv_trm_throw ? cv_trm_thr : pv[CP_TRM_DEPTH];
     static uint32_t last, turns;
-    int32_t hm = (int32_t)cp_on(pv[CP_TRM_HARM]), x, y, px = 0, py = 0, w, H = 62;
-    cv_rect(G_X0 - 2, G_MID, G_W + 4, 1, mix565(C_GROUND, C_BRONZE, 10u));   /* (silence) */
+    int32_t hm = (int32_t)cp_on(pv[CP_TRM_HARM]), x, y, px = 0, py = 0, w, H = 58;
+    g_grid_h(G_X0, G_W, G_MID - 36);
+    g_grid_h(G_X0, G_W, G_MID + 36);
+    cv_rect(G_X0 - 2, G_MID, G_W + 4, 1, C_BRONZE);
     for (c = 2u; c-- > 0u;) {
         int32_t s2;
-        for (s2 = -1; s2 <= 1; s2 += 2)         /* (above and below the middle) */
+        uint16_t line_c = d ? mix565(C_GROUND, c ? C_PLAT : C_GOLD, 11u) : C_BRONZE;
+        for (s2 = -1; s2 <= 1; s2 += 2)
             for (x = 0; x <= G_W; x += 2) {
                 uint32_t ph = (uint32_t)x * 2u * (0xFFFFFFFFu / G_W);
                 w = trm_dip(ph, sh);
                 if (c && hm) w = 32767 - w;
                 y = G_MID + s2 * (H - w * (int32_t)d / 127 * H / 32767);
-                if (!c && s2 < 0 && !(x % 4)) cv_rect(G_X0 + x, y + 2, 1, G_MID - y - 2 > 0 ? G_MID - y - 2 : 0, C_HATCH);
-                if (!c && s2 > 0 && !(x % 4)) cv_rect(G_X0 + x, G_MID + 1, 1, y - G_MID - 2 > 0 ? y - G_MID - 2 : 0, C_HATCH);
-                if (x) g_line(G_X0 + px, py, G_X0 + x, y, d ? mix565(C_GROUND, c ? C_SAND : C_GOLD, 9u) : C_BRONZE);   /* (dim:
-                                                 * the thread shows on it) */
+                if (!c && d) {
+                    if (s2 < 0 && y < G_MID - 1) cv_vfill(G_X0 + x, y + 1, G_MID, C_GOLD, 3u);
+                    if (s2 > 0 && y > G_MID + 1) cv_vfill(G_X0 + x, G_MID + 1, y, C_GOLD, 3u);
+                }
+                if (x) {
+                    if (c && hm) cv_line_aa(G_X0 + px, py, G_X0 + x, y, line_c);
+                    else if (!c) g_line(G_X0 + px, py, G_X0 + x, y, line_c);
+                }
                 px = x; py = y;
             }
     }
-    if (trm_ph < last) turns++;                 /* (the thread runs over both cycles: it counts the turns) */
+    if (trm_ph < last) turns++;
     last = trm_ph;
     if (!d) return;
     x = (int32_t)(((turns & 1u) * 65536u + (trm_ph >> 16)) * (uint32_t)G_W / 131072u);
-    for (c = 2u; c-- > 0u;) {                   /* where it is now: a lit thread along the outline, gilt at its head,
-                                                 * fading back over 56 px (wrapping round the two cycles) */
+    for (c = hm ? 2u : 1u; c-- > 0u;) {
         int32_t s2, k, L = 56;
         for (s2 = -1; s2 <= 1; s2 += 2)
             for (k = 0; k <= L; k += 2) {
@@ -1703,64 +1759,114 @@ static void stage_trem(void)
                 w = trm_dip(ph, sh);
                 if (c && hm) w = 32767 - w;
                 yy = G_MID + s2 * (H - w * (int32_t)d / 127 * H / 32767);
-                if (k && xx < px) {             /* (not across the wrap) */
-                    uint16_t col = mix565(mix565(C_GROUND, c ? C_SAND : C_GOLD, 9u), C_GILT, (uint32_t)(16 - k * 16 / L));
-                    g_line(G_X0 + xx, yy, G_X0 + px, py, col);
-                    if (k < L / 3) g_line(G_X0 + xx, yy - 1, G_X0 + px, py - 1, col);   /* (its head, thicker) */
+                if (k && xx < px) {
+                    uint16_t col = mix565(c ? C_PLAT : C_GOLD, C_GILT, (uint32_t)(16 - k * 16 / L));
+                    if (k < L / 2) cv_line_w(G_X0 + xx, yy, G_X0 + px, py, col);
+                    else cv_line_aa_a(G_X0 + xx, yy, G_X0 + px, py, col, (uint32_t)(16 - k * 12 / L));
                 }
                 px = xx; py = yy;
             }
     }
 }
-/* ROTARY: the cabinet seen from above, the front down. The horn's wall,
- * round all but its mouth, which turns (at a quarter of its speed: it reads, even FAST; it keeps its own angle, so it
- * goes all the way round); the sound out of the mouth, further with AMOUNT; the drum's two vanes
- * in the middle turning slower; BALANCE dims the one turned down. The two mics either side (one place on MONO)
- * light as the mouth faces them. The horn's live speed during a change and the REC action sit below the cabinet. */
+/* ROTARY: precision horological top-down blueprint of the Leslie cabinet.
+ * Outer calibrated compass bezel, double flared acoustic horn (active bell + counterweight), central spinning bass
+ * drum with platinum vanes, smooth AA acoustic wavefronts (harmonic ripple with DRIVE), and condenser mic capsules
+ * with live capture-level arcs. */
 static void stage_rot(void)
 {
     const uint8_t *pv = cv_live.v;
     uint32_t ra = pv[CP_ROT_AMT], va = rot_vis + 0x40000000u, bal = pv[CP_ROT_BAL], k;
-    uint32_t sp = cv_mono ? 0u : 0x80000000u;   /* (the mics: 180 degrees apart) */
-    int32_t cx = 120, cy = 86, r = 41, R = r + 20, c;
+    uint32_t horn_lit = ra ? (bal < 64u ? 4u + bal * 12u / 64u : 16u) : 4u;
+    uint32_t drum_lit = ra ? (bal > 64u ? 4u + (127u - bal) * 12u / 63u : 16u) : 4u;
+    int32_t cx = 120, cy = 93, dr = (int32_t)pv[CP_ROT_DRIVE], side, s, j;
     char t[16];
-    uint16_t wall = ra ? mix565(C_BRONZE, C_GOLD, bal < 64u ? bal / 4u : 16u) : C_BRONZE;
-    uint16_t vane = ra ? mix565(C_BRONZE, C_SAND, bal > 64u ? (127u - bal) / 4u : 16u) : C_BRONZE;
-    cv_rect(cx - 56, cy - 62, 112, 2, mix565(C_GROUND, C_GOLD, 9u));   /* (the back wall) */
-    ellipse(cx, cy, r + 6, r + 6, mix565(C_GROUND, C_BRONZE, 8u), 0, 1);   /* (the cabinet) */
-    disc(cx, cy, 14, mix565(C_GROUND, C_SAND, 5u), mix565(C_GROUND, C_BRONZE, 8u));   /* (the drum) */
-    ellipse(cx, cy, 14, 14, C_BRONZE, 0, 0);
-    for (k = 0; k < 2u; k++) {                  /* the drum's two vanes, turning slower */
-        uint32_t a = rot_dvis + k * 0x80000000u;
-        for (c = 4; c <= 12; c++) cv_pset(cx + cs(a, c), cy + sn(a, c), vane);
+    /* Outer calibrated compass ring + 36 degree ticks + dashed inner cabinet + back baffle */
+    cv_ring_aa(cx, cy, 56, C_DIM, 16u);
+    ellipse(cx, cy, 46, 46, C_BRONZE, 0, 1);
+    for (k = 0; k < 36u; k++) {
+        uint32_t a = k * 119304647u;            /* 2^32 / 36 */
+        int32_t r1 = (k % 3u) ? 58 : 60;
+        cv_line_aa(cx + cs(a, 56), cy + sn(a, 56), cx + cs(a, r1), cy + sn(a, r1), (k % 3u) ? C_DIM : C_BRONZE);
     }
-    for (k = 0; k < 144u; k++) {                /* the horn's wall: round all but its mouth, a quarter turn */
-        uint32_t a = va + 0x20000000u + k * 0x01555555u;   /* (3/4 of a turn from the mouth's edge, in 144 steps) */
-        int32_t d;
-        for (d = r - 2; d <= r + 1; d++) cv_pset(cx + cs(a, d), cy + sn(a, d), wall);
-    }
-    for (k = 0; ra && k < 3u; k++) {            /* the sound out of the mouth: three arcs */
-        int32_t rr = r + 6 + (int32_t)k * 7 * (int32_t)ra / 127, j, dr = (int32_t)pv[CP_ROT_DRIVE] * 4 / 127;
-        uint16_t col = mix565(C_GROUND, C_GILT, 14u - k * 4u);
-        for (j = -6; j <= 6; j++) {             /* (DRIVE: the arcs ragged, as an overdriven amp's sound) */
-            int32_t q = rr + (dr ? (int32_t)(hash32((uint32_t)(j + 7) * 131u + k * 977u + fm1_ms / 70u) % (uint32_t)(2 * dr + 1)) - dr : 0);
-            cv_pset(cx + cs(va + (uint32_t)j * 0x01000000u, q), cy + sn(va + (uint32_t)j * 0x01000000u, q), col);
-            if (dr > 1) cv_pset(cx + cs(va + (uint32_t)j * 0x01000000u, q + 1), cy + sn(va + (uint32_t)j * 0x01000000u, q + 1), col);
+    cv_rect(cx - 48, cy - 63, 96, 2, C_BRONZE);
+    cv_rect(cx - 44, cy - 60, 88, 1, C_DIM);
+
+    /* Smooth anti-aliased acoustic wavefronts out of the horn mouth (harmonic ripple with DRIVE) */
+    for (k = 0; ra && k < 4u; k++) {
+        int32_t rr = 38 + (int32_t)k * (4 + (int32_t)ra * 4 / 127), px = 0, py = 0;
+        uint32_t fade = (16u - k * 2u) * (6u + ra * 10u / 127u) / 16u;
+        uint16_t col = gold_lut((int32_t)clampi(7 + (int32_t)fade * 9 / 16, 4, 16));
+        for (j = -14; j <= 14; j++) {
+            uint32_t a = va + (uint32_t)j * 22000000u;
+            int32_t env = 14 - (j < 0 ? -j : j);
+            int32_t rip = dr ? (sn((uint32_t)(j + 14) * 320000000u + k * 0x50000000u + fm1_ms * 12000000u, dr * 3 / 127 + 1) * env) / 14 : 0;
+            int32_t x = cx + cs(a, rr + rip), y = cy + sn(a, rr + rip);
+            if (j > -14) {
+                if (!k) cv_line_w(px, py, x, y, col);
+                else cv_line_aa_a(px, py, x, y, col, fade);
+            }
+            px = x; py = y;
         }
     }
-    for (c = 0; c < 2; c++) {                   /* the mics: lit as the mouth faces them */
-        uint32_t ph = c ? 0x40000000u - (sp >> 1) : 0x40000000u + (sp >> 1);
-        int32_t face = cs(va - ph, 32767), x = cx + cs(ph, R), y = cy + sn(ph, R), j;
-        uint16_t col = ra ? mix565(C_BRONZE, C_GILT, (uint32_t)(face > 0 ? face * 16 / 32768 : 0)) : C_BRONZE;
-        cv_rect(x - 2, y - 2, 5, 5, col);
-        for (j = 4; j <= 8; j++) cv_pset(x + cs(ph, j), y + sn(ph, j), col);   /* (its stand, outward) */
+
+    /* Detailed double acoustic horn: active flared bell (side +1) + dark counterweight bell (side -1) */
+    for (side = -1; side <= 1; side += 2) {
+        uint32_t a = side > 0 ? va : va + 0x80000000u;
+        int32_t ca = cs(a, 256), sa = sn(a, 256);   /* unit vector Q8; perp = (-sa, ca) */
+        int32_t x_in_l, y_in_l, x_in_r, y_in_r, x_out_l, y_out_l, x_out_r, y_out_r;
+        uint16_t rim = side > 0 ? mix565(C_BRONZE, C_GILT, horn_lit) : C_BRONZE;
+        for (s = 14; s <= 35; s++) {
+            int32_t u = s - 14;
+            int32_t hw = 3 + (u * u * 11) / (21 * 21);
+            int32_t bx = cx + ((ca * s) >> 8), by = cy + ((sa * s) >> 8);
+            int32_t dx = (-sa * hw) >> 8, dy = (ca * hw) >> 8;
+            int32_t lut_i = side > 0 ? (int32_t)(3u + horn_lit * (4u + (uint32_t)u * 8u / 21u) / 16u) : (2 + u / 8);
+            cv_line_aa(bx - dx, by - dy, bx + dx, by + dy, gold_lut(lut_i));
+        }
+        x_in_l = cx + ((ca * 14 - sa * 3) >> 8); y_in_l = cy + ((sa * 14 + ca * 3) >> 8);
+        x_in_r = cx + ((ca * 14 + sa * 3) >> 8); y_in_r = cy + ((sa * 14 - ca * 3) >> 8);
+        x_out_l = cx + ((ca * 35 - sa * 14) >> 8); y_out_l = cy + ((sa * 35 + ca * 14) >> 8);
+        x_out_r = cx + ((ca * 35 + sa * 14) >> 8); y_out_r = cy + ((sa * 35 - ca * 14) >> 8);
+        cv_line_aa(x_in_l, y_in_l, x_out_l, y_out_l, rim);
+        cv_line_aa(x_in_r, y_in_r, x_out_r, y_out_r, rim);
+        if (side > 0) cv_line_w(x_out_l, y_out_l, x_out_r, y_out_r, rim);
+        else cv_line_aa(x_out_l, y_out_l, x_out_r, y_out_r, rim);
+    }
+
+    /* Central bass drum rotor + platinum vanes + hub */
+    disc(cx, cy, 15, RGB(42, 32, 18), C_PANEL);
+    cv_ring_aa(cx, cy, 15, mix565(C_BRONZE, C_GOLD, drum_lit), 16u);
+    cv_ring_aa(cx, cy, 11, C_DIM, 14u);
+    for (k = 0; k < 2u; k++) {
+        uint32_t a = rot_dvis + k * 0x80000000u;
+        cv_line_w(cx + cs(a, 3), cy + sn(a, 3), cx + cs(a, 12), cy + sn(a, 12),
+                  mix565(C_BRONZE, C_PLAT, drum_lit));
+    }
+    disc(cx, cy, 3, ra ? C_GILT : C_BRONZE, ra ? C_GOLD : C_DIM);
+
+    /* Condenser mic capsules with live capture-level arcs (L/R stereo, or single front mic on MONO) */
+    for (s = 0; s < (cv_mono ? 1 : 2); s++) {
+        uint32_t ph = cv_mono ? 0x40000000u : (s ? 0u : 0x80000000u);   /* right=0, left=pi, mono=bottom */
+        int32_t mx = cv_mono ? cx : cx + (s ? 78 : -78);
+        int32_t my = cv_mono ? cy + 62 : cy;
+        int32_t face = cs(va - ph, 32767);
+        uint32_t lit = ra && face > 0 ? (uint32_t)(face * 16 / 32768) : 0u;
+        uint16_t mc = mix565(C_BRONZE, C_GILT, lit);
+        uint32_t span = 0x18000000u + lit * 0x02400000u;
+        uint32_t base_a = cv_mono ? 0u : (s ? 0xC0000000u : 0x40000000u);   /* arc facing cabinet */
+        disc(mx, my, 5, mc, C_DIM);
+        cv_ring_aa(mx, my, 5, mc, 16u);
+        cv_line_aa(mx + cs(ph, 6), my + sn(ph, 6), mx + cs(ph, 13), my + sn(ph, 13), mc);
+        cv_arc_aa(mx, my, 10, base_a - span / 2u, span, 14u, mc, lit > 8u ? 1u : 0u, 10u + lit * 6u / 16u);
+        cv_text(mx - text_w(&FONT_XS, cv_mono ? "M" : (s ? "R" : "L")) / 2,
+                cv_mono ? my - 20 : my + 14, &FONT_XS, cv_mono ? "M" : (s ? "R" : "L"), mc);
     }
     {
         int32_t now = rot_hz >> 8;
         int32_t knob = (int32_t)(((uint64_t)rot_hinc(pv[CP_ROT_SPEED]) * 4410000u) >> 32);
         if (ra && (now - knob > 4 || knob - now > 4)) {
             put_hz(put(t, "NOW "), (uint32_t)now);
-            cv_text(4, STAGE_H - 22, &FONT_S, t, C_SAND);
+            cv_text(8, STAGE_H - 12, &FONT_XS, t, C_SAND);
         }
     }
 }
@@ -1827,63 +1933,63 @@ static void stage_master(void)
     }
     if (cm && mx < 127) {
         int32_t dx[] = {31, 47, 57, 110, 125, 145}, dy[] = {PR_CY, 112, 124, 124, 112, PR_CY};
-        uint16_t dry = mix565(C_GROUND, C_SAND, 6u + (uint32_t)(127 - mx) * 10u / 127u);
-        for (j = 1; j < 6; j++) {
-            cv_line(dx[j - 1], dy[j - 1], dx[j], dy[j], dry);
-            cv_line(dx[j - 1], dy[j - 1] + 1, dx[j], dy[j] + 1, mix565(C_GROUND, dry, 7u));
-        }
-        cv_text(72, 124, &FONT_S, "DRY", dry);
+        uint16_t dry = mix565(C_GROUND, C_PLAT, 6u + (uint32_t)(127 - mx) * 10u / 127u);
+        for (j = 1; j < 6; j++)
+            cv_line_aa(dx[j - 1], dy[j - 1], dx[j], dy[j], dry);
+        cv_text(76, 127, &FONT_XS, "DRY", dry);
     }
 
     {   /* DRIVE: the sun, hotter, larger, in a corona as long as the drive, flickering */
         int32_t r = 7 + dv * 4 / 127;
         for (j = 0; j < 36; j++) {
-            uint32_t a = (uint32_t)j * 0x071C71C7u + (t << 18) + (j & 1 ? 0x03000000u : 0u);   /* (a slow turn) */
+            uint32_t a = (uint32_t)j * 0x071C71C7u + (t << 18) + (j & 1 ? 0x03000000u : 0u);
             int32_t len = r + 2 + (j & 1 ? 1 : 3) + (dv * (j & 1 ? 4 : 9) / 127) * (int32_t)(8u + (hash32((uint32_t)j * 7919u + t / 80u) & 7u)) / 12;
-            cv_line(22 + cs(a, r + 2), PR_CY + sn(a, r + 2), 22 + cs(a, len), PR_CY + sn(a, len),
-                    mix565(C_GROUND, dv ? C_GILT : C_GOLD, (j & 1 ? 4u : 7u) + (uint32_t)dv * 7u / 127u));
+            cv_line_aa(22 + cs(a, r + 2), PR_CY + sn(a, r + 2), 22 + cs(a, len), PR_CY + sn(a, len),
+                       mix565(C_GROUND, dv ? C_GILT : C_GOLD, (j & 1 ? 4u : 7u) + (uint32_t)dv * 7u / 127u));
         }
         disc(22, PR_CY, r, mix565(C_GOLD, C_GILT, 6u + (uint32_t)dv * 10u / 127u), mix565(C_GOLD, C_GILT, (uint32_t)dv * 12u / 127u));
-        ellipse(22, PR_CY, r + 1, r + 1, mix565(C_GROUND, C_GOLD, 8u), 0, 0);
+        cv_ring_aa(22, PR_CY, r + 1, C_GOLD, 10u);
     }
 
-    {   /* COMP: the iris. Its blades are lighter towards the opening. */
+    {   /* COMP: the iris. Its blades are shaded with warm Astrolabe LUT toward the opening. */
         int32_t R2 = IR_R * IR_R, o2 = ro * ro;
-        uint32_t rot = cm ? (uint32_t)(IR_R - 4 - ro) * 0x01400000u : 0u;   /* (it turns a little as it closes) */
+        uint32_t rot = cm ? (uint32_t)(IR_R - 4 - ro) * 0x01400000u : 0u;
         for (y = -IR_R; y <= IR_R; y++) for (x = -IR_R; x <= IR_R; x++) {
             int32_t d2 = x * x + y * y;
-            if (d2 > R2 || d2 < o2) continue;   /* (outside; the opening shows the beam) */
+            if (d2 > R2 || d2 < o2) continue;
             {
-                uint32_t sh = (uint32_t)(3 + 7 * (R2 - d2) / (R2 - o2 + 1));   /* (lighter to the opening) */
-                cv_pset(IR_X + x, PR_CY + y, mix565(C_GROUND, cm ? C_GOLD : C_BRONZE, cm ? sh : sh / 2u + 1u));
+                int32_t sh = 2 + 7 * (R2 - d2) / (R2 - o2 + 1) + ((x + y) > 0 ? 1 : 0);
+                cv_pset(IR_X + x, PR_CY + y, gold_lut(cm ? sh : sh / 2));
             }
         }
-        for (k = 0; k < 6; k++) {               /* each blade's edge: from the opening, tangent, out to the rim */
+        for (k = 0; k < 6; k++) {               /* each blade's edge: AA tangent line out to rim */
             uint32_t a = (uint32_t)k * 0x2AAAAAAAu + rot;
             int32_t L = isqrt_s(R2 - o2), tx = IR_X + cs(a, ro), ty = PR_CY + sn(a, ro);
-            cv_line(tx, ty, tx + cs(a + 0x40000000u, L), ty + sn(a + 0x40000000u, L),
-                    mix565(C_GROUND, cm ? C_GILT : C_BRONZE, cm ? 14u : 5u));
+            cv_line_aa(tx, ty, tx + cs(a + 0x40000000u, L), ty + sn(a + 0x40000000u, L),
+                       cm ? C_GILT : C_BRONZE);
         }
-        ellipse(IR_X, PR_CY, ro, ro, mix565(C_GROUND, gr ? C_GILT : C_GOLD, cm ? (uint32_t)clampi(8 + gr, 0, 16) : 5u), 0, 0);
-        ellipse(IR_X, PR_CY, IR_R, IR_R, cm ? C_GOLD : C_BRONZE, 0, 0);   /* its rim, a fine second ring outside */
-        ellipse(IR_X, PR_CY, IR_R + 2, IR_R + 2, mix565(C_GROUND, C_BRONZE, 8u), 0, 1);
-        for (j = 0; j <= 48; j++) {             /* the gauge over it: 0 .. 18 dB from upper left to upper right */
-            uint32_t a = 0xA0000000u + (uint32_t)j * 0x01555555u;
-            uint16_t c = cm && curve && j * 6 <= curve ? C_GILT : mix565(C_GROUND, C_BRONZE, 7u);
-            cv_pset(IR_X + cs(a, IR_R + 6), PR_CY + sn(a, IR_R + 6), c);
-            cv_pset(IR_X + cs(a, IR_R + 7), PR_CY + sn(a, IR_R + 7), c);
-            cv_pset(IR_X + cs(a, IR_R + 8), PR_CY + sn(a, IR_R + 8), c);
-            if (j % 12 == 0) cv_line(IR_X + cs(a, IR_R + 10), PR_CY + sn(a, IR_R + 10), IR_X + cs(a, IR_R + 13),
-                                     PR_CY + sn(a, IR_R + 13), j == 0 || j == 48 ? C_GOLD : C_BRONZE);
+        cv_ring_aa(IR_X, PR_CY, ro, cm ? (gr ? C_GILT : C_GOLD) : C_DIM, 16u);
+        cv_ring_aa(IR_X, PR_CY, IR_R, cm ? C_GOLD : C_BRONZE, 16u);
+        ellipse(IR_X, PR_CY, IR_R + 3, IR_R + 3, C_DIM, 0, 1);
+        /* Smooth AA 0..18 dB gauge arc over the iris */
+        cv_arc_aa(IR_X, PR_CY, IR_R + 7, 0xE0000000u, 0x40000000u, 24u, C_DIM, 1u, 16u);
+        if (cm && curve) {
+            uint32_t gspan = (uint32_t)curve * (0x40000000u / (18u * 16u));
+            cv_arc_aa(IR_X, PR_CY, IR_R + 7, 0xE0000000u, gspan, 18u, C_GILT, 1u, 16u);
         }
-        if (gr) {                               /* the light the blades stop splashes back off them */
+        for (j = 0; j <= 4; j++) {
+            uint32_t a = 0xE0000000u + (uint32_t)j * 0x10000000u;
+            cv_line_aa(IR_X + sn(a, IR_R + 9), PR_CY - cs(a, IR_R + 9),
+                       IR_X + sn(a, IR_R + 12), PR_CY - cs(a, IR_R + 12), j == 0 || j == 4 ? C_GOLD : C_BRONZE);
+        }
+        if (gr) {
             for (j = 0; j < gr * 2; j++) {
                 uint32_t hh = hash32((uint32_t)j * 2654435761u), life = 300u + hh % 200u;
                 uint32_t a = (t + hh) % life, side = hh >> 31;
                 int32_t sy = (to / 2 + 1 + (int32_t)(hh >> 8) % (ti / 2 - to / 2 + 1)) * (side ? 1 : -1);
                 int32_t dx = (int32_t)(a * (8u + (hh >> 4) % 16u) / life), dy = (int32_t)(a * ((hh >> 12) % 12u) / life);
                 x = IR_X - isqrt_s(R2 - sy * sy) - 1 - dx;
-                cv_rect(x, PR_CY + sy + (side ? dy : -dy), 2, 2, mix565(C_GROUND, C_GILT, 16u - a * 14u / life));
+                cv_blend(x, PR_CY + sy + (side ? dy : -dy), C_GILT, 16u - a * 14u / life);
             }
         }
         if (cm) {
@@ -1891,56 +1997,55 @@ static void stage_master(void)
             p = put(put_u(p, (uint32_t)gr), ".");
             put(put_u(p, (uint32_t)(grs % 16) * 10u / 16u), " DB");
         } else put(s, "COMP OFF");
-        cv_text(IR_X - text_w(&FONT_S, s) / 2, 20, &FONT_S, s, cm ? C_GILT : C_SAND);
+        cv_text(IR_X - text_w(&FONT_XS, s) / 2, 24, &FONT_XS, s, cm ? C_GILT : C_SAND);
     }
 
-    /* FILTER: the prism, its glass faintly lit, the light fanning inside it, then the rays */
+    /* FILTER: the prism, AA edges and smooth spectrum rays */
     for (y = PR_TOP + 1; y < PR_BOT; y++)
-        cv_line(pr_face_x(y, -1) + 1, y, pr_face_x(y, 1) - 1, y, mix565(C_GROUND, C_BRONZE, 3u + (uint32_t)(PR_BOT - y) * 3u / (PR_BOT - PR_TOP)));
+        cv_line(pr_face_x(y, -1) + 1, y, pr_face_x(y, 1) - 1, y, gold_lut(1 + (PR_BOT - y) * 2 / (PR_BOT - PR_TOP)));
     ent = pr_face_x(PR_CY, -1);
     for (k = 0; k < MS_NB; k++) {
-        int32_t oy = PR_CY + (MS_NB - 1 - 2 * k) * 3 / 2, ox = pr_face_x(oy, 1), ey = pr_end_y(k * 16), ex = 236;
+        int32_t oy = PR_CY + (MS_NB - 1 - 2 * k) * 3 / 2, ox = pr_face_x(oy, 1), ey = pr_end_y(k * 16), ex = 234;
         int32_t nk = (MS_N0 + k * MS_NS) << 8, d = (nk - n) / 256, att = 0, b = ray[k] / 16;
         uint32_t tone = (uint32_t)k * 16u / (MS_NB - 1u);
-        uint16_t col = mix565(mix565(C_GOLD, C_BRONZE, 7u), C_GILT, tone);
-        if (on) att = dj < 0 ? (d > 0 ? d : 0) : (d < 0 ? -d : 0);   /* (12 dB an octave: a dB a semitone) */
-        cv_line(ent, PR_CY, ox, oy, mix565(C_GROUND, col, 3u + (uint32_t)b / 3u));
-        if (att >= 18) {                        /* (all but gone: dashed) */
+        uint16_t col = mix565(C_GOLD, C_GILT, tone);
+        if (on) att = dj < 0 ? (d > 0 ? d : 0) : (d < 0 ? -d : 0);
+        cv_line_aa_a(ent, PR_CY, ox, oy, col, 3u + (uint32_t)b / 3u);
+        if (att >= 18) {
             for (j = 0; j < 12; j += 2)
-                cv_line(ox + (ex - ox) * j / 12, oy + (ey - oy) * j / 12, ox + (ex - ox) * (j + 1) / 12,
-                        oy + (ey - oy) * (j + 1) / 12, C_HATCH);
+                cv_line_aa_a(ox + (ex - ox) * j / 12, oy + (ey - oy) * j / 12, ox + (ex - ox) * (j + 1) / 12,
+                             oy + (ey - oy) * (j + 1) / 12, C_DIM, 10u);
         } else {
-            uint16_t c = mix565(C_GROUND, col, (uint32_t)clampi(3 + b * 13 / 16 - att / 2, 2, 16));
-            cv_line(ox, oy, ex, ey, c);
-            if (b > 8) cv_line(ox, oy + 1, ex, ey + 1, c);   /* (a loud band: a broader ray, a spark where it lands) */
-            if (b > 4) cv_rect(ex - 2, ey - 1, 3, 3, mix565(C_GROUND, C_GILT, (uint32_t)b));
+            uint32_t lum = (uint32_t)clampi(3 + b * 13 / 16 - att / 2, 2, 16);
+            uint16_t c = mix565(C_GROUND, col, lum);
+            if (b > 8) cv_line_w(ox, oy, ex, ey, c);
+            else cv_line_aa(ox, oy, ex, ey, c);
+            if (b > 4) cv_blend(ex, ey, C_GILT, (uint32_t)b);
         }
-        if (b > 3 && att < 18) for (j = 0; j < 2; j++) {   /* photons, quicker for the highs */
+        if (b > 3 && att < 18) for (j = 0; j < 2; j++) {
             uint32_t ph = (t * (40u + (uint32_t)k * 6u) / 64u + (uint32_t)j * 512u + (uint32_t)k * 97u) % 1024u;
-            cv_rect(ox + (ex - ox) * (int32_t)ph / 1024 - 1, oy + (ey - oy) * (int32_t)ph / 1024 - 1, 2, 2,
-                    mix565(C_GROUND, C_GILT, (uint32_t)clampi(b, 0, 16)));
+            cv_blend(ox + (ex - ox) * (int32_t)ph / 1024, oy + (ey - oy) * (int32_t)ph / 1024, C_GILT, (uint32_t)clampi(b, 0, 16));
         }
     }
-    cv_line(PR_X, PR_TOP, pr_face_x(PR_BOT, -1), PR_BOT, C_GILT);   /* its edges: the lit face gilt, the far gold */
-    cv_line(PR_X, PR_TOP, pr_face_x(PR_BOT, 1), PR_BOT, C_GOLD);
-    cv_line(pr_face_x(PR_BOT, -1), PR_BOT, pr_face_x(PR_BOT, 1), PR_BOT, mix565(C_GOLD, C_BRONZE, 8u));
-    cv_line(PR_X, PR_TOP + 11, pr_face_x(PR_BOT - 5, -1) + 8, PR_BOT - 5, C_HATCH);   /* (an inner edge: its depth) */
-    cv_line(pr_face_x(PR_BOT - 5, -1) + 8, PR_BOT - 5, pr_face_x(PR_BOT - 5, 1) - 8, PR_BOT - 5, C_HATCH);
-    cv_rect(PR_X - 1, PR_TOP + 2, 1, 4, C_GILT);   /* (a glint by the apex) */
-    if (on) {                                   /* where FILTER cuts: a dotted gilt ray */
+    cv_line_aa(PR_X, PR_TOP, pr_face_x(PR_BOT, -1), PR_BOT, C_GILT);
+    cv_line_aa(PR_X, PR_TOP, pr_face_x(PR_BOT, 1), PR_BOT, C_GOLD);
+    cv_line_aa(pr_face_x(PR_BOT, -1), PR_BOT, pr_face_x(PR_BOT, 1), PR_BOT, C_BRONZE);
+    cv_line_aa_a(PR_X, PR_TOP + 11, pr_face_x(PR_BOT - 5, -1) + 8, PR_BOT - 5, C_DIM, 12u);
+    cv_line_aa_a(pr_face_x(PR_BOT - 5, -1) + 8, PR_BOT - 5, pr_face_x(PR_BOT - 5, 1) - 8, PR_BOT - 5, C_DIM, 12u);
+    if (on) {
         int32_t f16 = clampi((n - (MS_N0 << 8)) * 16 / (MS_NS << 8), 0, (MS_NB - 1) * 16);
         int32_t oy = PR_CY + ((MS_NB - 1) * 16 - 2 * f16) * 3 / 32, ox = pr_face_x(oy, 1), ey = pr_end_y(f16);
         for (j = 2; j < 24; j += 2)
-            cv_rect(ox + (236 - ox) * j / 24, oy + (ey - oy) * j / 24, 2, 2, C_GILT);
-        g_bead(234, ey);
+            cv_blend(ox + (234 - ox) * j / 24, oy + (ey - oy) * j / 24, C_GILT, 14u);
+        g_bead(232, ey);
     }
-    cv_text(7, 147, &FONT_S, "OUT", C_SAND);
+    cv_text(10, 146, &FONT_XS, "OUT", C_SAND);
     for (k = 0; k < 2; k++) {
-        int32_t yy = 148 + k * 11;
-        cv_text(40, yy - 8, &FONT_S, k ? "R" : "L", C_SAND);
+        int32_t yy = 144 + k * 10;
+        cv_text(38, yy - 2, &FONT_XS, k ? "R" : "L", k ? C_PLAT : C_GOLD);
         for (x = 0; x < 180; x += 5) {
-            uint16_t color = x < meter[k] ? (x > 163 ? C_GILT : k ? C_SAND : C_GOLD) : mix565(C_GROUND, C_BRONZE, 7u);
-            cv_rect(52 + x, yy, 4, 3, color);
+            uint16_t color = x < meter[k] ? (x > 163 ? C_GILT : k ? C_PLAT : C_GOLD) : C_DIM;
+            cv_rect(50 + x, yy, 4, 3, color);
         }
     }
 }
@@ -1956,29 +2061,29 @@ static int32_t noise_layer(int32_t x, int32_t span, uint32_t seed)   /* a value 
 }
 static void edit_label(int32_t x, int32_t y, const char *s, uint16_t color)
 {
-    int32_t half = text_w(&FONT_S, s) / 2;
-    cv_text(clampi(x, half + 2, 238 - half) - half, y, &FONT_S, s, color);
+    int32_t half = text_w(&FONT_XS, s) / 2;
+    cv_text(clampi(x, half + 4, 236 - half) - half, y, &FONT_XS, s, color);
 }
 static void stage_glide(void)
 {
     const uint8_t *pv = cv_live.v;
     uint32_t ln = pv[CP_NOISE] * pv[CP_NOISE] >> 7, o, seed = (fm1_ms / 60u) * 40503u;
-    int32_t x, y, px = 0, py = 0, mid = 137, hgt = (int32_t)ln * 25 / 127;
-    uint16_t nc = mix565(C_BRONZE, C_SAND, 4u + ln * 12u / 127u);
+    int32_t x, y, px = 0, py = 0, mid = 136, hgt = (int32_t)ln * 22 / 127;
+    uint16_t nc = mix565(C_BRONZE, C_PLAT, 4u + ln * 12u / 127u);
     int32_t mark[2], top, bot = 88;
     uint32_t same = pv[CP_GLIDE] == pv[CP_GLIDE2], stagger;
-    /* Each step is 5143/65536 octaves and a pixel spans 3081/65536. */
     mark[0] = G_X0 + pv[CP_GLIDE] * 5143 / 3081;
     mark[1] = G_X0 + pv[CP_GLIDE2] * 5143 / 3081;
-    stagger = !same && mark[0] - mark[1] < 54 && mark[1] - mark[0] < 54;
-    top = stagger ? 56 : 40;
-    cv_rect(G_X0, top, G_W + 1, 1, C_HATCH);
+    stagger = !same && mark[0] - mark[1] < 44 && mark[1] - mark[0] < 44;
+    top = stagger ? 48 : 38;
+    g_grid_h(G_X0, G_W, top);
+    cv_rect(G_X0, bot, G_W + 1, 1, C_DIM);
     for (o = same ? 1u : 2u; o-- > 0;) {
         uint32_t gl = pv[o ? CP_GLIDE2 : CP_GLIDE], T = GLIDE_US(gl);
-        uint16_t color = o ? C_SAND : C_GOLD;
+        uint16_t color = o ? C_PLAT : C_GOLD;
         char label[12];
         if (gl) put_time(label, T); else put(label, "OFF");
-        edit_label(mark[o], 20 + (o && stagger ? 16 : 0), label, o ? C_SAND : C_GILT);
+        edit_label(mark[o], 24 + (o && stagger ? 10 : 0), label, o ? C_PLAT : C_GILT);
         if (!gl) {
             cv_rect(G_X0, top, 2, bot - top + 1, color);
             continue;
@@ -1987,16 +2092,19 @@ static void stage_glide(void)
             uint32_t t = exp_us(5000u, (uint32_t)x * 3081u), r8 = t * 768u / T;
             int32_t e = r8 >= 2800u ? 0 : (int32_t)exp2_neg(r8 * 369u);
             y = bot - (32767 - e) * (bot - top) / 32767;
-            if (x) g_line(G_X0 + px, py, G_X0 + x, y, color);
+            if (x) {
+                if (o) cv_line_aa(G_X0 + px, py, G_X0 + x, y, color);
+                else g_line(G_X0 + px, py, G_X0 + x, y, color);
+            }
             px = x; py = y;
             if (G_X0 + x >= mark[o]) break;
         }
     }
     for (o = 0; o < (same ? 1u : 2u); o++) g_bead(mark[o], top + (bot - top) / 20);
-    edit_label(120, 93, pv[CP_NOISE_TYPE] == CNZ_PINK ? "PINK" : "WHITE", C_SAND);
-    if (!ln) { g_axis(mid); return; }           /* NOISE */
-    if (pv[CP_NOISE_TYPE] == CNZ_PINK) {        /* (three octaves of slower values: the slow ones the larger) */
-        for (x = 0; x <= G_W; x++) {
+    edit_label(120, 99, pv[CP_NOISE_TYPE] == CNZ_PINK ? "PINK NOISE" : "WHITE NOISE", C_SAND);
+    if (!ln) { g_axis(mid); return; }
+    if (pv[CP_NOISE_TYPE] == CNZ_PINK) {
+        for (x = 0; x <= G_W; x += 2) {
             int32_t v = (noise_layer(x, 48, seed) * 4 + noise_layer(x, 12, seed ^ 0x5bd1e995u) * 2 + noise_layer(x, 3, seed ^ 0x1b873593u)) / 5;
             y = mid - clampi(v * 3 / 2, -128, 127) * hgt / 128;
             if (x) g_line(G_X0 + px, py, G_X0 + x, y, nc);
@@ -2004,10 +2112,13 @@ static void stage_glide(void)
         }
         return;
     }
+    /* WHITE noise: crisp continuous AA waveform instead of harsh barcode bars */
     for (x = 0; x <= G_W; x += 2) {
         uint32_t h = hash32((uint32_t)x * 2654435761u ^ seed);
-        int32_t a = (int32_t)(h & 255u) - 128, b = (int32_t)(h >> 8 & 255u) - 128;
-        cv_line(G_X0 + x, mid - a * hgt / 128, G_X0 + x, mid - b * hgt / 128, nc);
+        int32_t a = (int32_t)(h & 255u) - 128;
+        y = mid - a * hgt / 128;
+        if (x) cv_line_aa(G_X0 + px, py, G_X0 + x, y, nc);
+        px = x; py = y;
     }
 }
 /* OSCILLATORS: two lanes on a common time scale, with the assigned keys and footage. While a note sounds the waves
@@ -2024,7 +2135,6 @@ static void stage_osc(void)
     uint32_t live = cv_ui_n, o, ph1 = cv.o1.ph, ph2 = cv.o2.ph, off[2];
     uint32_t inc[2] = {cv.inc1, cv.inc2}, pw[2] = {cv.pw1, cv.pw2}, step[2], cl[2], sync_ratio = 0, base;
     uint32_t dt = fm1_ms - last_ms;
-    const uint16_t grid = mix565(C_GROUND, C_BRONZE, 7u);
     last_ms = fm1_ms;
     if (dt > 200u) dt = 200u;                   /* (back on this page: no leap) */
     if (!live || !inc[0] || !inc[1]) {
@@ -2056,8 +2166,7 @@ static void stage_osc(void)
         uint32_t wave = pv[o ? CP_O2_WAVE : CP_O1_WAVE], foot = pv[o ? CP_O2_FOOT : CP_O1_FOOT] & 3u;
         int32_t level = o ? cv_lvl2(pv[CP_MIX]) : cv_lvl1(pv[CP_MIX]);
         int32_t div = wave == CW_SAW || wave >= CW_SINE ? 32768 : wave == CW_PLS ? 65536 : 98304;
-        uint16_t line = wave ? mix565(C_BRONZE, o ? C_SAND : C_GOLD, 4u + (uint32_t)level * 12u / CV_LVL) : C_BRONZE;
-        uint16_t fill = mix565(C_GROUND, line, 4u);
+        uint16_t line = wave ? mix565(C_BRONZE, o ? C_PLAT : C_GOLD, 4u + (uint32_t)level * 12u / CV_LVL) : C_BRONZE;
         char label[15];
         char *end = put(label, o ? "OSC2" : "OSC1");
         int32_t x, last = mid;
@@ -2067,31 +2176,32 @@ static void stage_osc(void)
             if (note < 12u) end = put(end, "-");
             put_u(end, note < 12u ? 1u : note / 12u - 1u);
         }
-        cv_text(x0, mid - 42, &FONT_S, label, wave ? C_GILT : C_BRONZE);
-        cv_text(226 - text_w(&FONT_S, FOOT_NAME[foot]), mid - 42, &FONT_S, FOOT_NAME[foot], line);
-        for (x = 0; x <= width; x += width / 4) cv_rect(x0 + x, mid - 23, 1, 47, grid);
-        for (x = 0; x <= width; x += 4) cv_rect(x0 + x, mid, 2, 1, grid);
+        cv_text(x0, mid - 34, &FONT_XS, label, wave ? C_GILT : C_BRONZE);
+        cv_text(226 - text_w(&FONT_XS, FOOT_NAME[foot]), mid - 34, &FONT_XS, FOOT_NAME[foot], line);
+        for (x = 0; x <= width; x += width / 4)
+            for (int32_t gy = mid - 22; gy <= mid + 22; gy += 4) cv_blend(x0 + x, gy, C_DIM, 10u);
+        g_grid_h(x0, width, mid);
         for (x = 0; x <= width; x++) {
             uint32_t ph = (uint32_t)x * step[o] + off[o];
             if (o && sync_ratio) ph = (uint32_t)(((uint64_t)((uint32_t)x * step[0] + off[0]) * sync_ratio) >> 8);
-            int32_t y = wave ? clampi(mid - osc_naive(ph, pw[o], wave) * 21 / div, mid - 23, mid + 23) : mid;
-            if (!(x & 1) && y < mid) cv_rect(x0 + x, y, 1, mid - y, fill);
-            if (x) g_line(x0 + x - 1, last, x0 + x, y, line);
+            int32_t y = wave ? clampi(mid - osc_naive(ph, pw[o], wave) * 21 / div, mid - 22, mid + 22) : mid;
+            if (y < mid - 1) cv_vfill(x0 + x, y + 1, mid, line, 3u);
+            if (x) {
+                if (o) cv_line_aa(x0 + x - 1, last, x0 + x, y, line);
+                else g_line(x0 + x - 1, last, x0 + x, y, line);
+            }
             last = y;
         }
-        if (live && wave && level) {            /* now: the right edge */
-            cv_rect(x0 + width, mid - 23, 1, 47, mix565(C_GROUND, line, 10u));
+        if (live && wave && level) {
+            cv_rect(x0 + width, mid - 22, 1, 45, mix565(C_GROUND, line, 9u));
             disc(x0 + width, last, 3, C_GILT, line);
         }
     }
 }
-/* SUB FEEDBACK: a gravity well. SUB is mass: the sheet sinks under the sun and slow waves leave it (all in bronze while
- * OSC1, which the sub follows, is OFF). FEEDBACK is matter falling back in: a disc winding round the sun, wider,
- * tighter and with more arms, and the sun's rays. A note makes the well beat and sends light along the arms. TRIG,
- * at the upper right: two keys struck one after the other, and the envelope they make: one attack (LEGATO) or two */
-static void well_xy(int32_t sub, int32_t beat, uint32_t t, int32_t x, int32_t z, int32_t *sx, int32_t *sy)   /* the sheet, seen from the front */
+/* SUB FEEDBACK: Astrolabe gravity well with depth-graded perspective sheet, AA spiral arms, and bracketed TRIG */
+static void well_xy(int32_t sub, int32_t beat, uint32_t t, int32_t x, int32_t z, int32_t *sx, int32_t *sy)
 {
-    int32_t r2 = x * x + z * z, r = isqrt_s(r2), d = sub * (48 + beat) * 900 / (127 * (900 + r2));   /* (one division: each value moves some of the lines) */
+    int32_t r2 = x * x + z * z, r = isqrt_s(r2), d = sub * (48 + beat) * 900 / (127 * (900 + r2));
     d += sn((uint32_t)r * 71582788u - t * 2u, 4) * sub * r / (127 * (r + 30));
     *sx = 120 + x * (300 + z) / 300;
     *sy = 88 + z * 2 / 3 + d;
@@ -2103,23 +2213,25 @@ static void stage_subfb(void)
     uint32_t t = fm1_ms * 858993u, i, pass;
     int32_t beat = live ? sn(t * 2u, 9) : sn(t, 4), a, b, k, x0 = 0, y0 = 0, x, y, cx, cy;
     int32_t arms = afb ? 2 + afb / 16 : 0, reach = 26 + afb * 62 / 64;
-    uint16_t arm_hi = fb < 0 ? C_SAND : C_GOLD;
-    for (i = 0; i < 40; i++) {
+    uint16_t arm_hi = fb < 0 ? C_PLAT : C_GOLD;
+    for (i = 0; i < 36; i++) {
         uint32_t h = hash32(i + 9);
-        cv_pset((int32_t)(h % 240u), 20 + (int32_t)((h >> 8) % 22u), h >> 30 ? C_BRONZE : C_SAND);
+        cv_blend((int32_t)(h % 240u), 20 + (int32_t)((h >> 8) % 22u), h >> 30 ? C_BRONZE : C_SAND, 10u);
     }
-    for (pass = 0; pass < 2; pass++)            /* the sheet: its rows, then its columns, near ones brighter */
+    for (pass = 0; pass < 2; pass++)
         for (a = pass ? -140 : -84; a <= (pass ? 140 : 120); a += pass ? 14 : 12)
             for (b = pass ? -84 : -140; b <= (pass ? 120 : 140); b += pass ? 6 : 7) {
                 int32_t near = a * a + b * b < 45 * 45, z = pass ? b : a;
                 well_xy(sub, beat, t, pass ? a : b, z, &x, &y);
-                if (b > (pass ? -84 : -140))
-                    cv_line(x0, y0, x, y, mix565(C_GROUND, near && osc1 ? C_GOLD : C_BRONZE, (uint32_t)clampi(z / 18 + (near ? 10 : 11), 3, 16)));
+                if (b > (pass ? -84 : -140)) {
+                    uint32_t op = (uint32_t)clampi(z / 22 + (near ? 10 : 7), 3, 14);
+                    cv_line_aa_a(x0, y0, x, y, near && osc1 ? C_GOLD : C_DIM, op);
+                }
                 x0 = x; y0 = y;
             }
     well_xy(sub, beat, t, 0, 0, &cx, &cy);
     cy -= 9;
-    for (pass = 0; pass < 2; pass++) {          /* the disc's far half, the sun, the disc's near half */
+    for (pass = 0; pass < 2; pass++) {
         for (k = 0; k < arms; k++)
             for (i = 0; i <= 72; i++) {
                 int32_t r = 13 + (reach - 13) * (int32_t)i / 72, z;
@@ -2130,8 +2242,8 @@ static void stage_subfb(void)
                 y -= 5;
                 if (i && (z >= 0) == (int32_t)pass) {
                     uint16_t c = live && (i + (t >> 25) + (uint32_t)k * 9u) % 24u < 6u ? C_GILT : mix565(C_BRONZE, arm_hi, 16u - 14u * i / 72u);
-                    cv_line(x0, y0, x, y, c);
-                    if (i < 48) cv_line(x0, y0 + 1, x, y + 1, c);
+                    if (i < 40) cv_line_w(x0, y0, x, y, c);
+                    else cv_line_aa(x0, y0, x, y, c);
                 }
                 x0 = x; y0 = y;
             }
@@ -2139,78 +2251,78 @@ static void stage_subfb(void)
             for (i = 0; i < 24 && afb; i++) {
                 uint32_t an = i * 178956970u;
                 int32_t l = 14 + afb * 7 / 64 + (int32_t)(hash32(i + (live ? fm1_ms / 100u : 0u)) & 3u);
-                cv_line(cx + cs(an, 11), cy + sn(an, 11), cx + cs(an, l), cy + sn(an, l), arm_hi);
+                cv_line_aa(cx + cs(an, 11), cy + sn(an, 11), cx + cs(an, l), cy + sn(an, l), arm_hi);
             }
             disc(cx, cy, 11, C_GILT, C_GOLD);
+            cv_ring_aa(cx, cy, 11, C_GILT, 12u);
         }
     }
-    {                                           /* TRIG: the keys' two ticks, the envelope(s) over them */
-        static const uint8_t H[10] = {0, 16, 12, 9, 8, 7, 7, 7, 7, 7};   /* (an attack and its decay, a point every 2 px) */
+    {
+        static const uint8_t H[10] = {0, 16, 12, 9, 8, 7, 7, 7, 7, 7};
         uint32_t trig = cv_live.v[CP_ENV_TRIG];
-        cv_rect(182, 22, 46, 26, C_GROUND);
-        if (trig == CT_FILT) {                  /* FILT: steady amp (bronze) under a double-attack filter curve (gold) */
+        cv_fade_rect(180, 23, 48, 28, 12u);
+        g_brackets(180, 23, 48, 28);
+        if (trig == CT_FILT) {
             for (i = 0; i < 20; i++) {
-                x = 186 + 2 * (int32_t)i;
-                y = 41 - (i < 10 ? H[i] / 2 : 3);
-                if (i) cv_line(x0, y0, x, y, C_BRONZE);
+                x = 185 + 2 * (int32_t)i;
+                y = 43 - (i < 10 ? H[i] / 2 : 3);
+                if (i) cv_line_aa(x0, y0, x, y, C_BRONZE);
                 x0 = x; y0 = y;
             }
         }
         for (i = 0; i < 20; i++) {
-            x = 186 + 2 * (int32_t)i;
-            y = 41 - (i < 10 ? H[i] : trig && i > 10 ? H[i - 10] : 7);
-            if (i) cv_line(x0, y0, x, y, live ? C_GILT : C_GOLD);
+            x = 185 + 2 * (int32_t)i;
+            y = 43 - (i < 10 ? H[i] : trig && i > 10 ? H[i - 10] : 7);
+            if (i) cv_line_aa(x0, y0, x, y, live ? C_GILT : C_GOLD);
             x0 = x; y0 = y;
         }
-        cv_rect(186, 44, 2, 3, C_SAND); cv_rect(206, 44, 2, 3, C_SAND);
+        cv_rect(185, 46, 2, 3, C_SAND); cv_rect(205, 46, 2, 3, C_SAND);
     }
-    if (!osc1) cv_text(14, 24, &FONT_S, "SUB: OSC1 OFF", C_SAND);
-    else if (sub && cv_ui_n) {                  /* the sub's own frequency */
+    if (!osc1) cv_text(12, 26, &FONT_XS, "SUB: OSC1 OFF", C_SAND);
+    else if (sub && cv_ui_n) {
         char hz[16];
         uint32_t hz100 = (uint32_t)(((uint64_t)(cv.inc1 >> 1) * 4410000u + 0x80000000u) >> 32);
         put_hz(hz, hz100 + (hz100 >= 10000u ? 50u : hz100 >= 1000u ? 5u : 0u));
-        cv_text(14, 24, &FONT_S, hz, C_SAND);
+        cv_text(12, 26, &FONT_XS, hz, C_SAND);
     }
 }
 
-/* HARMONICS: a slow scope (the author picked it over the drive curve with FILTER FM tucked under it): the two
- * oscillators' sum going in (sand) and what the drive stage makes of it (gold), two of OSC1's cycles across, running
- * left at a quarter turn a second. Two sines stand for the oscillators, at their footages' octaves; DETUNE slides OSC2
- * against OSC1 (slowed); with SYNC, OSC2 starts again on each of OSC1's cycles and stands still against it. DRIVE
- * flattens the tops, BIAS lifts one side off the other (the curve is the voice's: its gain, bias, tanh and make-up);
- * FILTER FM shakes the edge in time with the wave. Hatch only the gap between the traces */
+/* HARMONICS: slow scope — INPUT (platinum) vs OUTPUT (gold) with soft translucent delta shading */
 static void stage_harm(void)
 {
     const uint8_t *pv = cv_live.v;
     int32_t dr = pv[CP_DRIVE], g = 4096 + dr * dr * 15 * 4096 / 16129, x, prev_in = 0, prev_out = 0, sy = pv[CP_SYNC], ff = pv[CP_FFM];
-    int32_t beta = cv.beta, tb = cv.tb, comp = cv.comp, ad = (int32_t)pv[CP_O2_FINE] - 64, M = 100;
+    int32_t beta = cv.beta, tb = cv.tb, comp = cv.comp, ad = (int32_t)pv[CP_O2_FINE] - 64, M = 98;
     int32_t oct = (int32_t)(pv[CP_O2_FOOT] & 3u) - (int32_t)(pv[CP_O1_FOOT] & 3u);
-    uint32_t run = fm1_ms * 1073742u, shake = fm1_ms * 7516192u;   /* (a quarter turn a second; 1.75) */
-    static uint32_t slip, last_ms;              /* OSC2's slide, run on a step at a time (0.35 turn a second at DETUNE's
-                                                 * end): a turn of DETUNE changes its speed, never where it stands */
+    uint32_t run = fm1_ms * 1073742u, shake = fm1_ms * 7516192u;
+    static uint32_t slip, last_ms;
     uint32_t dt = fm1_ms - last_ms;
     last_ms = fm1_ms;
     slip += (dt > 200u ? 50u : dt) * (uint32_t)(ad * 127 * 185);
-    edit_label(44, 21, "INPUT", C_SAND);
-    edit_label(185, 21, "OUTPUT", C_GOLD);
+    g_grid_h(G_X0, G_W, M);
+    edit_label(44, 25, "INPUT", C_PLAT);
+    edit_label(190, 25, "OUTPUT", C_GOLD);
     for (x = 0; x <= G_W; x++) {
         uint32_t ph1 = (uint32_t)x * 40518559u - run, ph2 = (oct >= 0 ? ph1 << oct : ph1 >> -oct) + (sy ? 0u : slip);
         int32_t sm = (sine(ph1) + sine(ph2)) / 2 * 47 / 100;
         int32_t u = (sm * (g >> 4)) >> 8;
         int32_t o = ((softclip(u + beta) - tb) * comp) >> 12;
-        int32_t in = M - sm * 54 / 32768, out, col = G_X0 + x;
+        int32_t in = M - sm * 52 / 32768, out, col = G_X0 + x;
         if (ff) o += sine((uint32_t)x * 429496730u + shake) / 32 * ff / 127 * (o < 0 ? -o : o) / 12288;
-        out = clampi(M - o * 54 / 32768, 41, 159);
-        if (!(x % 3) && in != out) cv_line(col, in, col, out, C_BRONZE);
+        out = clampi(M - o * 52 / 32768, 40, 156);
+        if (in != out) {
+            int32_t y0 = in < out ? in : out, y1 = in < out ? out : in;
+            for (int32_t yy = y0 + 1; yy < y1; yy++) cv_blend(col, yy, C_GOLD, 3u);
+        }
         if (x) {
-            cv_line(col - 1, prev_in, col, in, C_SAND);
+            cv_line_aa(col - 1, prev_in, col, in, C_PLAT);
             g_line(col - 1, prev_out, col, out, C_GOLD);
         }
         prev_in = in; prev_out = out;
     }
 }
-/* CHARACTER: the four controls in reading order, each with its own label. */
-static int32_t ftype_db(uint32_t t, int32_t d, int32_t pk)   /* a filter type's response d px from cutoff, dB (10 px an octave) */
+/* CHARACTER: four Astrolabe quadrants with engraved corner brackets, smooth AA curves, platinum 2nd channel */
+static int32_t ftype_db(uint32_t t, int32_t d, int32_t pk)
 {
     int32_t ad = d < 0 ? -d : d;
     if (t == CF_HP12) return (d < 0 ? 12 * d / 10 : 0) + pk * 100 / (100 + d * d);
@@ -2223,49 +2335,57 @@ static void stage_char(void)
 {
     const uint8_t *pv = cv_live.v;
     uint32_t type = pv[CP_FTYPE] <= CF_DIODE ? pv[CP_FTYPE] : 0u, t = fm1_ms * 4294967u, i;
-    int32_t pk = pv[CP_RESO] * 14 / 127, co = ((int32_t)pv[CP_CUTOFF] - 64) * 28 / 64;
+    int32_t pk = pv[CP_RESO] * 14 / 127, co = ((int32_t)pv[CP_CUTOFF] - 64) * 26 / 64;
     int32_t ad = (int32_t)pv[CP_O2_FINE] - 64, vint = pv[CP_VINTAGE];
     int32_t xq = pv[CP_XMOD] * pv[CP_XMOD] >> 7, x, y, px = 0, py = 0, k;
     char cents[12];
     put(put_i(cents, ad * 200 / 256), " CT");
-    edit_label(60, 20, FTYPE_NAME[type], C_SAND);
-    edit_label(180, 20, "X-MOD", C_SAND);
-    edit_label(60, 87, "VINTAGE", C_SAND);
-    edit_label(180, 87, cents, C_SAND);
-    for (x = 16; x <= 104; x++) {
-        int32_t d = x - 60 - co, db = ftype_db(type, d, pk);
-        y = clampi(53 - db, 35, 77);
-        if (!(x % 3)) cv_rect(x, y, 1, 80 - y, C_HATCH);
-        if (x > 16) g_line(x - 1, py, x, y, C_GOLD);
+    g_brackets(10, 24, 106, 64);
+    g_brackets(124, 24, 106, 64);
+    g_brackets(10, 94, 106, 64);
+    g_brackets(124, 94, 106, 64);
+    cv_text(15, 27, &FONT_XS, FTYPE_NAME[type], C_SAND);
+    cv_text(129, 27, &FONT_XS, "X-MOD", C_SAND);
+    cv_text(15, 97, &FONT_XS, "VINTAGE", C_SAND);
+    cv_text(129, 97, &FONT_XS, cents, C_SAND);
+    /* Q0: Filter response with smooth gradient fill */
+    for (x = 18; x <= 108; x++) {
+        int32_t d = x - 63 - co, db = ftype_db(type, d, pk);
+        y = clampi(58 - db, 38, 80);
+        cv_vfill(x, y + 1, 82, C_GOLD, 4u);
+        if (x > 18) g_line(x - 1, py, x, y, C_GOLD);
         py = y;
     }
-    for (i = 0; i <= 240u; i++) {
-        uint32_t ph = i * 17895697u;
+    /* Q1: X-MOD Lissajous */
+    for (i = 0; i <= 180u; i++) {
+        uint32_t ph = i * 23860929u;            /* 2^32 / 180 */
         uint32_t bend = (uint32_t)(sine(ph) * xq) * 662u;
-        x = 180 + sine(ph + fm1_ms * 170900u) * 44 / 32767;
-        y = 57 - sine(ph * 2u + bend) * 22 / 32767;
-        if (i) cv_line(px, py, x, y, C_GILT);
+        x = 177 + sine(ph + fm1_ms * 170900u) * 38 / 32767;
+        y = 60 - sine(ph * 2u + bend) * 19 / 32767;
+        if (i) cv_line_aa(px, py, x, y, C_GILT);
         px = x; py = y;
     }
-    cv_rect(16, 132, 89, 1, C_HATCH);
-    for (x = 0; x <= 88; x++) {
+    /* Q2: VINTAGE drift */
+    g_grid_h(18, 90, 132);
+    for (x = 0; x <= 90; x += 2) {
         uint32_t u = (uint32_t)x * 65000000u + t;
         int32_t drift = sine(u) * 3 / 5 + sine(u * 3u + 0x28000000u) * 2 / 5;
-        y = 132 - vint * 24 * drift / (127 * 32767);
-        if (x) g_line(15 + x, py, 16 + x, y, C_GOLD);
-        py = y;
+        y = 132 - vint * 18 * drift / (127 * 32767);
+        if (x) g_line(18 + px, py, 18 + x, y, C_GOLD);
+        px = x; py = y;
     }
-    /* A cycle across 88 px. OSC2 slips by up to one cycle per second. */
+    /* Q3: DETUNE dual waves (OSC1 gold, OSC2 platinum) */
+    g_grid_h(132, 90, 132);
     for (k = ad != 0; k >= 0; k--) {
-        for (x = 0; x <= 88; x++) {
-            uint32_t u = (uint32_t)x * 48806447u - t;
+        for (x = 0; x <= 90; x += 2) {
+            uint32_t u = (uint32_t)x * 47721859u - t;
             if (k) u += (uint32_t)(x * ad * 92000) + (fm1_ms * 67109u) * (uint32_t)ad;
-            y = 132 - sine(u) * 22 / 32767;
+            y = 132 - sine(u) * 18 / 32767;
             if (x) {
-                if (k) cv_line(135 + x, py, 136 + x, y, C_SAND);
-                else g_line(135 + x, py, 136 + x, y, C_GOLD);
+                if (k) cv_line_aa(132 + px, py, 132 + x, y, C_PLAT);
+                else g_line(132 + px, py, 132 + x, y, C_GOLD);
             }
-            py = y;
+            px = x; py = y;
         }
     }
 }
@@ -2286,101 +2406,131 @@ static void say(const char *a, uint32_t i)      /* "SAVED 07 HeliOS" and so on, 
     printf("%6u ms  %s: preset %u cutoff %u glide2 %u\n", fm1_ms, msg, set.preset + 1u, cv_live.v[CP_CUTOFF], cv_live.v[CP_GLIDE2]);   /* (presets_check.py) */
 #endif
 }
+static void top_diamond(int32_t cx, int32_t cy, uint16_t c)   /* tiny engraved 5x5 diamond */
+{
+    cv_pset(cx, cy - 2, c);
+    cv_rect(cx - 1, cy - 1, 3, 1, c);
+    cv_rect(cx - 2, cy, 5, 1, c);
+    cv_rect(cx - 1, cy + 1, 3, 1, c);
+    cv_pset(cx, cy + 2, c);
+}
+static void top_rule(void)                      /* Astrolabe hairline header rule with end-ticks */
+{
+    cv_rect(8, 17, 224, 1, C_DIM);
+    cv_rect(8, 16, 1, 3, C_BRONZE);
+    cv_rect(231, 16, 1, 3, C_BRONZE);
+}
 static void top_band(const char *t, uint16_t c)   /* the top line cleared, t in the middle */
 {
-    cv_rect(0, 0, 240, 20, C_GROUND);
-    cv_text(120 - text_w(&FONT_S, t) / 2, 2, &FONT_S, t, c);
+    cv_rect(0, 0, 240, 18, C_GROUND);
+    cv_text(120 - text_w(&FONT_M, t) / 2, 4, &FONT_M, t, c);
+    top_rule();
 }
 static void top_line(uint32_t page)
 {
-    top_band(msg_t ? msg : PAGE_NAME[page], msg_t ? C_GILT : C_GOLD);
-    if (msg_t) return;
-    if (MODE_PAGE(page)) {                      /* the mode's pages as dots after the name, this one gilt: where the
-                                                 * mode's button goes next */
+    if (msg_t) { top_band(msg, C_GILT); return; }
+    cv_rect(0, 0, 240, 18, C_GROUND);
+    if (MODE_PAGE(page)) {                      /* the mode's pages as engraved diamonds after the name */
         uint32_t f = mode_first(page), n = mode_last(page) - f + 1u, i;
-        int32_t w = text_w(&FONT_S, PAGE_NAME[page]), x = 120 - (w + 4 + 7 * (int32_t)n) / 2;
-        cv_rect(0, 0, 240, 20, C_GROUND);
-        cv_text(x, 2, &FONT_S, PAGE_NAME[page], C_GOLD);
+        int32_t w = text_w(&FONT_M, PAGE_NAME[page]), x = 120 - (w + 6 + 7 * (int32_t)n) / 2;
+        cv_text(x, 4, &FONT_M, PAGE_NAME[page], C_GOLD);
         for (i = 0; i < n; i++)
-        {
-            uint16_t c = f + i == page ? C_GILT : mix565(C_GROUND, C_BRONZE, 12u);
-            disc(x + w + 8 + 7 * (int32_t)i, 10, 2, c, c);
-        }
+            top_diamond(x + w + 8 + 7 * (int32_t)i, 8, f + i == page ? C_GILT : C_BRONZE);
+    } else {
+        cv_text(120 - text_w(&FONT_M, PAGE_NAME[page]) / 2, 4, &FONT_M, PAGE_NAME[page], C_GOLD);
     }
-    if (midi_src) cv_text(4, 2, &FONT_S, midi_src == 2u ? "TRS" : "USB", C_SAND);   /* (the octave is not shown: the author) */
-    if (clk_ext()) cv_text(236 - text_w(&FONT_S, "SYNC"), 2, &FONT_S, "SYNC", C_SAND);
+    if (midi_src) cv_text(8, 5, &FONT_XS, midi_src == 2u ? "TRS" : "USB", C_SAND);
+    if (clk_ext()) cv_text(232 - text_w(&FONT_XS, "SYNC"), 5, &FONT_XS, "SYNC", C_SAND);
+    top_rule();
 }
-static void moon_phase(int32_t cx, int32_t cy, uint32_t ph, uint32_t on)   /* a moon of r 4 at phase ph (0 new, half
-                                                 * a turn full), lit gilt when on, dim gold else; its rim always */
+static void moon_phase(int32_t cx, int32_t cy, uint32_t ph, uint32_t on)   /* crisp r=5 lunar phase */
 {
-    const int32_t r = 4;
+    const int32_t r = 5;
     int32_t dy, k = cs(ph, 256);                /* (the terminator: 256 at new, -256 at full) */
-    uint16_t lit = on ? C_GILT : mix565(C_GROUND, C_GOLD, 7u);
-    for (dy = -r; dy <= r; dy++) {
-        int32_t w = r, x0, x1;
-        while (w > 0 && w * w > r * r - dy * dy) w--;
+    uint16_t lit = on ? C_GILT : gold_lut(6);
+    disc(cx, cy, r, C_GROUND, C_GROUND);
+    for (dy = -r + 1; dy <= r - 1; dy++) {
+        int32_t w = (int32_t)(isqrt32((uint32_t)(r * r - dy * dy) << 8) >> 4), x0, x1;
         if (ph < 0x80000000u) { x0 = w * k / 256; x1 = w; }   /* waxing: lit on the right */
         else { x0 = -w; x1 = -w * k / 256; }    /* waning: on the left */
         if (x1 > x0) cv_rect(cx + x0, cy + dy, x1 - x0 + 1, 1, lit);
     }
-    ellipse(cx, cy, r, r, on ? C_GILT : mix565(C_GROUND, C_BRONZE, 10u), 0, 0);
+    cv_ring_aa(cx, cy, r, on ? C_GILT : C_BRONZE, on ? 16u : 11u);
 }
-static void home_moons(void)                    /* HOME's quick panel as the moon's phases (HOME's own the full moon, then
-                                                 * waning, new, waxing), the one SELECT is on gilt, on a dark band */
+static void home_moons(void)                    /* HOME's quick panel as lunar phases over a soft darkened band */
 {
     uint32_t i;
-    cv_rect(QR_X - 9, QR_Y - 7, QR_DX * ((int32_t)NQUICK - 1) + 19, 15, C_GROUND);
+    cv_fade_rect(QR_X - 10, QR_Y - 7, QR_DX * ((int32_t)NQUICK - 1) + 21, 15, 11u);
     for (i = 0; i < NQUICK; i++) moon_phase(QR_X + QR_DX * (int32_t)i, QR_Y, 0x80000000u + i * (0xFFFFFFFFu / NQUICK), i == home_q);
 }
 
-/* ---- a knob and a choice (the author's pictures: a knob where a value turns, cells where it is one of a few) */
+/* ---- a horological knob and brass choice cells (Astrolabe style) */
 #define KNOB_SWEEP 0xC0000000u                  /* 270 degrees, from 7:30 round to 4:30 */
 static void knob_draw(int32_t cx, int32_t cy, int32_t r, uint32_t at, uint32_t top, uint32_t bip, uint32_t off)
-{                                               /* the track r -1..+1, bronze, gold from its start (bip: from 12 o'clock,
-                                                 * a value either side of the middle) to the value; a disc, a gilt pointer;
-                                                 * off (it does nothing now): no gold, the pointer bronze */
-    uint32_t t, tv = KNOB_SWEEP / (top ? top : 1u) * (at < top ? at : top), t0 = bip ? KNOB_SWEEP / 2u : 0u;
+{                                               /* horological bezel: 3 calibration ticks, smooth AA track arc,
+                                                 * dark enamel dial with brass rim, uniform AA pointer & pivot */
+    uint32_t tv = (top ? (KNOB_SWEEP / top) * (at < top ? at : top) : 0u), t0 = bip ? KNOB_SWEEP / 2u : 0u;
     uint32_t lo = tv < t0 ? tv : t0, hi = tv < t0 ? t0 : tv, ph;
-    int32_t d;
-    for (t = 0; t <= KNOB_SWEEP; t += KNOB_SWEEP / 96u) {
-        uint16_t c = !off && t >= lo && t <= hi && (hi > lo || t == lo) ? C_GOLD : mix565(C_GROUND, C_BRONZE, off ? 7u : 12u);
-        ph = 0xA0000000u + t;
-        for (d = r - 1; d <= r + 1; d++) cv_rect(cx + sn(ph, d), cy - cs(ph, d), 1, 1, c);
+    static const uint32_t TICKS[3] = {0xA0000000u, 0u, 0x60000000u};   /* 7:30, 12:00, 4:30 */
+    uint32_t k;
+    for (k = 0; k < 3u; k++) {
+        uint32_t a = TICKS[k];
+        cv_line_aa(cx + sn(a, r + 2), cy - cs(a, r + 2), cx + sn(a, r + 4), cy - cs(a, r + 4), off ? C_DIM : C_BRONZE);
     }
-    disc(cx, cy, r - 4, C_BRONZE, mix565(C_GROUND, C_BRONZE, 8u));   /* (the rim) */
-    disc(cx, cy, r - 5, mix565(C_GROUND, C_SAND, 6u), mix565(C_GROUND, C_SAND, 3u));
+    cv_arc_aa(cx, cy, r, 0xA0000000u, KNOB_SWEEP, 48u, off ? gold_lut(2) : C_DIM, 1u, 16u);
+    if (!off && hi > lo) {
+        uint32_t segs = (hi - lo) / (KNOB_SWEEP / 48u) + 2u;
+        cv_arc_aa(cx, cy, r, 0xA0000000u + lo, hi - lo, segs, C_GOLD, 1u, 16u);
+    }
+    disc(cx, cy, r - 4, RGB(28, 22, 14), C_GROUND);
+    cv_ring_aa(cx, cy, r - 4, off ? C_DIM : C_BRONZE, 16u);
     ph = 0xA0000000u + tv;
-    cv_line(cx + sn(ph, 2), cy - cs(ph, 2), cx + sn(ph, r - 6), cy - cs(ph, r - 6), off ? C_BRONZE : C_GILT);
-    cv_line(cx + sn(ph, 2) + 1, cy - cs(ph, 2), cx + sn(ph, r - 6) + 1, cy - cs(ph, r - 6), off ? C_BRONZE : C_GILT);
+    if (off) cv_line_aa(cx + sn(ph, 2), cy - cs(ph, 2), cx + sn(ph, r - 5), cy - cs(ph, r - 5), C_BRONZE);
+    else cv_line_w(cx + sn(ph, 2), cy - cs(ph, 2), cx + sn(ph, r - 5), cy - cs(ph, r - 5), C_GILT);
+    disc(cx, cy, 1, off ? C_DIM : C_BRONZE, off ? C_DIM : C_BRONZE);
 }
-static void cells_draw(int32_t x0, int32_t w, int32_t cy, int32_t h, uint32_t at, uint32_t n)   /* n cells over w px,
-                                                 * the chosen one gilt */
+static void cells_draw(int32_t x0, int32_t w, int32_t cy, int32_t h, uint32_t at, uint32_t n)   /* n brass plates */
 {
-    int32_t gap = n > 6u ? 2 : 3, cw = (w - gap * ((int32_t)n - 1)) / (int32_t)n, x, i;
+    int32_t gap = n > 6u ? 2 : 3, cw = (w - gap * ((int32_t)n - 1)) / (int32_t)n, x, i, y = cy - h / 2;
+    if (cw < 3) cw = 3;
     x = x0 + (w - (cw * (int32_t)n + gap * ((int32_t)n - 1))) / 2;
-    for (i = 0; i < (int32_t)n; i++)
-        cv_rect(x + i * (cw + gap), cy - h / 2, cw, h, (uint32_t)i == at ? C_GILT : mix565(C_GROUND, C_GOLD, 5u));
+    for (i = 0; i < (int32_t)n; i++) {
+        int32_t px = x + i * (cw + gap);
+        if ((uint32_t)i == at) {
+            cv_rect(px, y, cw, h, C_GOLD);
+            cv_rect(px, y, cw, 2, C_GILT);
+        } else {
+            cv_rect(px, y, cw, h, C_PANEL);
+            cv_rect(px, y, cw, 1, C_DIM);
+            cv_rect(px, y + h - 1, cw, 1, C_DIM);
+            cv_rect(px, y, 1, h, C_DIM);
+            cv_rect(px + cw - 1, y, 1, h, C_DIM);
+        }
+    }
 }
 
-/* ---- the settings (GLO's GLOBAL and BACKLIGHT, OCT- + OCT+'s SCALE GUIDE), the author: tabs at the top with their
- * names, the settings in a column below, over the whole screen (the stage and the strip both draw it, the strip's canvas
- * offset by STAGE_H), not on the strip. A row: K n and the name on the left; a number a small knob and its value, a
- * choice of two its two words (the chosen one gold), a longer choice cells under the name, the chosen one's name right */
+/* ---- the settings (GLO's GLOBAL, BACKLIGHT, OUTPUT, and SCALE GUIDE) in Astrolabe style */
 #define SET_Y0 32                               /* the first row */
 #define SET_ROW 36                              /* a row's height */
 static void set_tab(int32_t x, int32_t w, const char *t, uint32_t on)
 {
-    if (on) cv_rect(x, 4, w, 22, C_GOLD);
-    else {
-        cv_rect(x, 4, w, 1, C_BRONZE); cv_rect(x, 4, 1, 22, C_BRONZE); cv_rect(x + w - 1, 4, 1, 22, C_BRONZE);
+    if (on) {
+        cv_rect(x, 4, w, 21, gold_lut(2));
+        cv_rect(x, 4, w, 2, C_GOLD);
+        cv_rect(x, 4, 1, 21, C_BRONZE);
+        cv_rect(x + w - 1, 4, 1, 21, C_BRONZE);
+    } else {
+        cv_rect(x, 6, w, 1, C_DIM);
+        cv_rect(x, 6, 1, 19, C_DIM);
+        cv_rect(x + w - 1, 6, 1, 19, C_DIM);
     }
-    cv_text(x + w / 2 - text_w(&FONT_S, t) / 2, 7, &FONT_S, t, on ? C_GROUND : C_SAND);
+    cv_text(x + w / 2 - text_w(&FONT_XS, t) / 2, 11, &FONT_XS, t, on ? C_GILT : C_SAND);
 }
-static void set_tabs(const char *const *t, uint32_t n, uint32_t on)   /* n tabs side by side, tab on gold */
+static void set_tabs(const char *const *t, uint32_t n, uint32_t on)   /* n tabs side by side */
 {
-    int32_t w = n == 1u ? 160 : (228 - 4 * ((int32_t)n - 1)) / (int32_t)n, x = n == 1u ? 40 : 6;
+    int32_t w = n == 1u ? 148 : (224 - 4 * ((int32_t)n - 1)) / (int32_t)n, x = n == 1u ? 46 : 8;
     uint32_t i;
-    cv_rect(0, 25, 240, 1, C_GOLD);
+    cv_rect(8, 25, 224, 1, C_BRONZE);
     for (i = 0; i < n; i++, x += w + 4) set_tab(x, w, t[i], i == on);
 }
 /* GLO's tabs: GLOBAL, BACKLIGHT (the FM-1's), OUTPUT */
@@ -2400,39 +2550,45 @@ static int32_t set_name(uint32_t k, const char *name, int32_t dy)   /* K n and t
 {
     char t[3] = {'K', (char)('1' + k), 0};
     int32_t y = SET_Y0 + (int32_t)k * SET_ROW;
-    cv_text(8, y + dy, &FONT_S, t, C_BRONZE);
-    cv_text(34, y + dy, &FONT_S, name, C_SAND);
+    cv_text(10, y + dy + 1, &FONT_XS, t, C_BRONZE);
+    cv_text(32, y + dy, &FONT_M, name, C_SAND);
     return y;
 }
 static void set_knob(uint32_t k, const char *name, uint32_t at, uint32_t top, const char *val)
 {
-    int32_t y = set_name(k, name, 10);
-    knob_draw(148, y + 17, 13, at, top, 0u, 0u);
-    cv_text(170, y + 10, &FONT_S, val, C_GILT);
+    int32_t y = set_name(k, name, 12);
+    knob_draw(144, y + 17, 12, at, top, 0u, 0u);
+    cv_text(168, y + 12, &FONT_M, val, C_GILT);
 }
 static void set_two(uint32_t k, const char *name, const char *a, const char *b, uint32_t on_b)
 {
-    int32_t y = set_name(k, name, 10), i;
+    int32_t y = set_name(k, name, 12), i;
     for (i = 0; i < 2; i++) {
         const char *t = i ? b : a;
         uint32_t on = (uint32_t)i == on_b;
-        int32_t x = 128 + i * 54;
-        if (on) cv_rect(x, y + 6, 50, 22, C_GOLD);
-        else { cv_rect(x, y + 6, 50, 1, C_BRONZE); cv_rect(x, y + 27, 50, 1, C_BRONZE); cv_rect(x, y + 6, 1, 22, C_BRONZE); cv_rect(x + 49, y + 6, 1, 22, C_BRONZE); }
-        cv_text(x + 25 - text_w(&FONT_S, t) / 2, y + 9, &FONT_S, t, on ? C_GROUND : C_BRONZE);
+        int32_t x = 126 + i * 54;
+        if (on) {
+            cv_rect(x, y + 7, 50, 19, C_GOLD);
+            cv_rect(x, y + 7, 50, 2, C_GILT);
+        } else {
+            cv_rect(x, y + 7, 50, 19, C_PANEL);
+            cv_rect(x, y + 7, 50, 1, C_DIM); cv_rect(x, y + 25, 50, 1, C_DIM);
+            cv_rect(x, y + 7, 1, 19, C_DIM); cv_rect(x + 49, y + 7, 1, 19, C_DIM);
+        }
+        cv_text(x + 25 - text_w(&FONT_XS, t) / 2, y + 13, &FONT_XS, t, on ? C_GROUND : C_SAND);
     }
 }
 static void set_cells(uint32_t k, const char *name, uint32_t at, uint32_t n, const char *val)
 {
-    int32_t y = set_name(k, name, 2);
-    cv_text(232 - text_w(&FONT_S, val), y + 2, &FONT_S, val, C_GILT);
-    cells_draw(34, 198, y + 26, 9, at, n);
+    int32_t y = set_name(k, name, 3);
+    cv_text(230 - text_w(&FONT_M, val), y + 3, &FONT_M, val, C_GILT);
+    cells_draw(32, 198, y + 24, 9, at, n);
 }
 static void settings_draw(uint32_t page, uint32_t cpu_show)
 {
     static const char *const WHAT[4] = {"EVERY BUTTON AND KEY", "THE PAGE BUTTONS", "THE KEYS", "OCT AND THE LIVE ONES"};
     char s[32], *p;
-    if (msg_t && page != PG_SCALE) cv_text(120 - text_w(&FONT_S, msg) / 2, 222, &FONT_S, msg, C_GILT);
+    if (msg_t && page != PG_SCALE) cv_text(120 - text_w(&FONT_XS, msg) / 2, 224, &FONT_XS, msg, C_GILT);
     if (page == PG_SCALE) {                     /* the guide; an octave from C, the scale's keys gold (the root gilt) */
         static const uint8_t WHITE_PC[7] = {0, 2, 4, 5, 7, 9, 11}, BLACK_PC[5] = {1, 3, 6, 8, 10}, BLACK_AT[5] = {0, 1, 3, 4, 5};
         uint32_t i;
@@ -2442,13 +2598,16 @@ static void settings_draw(uint32_t page, uint32_t cpu_show)
         set_cells(2, "MODE", set.mode % 11u, 11u, MODE_NAME[set.mode % 11u]);
         for (i = 0; i < 7u; i++) {
             uint32_t pc = WHITE_PC[i], on = in_scale(pc) && set.scale;
-            cv_rect(36 + (int32_t)i * 24, 146, 23, 86, on ? (pc == set.root ? C_GILT : C_GOLD) : mix565(C_GROUND, C_BRONZE, 8u));
+            uint16_t kc = on ? (pc == set.root ? C_GILT : C_GOLD) : gold_lut(3);
+            cv_rect(36 + (int32_t)i * 24, 146, 22, 84, kc);
+            if (on) cv_rect(36 + (int32_t)i * 24, 146, 22, 2, C_GILT);
         }
         for (i = 0; i < 5u; i++) {
             uint32_t pc = BLACK_PC[i], on = in_scale(pc) && set.scale;
             int32_t x = 36 + (int32_t)BLACK_AT[i] * 24 + 16;
             cv_rect(x - 1, 145, 16, 53, C_GROUND);
-            cv_rect(x, 146, 14, 51, on ? (pc == set.root ? C_GILT : C_GOLD) : mix565(C_GROUND, C_BRONZE, 5u));
+            cv_rect(x, 146, 14, 51, on ? (pc == set.root ? C_GILT : C_GOLD) : C_PANEL);
+            if (!on) { cv_rect(x, 146, 14, 1, C_DIM); cv_rect(x, 196, 14, 1, C_DIM); cv_rect(x, 146, 1, 51, C_DIM); cv_rect(x + 13, 146, 1, 51, C_DIM); }
         }
         return;
     }
@@ -2461,9 +2620,9 @@ static void settings_draw(uint32_t page, uint32_t cpu_show)
     if (page == PG_OUT) {                       /* MONO: one cable, from either side, carries it all */
         const char *t = set.out ? "BOTH SIDES PLAY THE SUM" : "LEFT AND RIGHT APART";
         set_two(0, "OUTPUT", "STEREO", "MONO", set.out != 0u);
-        cv_text(120 - text_w(&FONT_S, t) / 2, 120, &FONT_S, t, C_GOLD);
+        cv_text(120 - text_w(&FONT_XS, t) / 2, 122, &FONT_XS, t, C_GOLD);
         t = set.out ? "THE ROTARY ONE MIC, NO PANS" : "FOR ONE CABLE: MONO";
-        cv_text(120 - text_w(&FONT_S, t) / 2, 146, &FONT_S, t, C_SAND);
+        cv_text(120 - text_w(&FONT_XS, t) / 2, 144, &FONT_XS, t, C_SAND);
         return;
     }
     if (page == PG_LIGHTS) {
@@ -2471,9 +2630,9 @@ static void settings_draw(uint32_t page, uint32_t cpu_show)
         put(put_u(s, set.bright), "%");
         set_knob(0, "BRIGHT", set.bright, 100u, s);
         set_cells(1, "AREA", set.area & 3u, 4u, LIGHT_NAME[set.area & 3u]);
-        cv_text(120 - text_w(&FONT_S, t) / 2, 120, &FONT_S, t, C_GOLD);
+        cv_text(120 - text_w(&FONT_XS, t) / 2, 122, &FONT_XS, t, C_GOLD);
         t = "WHAT IS ON STAYS BRIGHT";
-        cv_text(120 - text_w(&FONT_S, t) / 2, 146, &FONT_S, t, C_SAND);
+        cv_text(120 - text_w(&FONT_XS, t) / 2, 144, &FONT_XS, t, C_SAND);
         return;
     }
     if (set.ch) put_u(s, set.ch); else put(s, "OMNI");
@@ -2482,15 +2641,15 @@ static void settings_draw(uint32_t page, uint32_t cpu_show)
     put(put_u(s, set.tempo), " BPM");
     set_knob(2, "TEMPO", set.tempo - 40u, 200u, s);
     set_cells(3, "HOME", set.home, HOME_COUNT, HOME_NAME[set.home]);
-    cv_rect(8, 180, 224, 1, mix565(C_GROUND, C_BRONZE, 10u));
-    cv_text(8, 188, &FONT_S, "HELIOS v" APP_VER, C_SAND);
+    cv_rect(8, 182, 224, 1, C_DIM);
+    cv_text(10, 192, &FONT_XS, "HELIOS v" APP_VER, C_SAND);
     p = put(s, "AUDIO ");
     p = put_u(p, cpu_show);
     put(p, " US");
-    cv_text(232 - text_w(&FONT_S, s), 188, &FONT_S, s, cpu_show > 2900u ? RGB(255, 90, 60) : C_SAND);
+    cv_text(230 - text_w(&FONT_XS, s), 192, &FONT_XS, s, cpu_show > 2900u ? RGB(255, 90, 60) : C_SAND);
     if (C1_OK()) put(put_u(put(s, "2ND CORE "), cv_c1_us), " US");   /* (the rotary and the hall's tank: c1_job) */
     else put(s, "ONE CORE");
-    cv_text(232 - text_w(&FONT_S, s), 204, &FONT_S, s, C_BRONZE);
+    cv_text(230 - text_w(&FONT_XS, s), 206, &FONT_XS, s, C_BRONZE);
 }
 
 /* SEL held: the presets, the one PRESETS points at in the middle (gilt), the loaded one marked */
@@ -2499,14 +2658,21 @@ static void stage_presets(void)
 {
     char s[20];
     int32_t k;
-    cv_text(120 - text_w(&FONT_S, "PRESETS") / 2, 2, &FONT_S, "PRESETS", C_GOLD);
+    cv_text(120 - text_w(&FONT_M, "PRESETS") / 2, 4, &FONT_M, "PRESETS", C_GOLD);
+    top_rule();
     for (k = -3; k <= 3; k++) {                /* (seven rows: the strip below shows no knobs meanwhile) */
-        int32_t i = (int32_t)pick + k, y = 90 + k * 20;
+        int32_t i = (int32_t)pick + k, y = 90 + k * 19;
         if (i < 0 || i >= (int32_t)NPRE) continue;
         put_pre(s, (uint32_t)i);
-        if (!k) cv_rect(30, y - 3, 180, 21, mix565(C_GROUND, C_BRONZE, 6u));
-        cv_text(120 - text_w(&FONT_S, s) / 2, y, &FONT_S, s, !k ? C_GILT : (uint32_t)i == set.preset ? C_GOLD : C_BRONZE);
-        if ((uint32_t)i == set.preset) cv_rect(34, y + 5, 5, 5, C_GOLD);
+        if (!k) {
+            cv_rect(26, y - 4, 188, 17, gold_lut(2));
+            cv_rect(26, y - 4, 188, 1, C_BRONZE);
+            cv_rect(26, y + 12, 188, 1, C_BRONZE);
+            top_diamond(32, y + 4, C_GILT);
+            top_diamond(207, y + 4, C_GILT);
+        }
+        cv_text(120 - text_w(&FONT_M, s) / 2, y, &FONT_M, s, !k ? C_GILT : (uint32_t)i == set.preset ? C_GOLD : C_BRONZE);
+        if ((uint32_t)i == set.preset && k) top_diamond(32, y + 4, C_GOLD);
     }
 }
 
@@ -2520,24 +2686,26 @@ static void stage_name(void)
     s[NAME_LEN] = 0;
     w = text_w(&FONT_S, s);
     x0 = 120 - w / 2;
-    cv_text(x0, 56, &FONT_S, s, C_GILT);   /* (FONT_L has no lower case) */
+    cv_rect(24, 46, 192, 36, C_PANEL);
+    cv_rect(24, 46, 192, 1, C_DIM); cv_rect(24, 81, 192, 1, C_DIM);
+    cv_rect(24, 46, 1, 36, C_DIM); cv_rect(215, 46, 1, 36, C_DIM);
+    cv_text(x0, 54, &FONT_S, s, C_GILT);   /* (FONT_S keeps large mixed case) */
     s[name_pos] = 0;
     x = x0 + text_w(&FONT_S, s);
     s[0] = cv_live.name[name_pos] ? cv_live.name[name_pos] : ' ';
     s[1] = 0;
-    cv_rect(x, 74, text_w(&FONT_S, s) > 4 ? text_w(&FONT_S, s) : 8, 2, C_GOLD);
+    cv_rect(x, 73, text_w(&FONT_S, s) > 4 ? text_w(&FONT_S, s) : 8, 2, C_GOLD);
     p = put(t, "INTO ");
     put_pre(p, name_to);
-    cv_text(120 - text_w(&FONT_S, t) / 2, 106, &FONT_S, t, C_SAND);
-    cv_text(120 - text_w(&FONT_S, "HOLD SAVE TO STORE") / 2, 130, &FONT_S, "HOLD SAVE TO STORE", C_BRONZE);
+    cv_text(120 - text_w(&FONT_M, t) / 2, 106, &FONT_M, t, C_SAND);
+    cv_text(120 - text_w(&FONT_XS, "HOLD SAVE TO STORE") / 2, 132, &FONT_XS, "HOLD SAVE TO STORE", C_BRONZE);
 }
 
-/* ARP: the arpeggio's next 16 steps as bars, high notes higher, as long as GATE; the step sounding now gilt. The held
- * notes make it (none: C E G, dim, to show the pattern); ARP off: all dim, and how to turn it on */
+/* ARP: 16 steps on a beat-grouped Astrolabe grid with stems, gilt top-bevel active bar, and engraved reticle */
 static void stage_arp(void)
 {
     arp_t a;
-    cn_stack_t h = cv_held;                     /* (a copy for the picture: the ISR owns it) */
+    cn_stack_t h = cv_held;
     uint32_t i, vel, nt[16], lo = 127, hi = 0, cur = cv_arp.idx % 16u, live = h.n && cv_arp.on;
     int32_t dx = G_W / 16, w;
     char s[16];
@@ -2550,27 +2718,29 @@ static void stage_arp(void)
         if (nt[i] < lo) lo = nt[i];
         if (nt[i] > hi) hi = nt[i];
     }
+    for (i = 0; i < 16u; i += 4u)
+        for (int32_t gy = 50; gy < G_B; gy += 4) cv_blend(G_X0 + (int32_t)i * dx, gy, C_DIM, 11u);
     g_axis(G_B);
     w = dx * (int32_t)set.arp_gate / 100;
     if (w < 3) w = 3;
     for (i = 0; i < 16u; i++) {
-        int32_t y = G_B - 10 - (hi > lo ? (int32_t)(nt[i] - lo) * 84 / (int32_t)(hi - lo) : 42);   /* (y 56 .. 140: the
-                                                 * bead clear of the tempo's line) */
-        uint16_t c = !cv_arp.on ? C_HATCH : !live ? mix565(C_GROUND, C_GOLD, 9u) : i == cur ? C_GILT : C_GOLD;
-        cv_rect(G_X0 + (int32_t)i * dx + 1, y, w - 1, 6, c);
-        if (live && i == cur) g_bead(G_X0 + (int32_t)i * dx + w / 2, y - 8);
+        int32_t x = G_X0 + (int32_t)i * dx;
+        int32_t y = G_B - 10 - (hi > lo ? (int32_t)(nt[i] - lo) * 84 / (int32_t)(hi - lo) : 42);
+        uint32_t on = live && i == cur;
+        uint16_t c = !cv_arp.on ? C_DIM : !live ? gold_lut(7) : on ? C_GILT : C_GOLD;
+        cv_rect(x + w / 2, y + 6, 1, G_B - (y + 6), on ? C_BRONZE : C_DIM);
+        cv_rect(x + 1, y, w - 1, 6, c);
+        if (on) { cv_rect(x + 1, y, w - 1, 2, C_GILT); g_bead(x + w / 2, y - 9); }
     }
     if (!cv_arp.on) {
-        cv_text(120 - text_w(&FONT_S, "OFF: PRESS ARP") / 2, 28, &FONT_S, "OFF: PRESS ARP", C_SAND);
+        cv_text(120 - text_w(&FONT_XS, "OFF: PRESS ARP") / 2, 28, &FONT_XS, "OFF: PRESS ARP", C_SAND);
         return;
     }
     put(put(put_u(s, clock_bpm10() / 10u), " BPM  "), ARP_RATE_NAME[set.arp_rate % ARP_NRATE]);
-    cv_text(120 - text_w(&FONT_S, s) / 2, 28, &FONT_S, s, C_SAND);
+    cv_text(120 - text_w(&FONT_XS, s) / 2, 28, &FONT_XS, s, C_SAND);
 }
 
-/* SEQ: the pattern's 16 steps as bars, high notes higher, as long as GATE; a two-note step a bar for each note, a rest
- * none, the steps past STEPS dim. Playing: the step sounding gilt with a point over it; stopped: the cursor's step
- * gilt with a ring under it, where the next key goes. The tempo, RATE and the transposition on a line above */
+/* SEQ: 16 steps on a beat-grouped Astrolabe grid with stems, gilt cursor/reticle, and micro-font header */
 static void stage_seq(void)
 {
     uint32_t i, lo = 127, hi = 0, len = cv_seq.len, play = cv_seq.on, cur = play ? cv_seq.idx : seq_cur % SEQ_N;
@@ -2581,29 +2751,35 @@ static void stage_seq(void)
             if (cv_seq.lo[i] < lo) lo = cv_seq.lo[i];
             if (cv_seq.hi[i] > hi) hi = cv_seq.hi[i];
         }
+    for (i = 0; i < SEQ_N; i += 4u)
+        for (int32_t gy = 52; gy < G_B; gy += 4) cv_blend(G_X0 + (int32_t)i * dx, gy, C_DIM, 11u);
     g_axis(G_B);
     w = dx * (int32_t)cv_seq.gate / 100;
     if (w < 3) w = 3;
     for (i = 0; i < SEQ_N; i++) {
         int32_t x = G_X0 + (int32_t)i * dx;
         uint32_t on = i == cur && (play ? cv_seq.running != 0u : 1u), k;
-        uint16_t c = i >= len ? C_HATCH : on ? C_GILT : C_GOLD;
+        uint16_t c = i >= len ? C_DIM : on ? C_GILT : C_GOLD;
         int32_t top = G_B - 10;
         for (k = 0; k < 2u && cv_seq.lo[i] != SEQ_REST; k++) {
             uint32_t nt = k ? cv_seq.hi[i] : cv_seq.lo[i];
-            int32_t y = G_B - 10 - (hi > lo ? (int32_t)(nt - lo) * 84 / (int32_t)(hi - lo) : 42);   /* (y 56 .. 140) */
+            int32_t y = G_B - 10 - (hi > lo ? (int32_t)(nt - lo) * 82 / (int32_t)(hi - lo) : 41);
             if (k && nt == cv_seq.lo[i]) break;
+            if (!k) cv_rect(x + w / 2, y + 6, 1, G_B - (y + 6), on ? C_BRONZE : C_DIM);
             cv_rect(x + 1, y, w - 1, 6, c);
             if (y < top) top = y;
         }
-        if (on && play) g_bead(x + w / 2, top - 8);
-        if (on && !play) cv_rect(x + 1, G_B + 4, dx - 2, 2, C_GILT);   /* (the cursor: under the axis) */
+        if (on && play) g_bead(x + w / 2, top - 9);
+        if (on && !play) {
+            cv_rect(x + 1, G_B + 4, dx - 2, 2, C_GILT);
+            top_diamond(x + dx / 2, G_B + 10, C_GILT);
+        }
     }
     p = put(put(put_u(s, clock_bpm10() / 10u), " BPM  "), ARP_RATE_NAME[cv_seq.rate % ARP_NRATE]);
     if (tr) put_i(put(p, "  "), tr);
     if (!play) put(p, "  PLAY: START");
-    cv_text(120 - text_w(&FONT_S, s) / 2, 28, &FONT_S, s, C_SAND);
-    if (!play) cv_text(120 - text_w(&FONT_S, "KEYS: STEP  REC: REST") / 2, 42, &FONT_S, "KEYS: STEP  REC: REST", C_BRONZE);
+    cv_text(120 - text_w(&FONT_XS, s) / 2, 26, &FONT_XS, s, C_SAND);
+    if (!play) cv_text(120 - text_w(&FONT_XS, "KEYS: STEP  REC: REST") / 2, 37, &FONT_XS, "KEYS: STEP  REC: REST", C_BRONZE);
 }
 
 static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint32_t browse)
@@ -2644,12 +2820,11 @@ static void draw_stage(uint32_t page, uint32_t foot_lit, uint32_t cpu_show, uint
     }
     if (page == PG_HOME) {                      /* the moons always; a message over the sound's name */
         home_moons();
-        if (home_q) {                           /* the quick panel's page, short, over the moons while it is not
-                                                 * HOME's own: the knobs' page always said */
+        if (home_q) {                           /* the quick panel's page, short, softly darkened over the moons */
             static const char *const QUICK_NAME[NQUICK] = {"", "AMP ENV", "FILTER ENV", "CHARACTER", "OSC", "ECHO", "HALL"};
-            int32_t w = text_w(&FONT_S, QUICK_NAME[home_q]);
-            cv_rect(118 - w / 2, MARK_Y - 1, w + 4, 18, C_GROUND);
-            cv_text(120 - w / 2, MARK_Y, &FONT_S, QUICK_NAME[home_q], C_GILT);
+            int32_t w = text_w(&FONT_XS, QUICK_NAME[home_q]);
+            cv_fade_rect(118 - w / 2, MARK_Y + 6, w + 4, 11, 11u);
+            cv_text(120 - w / 2, MARK_Y + 8, &FONT_XS, QUICK_NAME[home_q], C_GILT);
         }
         if (msg_t) top_band(msg, C_GILT);
     } else if (!GLO_PAGE(page)) top_line(page);
@@ -2673,10 +2848,11 @@ static void draw_strip(uint32_t page, uint32_t browse, uint32_t cpu_show)
     char v[4][10];
     uint32_t at[4], top[4], k;
     cv_begin(240, 240 - STAGE_H, C_GROUND);
-    if (browse) {                               /* SEL held: no knobs (the author: room for the presets), the hint */
-        cv_text(120 - text_w(&FONT_S, "HOME: CANCEL") / 2, 6, &FONT_S, "HOME: CANCEL", C_SAND);
-        cv_text(120 - text_w(&FONT_S, "LET GO: LOAD") / 2, 28, &FONT_S, "LET GO: LOAD", C_SAND);
-        cv_text(120 - text_w(&FONT_S, "SAVE: STORE HERE") / 2, 50, &FONT_S, "SAVE: STORE HERE", C_SAND);
+    if (browse) {                               /* SEL held: no knobs (room for presets), Astrolabe hint */
+        cv_rect(8, 0, 224, 1, C_DIM);
+        cv_text(120 - text_w(&FONT_XS, "HOME: CANCEL") / 2, 12, &FONT_XS, "HOME: CANCEL", C_SAND);
+        cv_text(120 - text_w(&FONT_XS, "LET GO: LOAD") / 2, 31, &FONT_XS, "LET GO: LOAD", C_GILT);
+        cv_text(120 - text_w(&FONT_XS, "SAVE: STORE HERE") / 2, 50, &FONT_XS, "SAVE: STORE HERE", C_SAND);
         cv_blit(0, STAGE_H);
         return;
     }
@@ -2687,6 +2863,8 @@ static void draw_strip(uint32_t page, uint32_t browse, uint32_t cpu_show)
         cv_blit(0, STAGE_H);
         return;
     }
+    cv_rect(8, 0, 224, 1, C_DIM);               /* delicate horological strip rule + column hairlines */
+    for (k = 1u; k < 4u; k++) cv_rect((int32_t)k * 60, 6, 1, 60, RGB(24, 18, 10));
     if (page == PG_NAME) {
         uint32_t c = name_ch(name_pos);
         put_u(v[0], name_pos + 1u); at[0] = name_pos; top[0] = NAME_LEN - 1u;
@@ -2697,18 +2875,17 @@ static void draw_strip(uint32_t page, uint32_t browse, uint32_t cpu_show)
     } else
         for (k = 0; k < 4u; k++) kval_text(v[k], page, k, &at[k], &top[k]);
     for (k = 0; k < 4u; k++) {
-        int32_t x = 3 + (int32_t)k * 60, cx = x + 27;   /* (60 px apart: whole words, SUSTAIN RELEASE, stay apart) */
+        int32_t x = 3 + (int32_t)k * 60, cx = x + 27;   /* 60 px columns */
         uint32_t thr = page == PG_HOME && k >= 2u && (cv_fx_throw || cv_trm_throw);   /* (REC held: its two, gilt) */
         uint32_t q = page == PG_NAME ? NCP : kparam(page, k);
         const char *lab = !thr ? LAB[kpage(page)][k] : cv_fx_throw ? (k == 2u ? "REPEATS" : "TIME") : (k == 2u ? "DEPTH" : "RATE");
         uint32_t off = page != PG_NAME && KP[kpage(page)][k] == KV_PW   /* (WIDTH/shape: dim only when both oscillators are off) */
                        && !cv_live.v[CP_O1_WAVE] && !cv_live.v[CP_O2_WAVE];
         if (!lab[0]) continue;                  /* (a knob with nothing on this page) */
-        cv_text(cx - text_w(&FONT_S, lab) / 2, 1, &FONT_S, lab, thr ? C_GILT : off ? C_BRONZE : C_SAND);
-        if (top[k] && top[k] <= 11u) cells_draw(x + 1, 52, 36, 12, at[k], top[k] + 1u);   /* (a choice: its cells) */
-        else knob_draw(cx, 36, 15, at[k], top[k], q == CP_O2_FINE || q == CP_FENV_AMT || q == KV_BEND || q == CP_ROT_BAL || q == CP_FEEDBACK || q == CP_FENV_O2, off);   /* (these
-                                                 * either side of the middle) */
-        cv_text(cx - text_w(&FONT_S, v[k]) / 2, 55, &FONT_S, v[k], off ? C_BRONZE : C_GILT);
+        cv_text(cx - text_w(&FONT_XS, lab) / 2, 5, &FONT_XS, lab, thr ? C_GILT : off ? C_BRONZE : C_SAND);
+        if (top[k] && top[k] <= 11u) cells_draw(x + 3, 48, 34, 10, at[k], top[k] + 1u);   /* (a choice: brass plates) */
+        else knob_draw(cx, 34, 14, at[k], top[k], q == CP_O2_FINE || q == CP_FENV_AMT || q == KV_BEND || q == CP_ROT_BAL || q == CP_FEEDBACK || q == CP_FENV_O2, off);
+        cv_text(cx - text_w(&FONT_M, v[k]) / 2, 56, &FONT_M, v[k], off ? C_BRONZE : C_GILT);
     }
     cv_blit(0, STAGE_H);
 }

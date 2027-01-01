@@ -16,7 +16,7 @@ moon over it, the oscillators are comets on their octaves' orbits and the effect
 
 [Watch it played](https://starmojo.github.io/Helios/video/helios.mp4): two minutes, from a drone to a dance at 150 BPM, every sound and every picture of its screen from Helios itself.
 
-> **Helios 1.6** runs on the M-VAVE FM-1 (SMK-37 packages are also built and verified on the host). Installing custom
+> **Helios 1.7** runs on the M-VAVE FM-1 (SMK-37 packages are also built and verified on the host). Installing custom
 > firmware is reversible at any time — the way back to stock or another firmware is always open (see [Install](#install)).
 
 ## Install
@@ -25,7 +25,7 @@ Take `helios-X.Y.fwsc` from the [releases](https://github.com/starmojo/Helios/re
 [FM-1 Firmware Hub](https://thefirmwarehub.com) in Chrome or Edge, or with Python over USB:
 
 ```sh
-python3 tools/fm1_install.py helios-1.6.fwsc     # asks before it writes, restarts into Helios
+python3 tools/fm1_install.py helios-1.7.fwsc     # asks before it writes, restarts into Helios
 python3 tools/fm1_install.py --info              # what runs on the connected FM-1
 ```
 

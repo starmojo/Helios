@@ -77,7 +77,7 @@ static void home_scope(uint32_t o, int32_t g, uint16_t gold)
         for (x = 0; x <= 56; x++) {
             uint32_t ph = sun.orbit[o] + x * step + (k ? 0u : 0x20000000u);
             int32_t y = mid - osc_naive(ph, width, wave) * (k ? amp : amp * 2 / 3) / div;
-            if (x) cv_line(x0 + x - 1, prev, x0 + x, y, k ? (o ? C_SAND : gold) : C_BRONZE);
+            if (x) cv_line_aa(x0 + x - 1, prev, x0 + x, y, k ? (o ? C_PLAT : gold) : C_DIM);
             prev = y;
         }
     }

@@ -6,8 +6,11 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
-## Unreleased
+## Helios 1.7 – 2027-01-01
 
+- Astrolabe UI & graphics refresh across the firmware: non-linear warm black-gold `GOLD_LUT` palette (eliminating greenish RGB565 midtones) with platinum (`C_PLAT`) second-channel contrast, integer anti-aliased line/circle/arc/disc primitives, canvas-blended `cv_text`, and compact proportional `FONT_XS` (7 px) and `FONT_M` (9 px) fonts (`tools/gen_ui_fonts.py` → `firmware/gen/helios_fonts.h`).
+- Redesigned ROTARY (horological top-down Leslie blueprint with compass bezel, flared double acoustic horn, harmonic wavefront arcs and mic capture meters), ECHO (engraved 2.8-turn spiral chronograph with live repeat ticks visible at rest and tapering comet pulses), HALL REVERB (smooth anti-aliased dipole celestial sphere with fine 1-px AIR motes), and polished MASTER (faceted iris, smooth AA gauge/prism and platinum DRY branch).
+- Unified observatory graph style (dotted grids, smooth translucent vertical gradient fill, engraved live reticles, corner-bracketed CHARACTER quadrants, beat-grouped ARP/SEQ grids), horological bezel knobs and brass choice plates in the strip, refined settings tabs/switches/preset browser, and translucent HOME HUD overlays with crisp `r=5` lunar phases.
 - Browser emulator adds a 1-click `Play demo` paraphonic riff and six instant factory preset buttons (`HeliOS`, `Fat Bass`, `Acid`, `Metal Bite`, `Drone`, `Organ`) directly under the FM-1 panel, and updates the guide for 1.6 controls.
 - Updated `fmhub.json` and `README.md` positioning to highlight the single-voice, dual-core architecture and 1.6 features, dropping the beta warning.
 
