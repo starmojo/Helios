@@ -106,14 +106,50 @@ static int32_t sine(uint32_t ph)                /* a full cycle over 2^32 -> -32
 #define OSC_TRI 5u
 #define OSC_SAW 1u
 #define OSC_PLS 2u
+#define PW_CENTER ((64u << 25) + (1u << 24))    /* WIDTH 64 (50 %): pure SAW / SINE / TRI; pw == 0 also stays pure */
+
+/* Signed shape deviation from center WIDTH 64 (-31999 .. +31488; 0 at WIDTH 64 or pw == 0) */
+static inline __attribute__((always_inline)) int32_t osc_shape(uint32_t pw)
+{
+    return pw ? (int32_t)(pw >> 16) - (int32_t)(PW_CENTER >> 16) : 0;
+}
 
 static inline __attribute__((always_inline)) int32_t osc_naive(uint32_t ph, uint32_t pw, uint32_t wave)   /* -98304 .. 98303 */
 {
-    int32_t v = 0;
-    if (wave == OSC_SINE) return sine(ph);
+    int32_t v = 0, s = osc_shape(pw);
+    if (wave == OSC_SINE) {
+        if (!s) return sine(ph);
+        if (s > 0) {                            /* self-PM toward a warm band-limited saw (odd function: zero DC) */
+            int32_t m = (s * sine(ph)) >> 15;
+            return sine(ph + (uint32_t)(m * 49152));
+        } else {                                /* 2nd-harmonic PM toward a hollow reed / bell (odd: zero DC) */
+            int32_t m = ((-s) * sine(ph << 1)) >> 15;
+            return sine(ph + (uint32_t)(m * 49152));
+        }
+    }
     if (wave == OSC_TRI) {
         int32_t x = (int32_t)(ph - 0x40000000u) >> 15;
-        return 32768 - (x < 0 ? -x : x);
+        int32_t tri = 32768 - (x < 0 ? -x : x);
+        if (!s) return tri;
+        {                                       /* smooth Buchla-style sine wavefolder: symmetric (+), asymmetric (-) */
+            int32_t m = s < 0 ? -s : s;
+            int32_t g = 32768 + m * 3;          /* x1 .. x3.93 (2 full folds at the ends) */
+            int32_t f;
+            if (s > 0) f = sine((uint32_t)(tri * g));
+            else {
+                uint32_t b = (uint32_t)m << 14; /* phase bias up to pi/4: adds even harmonics */
+                f = sine((uint32_t)(tri * g) + b) - (sine(b) >> 1);
+                f = clampi(f, -32767, 32767);
+            }
+            if (m < 8192) f = tri + (((f - tri) * m) >> 13);   /* seamless transition from pure TRI near center */
+            return f;
+        }
+    }
+    if (wave == OSC_SAW && s) {                 /* WIDTH != 64 on SAW: band-limited double-saw (+) or hollow morph (-) */
+        int32_t m = s < 0 ? -s : s, mix1 = 32768 - (m >> 2), mix2 = s > 0 ? m : -m;
+        uint32_t off = (uint32_t)m << 16;
+        int32_t a = (int32_t)(ph >> 16) - 32768, b = (int32_t)((ph + off) >> 16) - 32768;
+        return (int32_t)(((int64_t)a * mix1 + (int64_t)b * mix2) >> 15);
     }
     if (wave & OSC_SAW)
         v = (int32_t)(ph >> 16) - 32768;
@@ -171,24 +207,39 @@ static inline __attribute__((always_inline)) int32_t osc_step(osc_t *o, uint32_t
                                                               uint32_t wave, int32_t hw, int32_t reset_t)
 {
     uint32_t old = o->ph, ph = old + inc, n = o->n;
-    int32_t cur, *prev = &o->r[(n - 1u) & 7u], out;
+    int32_t cur, *prev = &o->r[(n - 1u) & 7u], out, s = osc_shape(pw);
     if (wave >= OSC_SINE && d) {
         uint32_t t = reset_t < 0 ? 0u : (uint32_t)reset_t;
         uint32_t at = ph - d * t;
         if (reset_t >= 0) ph = d * t;
         cur = osc_naive(ph, pw, wave);
-        if (wave == OSC_TRI) tri_segment(prev, &cur, old, at, d, t);
+        if (wave == OSC_TRI && !s) tri_segment(prev, &cur, old, at, d, t);
         if (reset_t >= 0) {
-            osc_event(prev, &cur, -osc_naive(at, pw, wave), reset_t);
-            if (wave == OSC_TRI) {
+            osc_event(prev, &cur, osc_naive(0, pw, wave) - osc_naive(at, pw, wave), reset_t);
+            if (wave == OSC_TRI && !s) {
                 if ((at + 0x40000000u) >> 31) osc_corner(prev, &cur, 2 * (int32_t)d, t);
                 tri_segment(prev, &cur, 0, ph, d, 0);
-            } else {
+            } else if (wave == OSC_SINE && !s) {
                 int32_t slope = (int32_t)d * 201 / 128;  /* pi/2 */
                 osc_corner(prev, &cur, (int32_t)(((int64_t)slope * (32767 - sine(at + 0x40000000u))) >> 15), t);
             }
         }
         o->r[n & 7u] += cur;
+    } else if (wave == OSC_SAW && s && d) {     /* shaped SAW: two 8-tap BLEP saws at phase offset off */
+        int32_t m = s < 0 ? -s : s, h1 = -2 * (32768 - (m >> 2)), h2 = s > 0 ? -2 * m : 2 * m;
+        uint32_t off = (uint32_t)m << 16;
+        if (reset_t < 0) {
+            o->r[n & 7u] += osc_naive(ph, pw, wave);
+            if (ph < inc) osc_blep(o, h1, (int32_t)(ph / d));
+            if (ph + off < inc) osc_blep(o, h2, (int32_t)((ph + off) / d));
+        } else {
+            uint32_t at = ph - d * (uint32_t)reset_t;
+            ph = d * (uint32_t)reset_t;
+            o->r[n & 7u] += osc_naive(ph, pw, wave);
+            if (at < old) osc_blep(o, h1, (int32_t)(at / d) + reset_t);
+            if (at + off < old + off) osc_blep(o, h2, (int32_t)((at + off) / d) + reset_t);
+            osc_blep(o, osc_naive(0, pw, wave) - osc_naive(at, pw, wave), reset_t);
+        }
     } else if (reset_t < 0 || !d) {
         o->r[n & 7u] += osc_naive(ph, pw, wave);
         if (ph < inc && d && hw)                /* wrapped: the saw(s) drop */
@@ -294,6 +345,16 @@ static inline void lad_coef(lad_coef_t *c, int32_t cut, int32_t k10)
 /* one pole's step from u (x 256) on state st: the pole's output, x 256 */
 #define LAD_POLE(u, st) (v = (int32_t)(((int64_t)((u) - (st)) * G) >> 24), y = v + (st), (st) = y + v, y)
 
+/* Gentle per-stage transistor saturation (linear inside -20480 .. +16384 so quiet/linear cutoff accuracy and silent
+ * tails stay exact; adds slight even-order warmth to hot driven and resonant peaks, filtered by poles 3 and 4) */
+static inline __attribute__((always_inline)) int32_t lad_stage_sat(int32_t y256)
+{
+    int32_t y = y256 >> 8;
+    if (y > 16384) return (16384 + (softclip((y - 16384) >> 1) << 1)) << 8;
+    if (y < -20480) return (-20480 - (softclip((-y - 20480) >> 1) << 1)) << 8;
+    return y256;
+}
+
 static inline __attribute__((always_inline)) int32_t lad_step(const lad_coef_t *c, lad_state_t *s, int32_t in)
 {
     int32_t G = c->G, *st = s->s, v, y, u;
@@ -305,8 +366,29 @@ static inline __attribute__((always_inline)) int32_t lad_step(const lad_coef_t *
                                                  * output, linear, x 256 */
     u = sat_tanh(x - (int32_t)(((int64_t)c->k * clampi(y4, -131072 * 256, 131071 * 256)) >> 18));
     y = LAD_POLE(u * 256, st[0]);
-    y = LAD_POLE(y, st[1]);
+    y = lad_stage_sat(LAD_POLE(y, st[1]));
     y = LAD_POLE(y, st[2]);
     y = LAD_POLE(y, st[3]);
     return (int32_t)(((int64_t)y * c->out) >> 18);   /* (x 256 and out Q10 off) */
+}
+
+/* 18 dB/oct 3-pole asymmetric diode filter (MS-20 / TB-303 inspired): taps pole 3 for an 18 dB slope, drives the
+ * input hotter and clips the feedback asymmetrically (harder on positive peaks, softer on negative) so it bites and
+ * screams differently from the smooth 24 dB ladder. Zero-delay loop uses c->k / c->inv directly for exact stability. */
+static inline __attribute__((always_inline)) int32_t lad_diode_step(const lad_coef_t *c, lad_state_t *s, int32_t in)
+{
+    int32_t G = c->G, *st = s->s, v, y, y3, u, fb;
+    int32_t S1 = st[0] - (int32_t)(((int64_t)G * st[0]) >> 24), S2 = st[1] - (int32_t)(((int64_t)G * st[1]) >> 24);
+    int32_t S3 = st[2] - (int32_t)(((int64_t)G * st[2]) >> 24), S4 = st[3] - (int32_t)(((int64_t)G * st[3]) >> 24);
+    int32_t x = (in * c->gin) >> 12;
+    int32_t acc = (int32_t)(((int64_t)c->G3 * S1 + (int64_t)c->G2 * S2 + (int64_t)G * S3) >> 24) + S4;
+    int32_t y4 = (int32_t)(((int64_t)((int32_t)(((int64_t)c->G4 * x) >> 16) + acc) * c->inv) >> 24);
+    fb = (int32_t)(((int64_t)c->k * clampi(y4, -131072 * 256, 131071 * 256)) >> 18);
+    fb = fb > 0 ? softclip(fb) : sat_tanh(fb);  /* asymmetric diode clip in feedback */
+    u = sat_tanh(x + (x >> 1) - fb);
+    y = LAD_POLE(u * 256, st[0]);
+    y = lad_stage_sat(LAD_POLE(y, st[1]));
+    y3 = LAD_POLE(y, st[2]);
+    (void)LAD_POLE(y3, st[3]);                  /* 4th pole kept running for the feedback loop */
+    return (int32_t)(((int64_t)y3 * c->out) >> 18);   /* 3-pole (18 dB/oct) tap */
 }

@@ -15,7 +15,7 @@ the effects are stars.
 
 [Watch it played](https://starmojo.github.io/Helios/video/helios.mp4): two minutes, from a drone to a dance at 150 BPM, every sound and every picture of its screen from Helios itself.
 
-> **Status: beta (1.5).** Helios runs on the FM-1. The SMK-37 packages are built and checked on a computer but not yet
+> **Status: beta (1.6).** Helios runs on the FM-1. The SMK-37 packages are built and checked on a computer but not yet
 > tried on a keyboard. The sound and the controls may still change, and a later release may not read this one's
 > presets. Installing firmware is at your own risk; the way back is always open (see [Install](#install)).
 
@@ -25,7 +25,7 @@ Take `helios-X.Y.fwsc` from the [releases](https://github.com/starmojo/Helios/re
 [FM-1 Firmware Hub](https://thefirmwarehub.com) in Chrome or Edge, or with Python over USB:
 
 ```sh
-python3 tools/fm1_install.py helios-1.5.fwsc     # asks before it writes, restarts into Helios
+python3 tools/fm1_install.py helios-1.6.fwsc     # asks before it writes, restarts into Helios
 python3 tools/fm1_install.py --info              # what runs on the connected FM-1
 ```
 
@@ -46,7 +46,7 @@ you switch away.
 
 | Control | What it does |
 | --- | --- |
-| Keys | One key plays both oscillators. With HOLD off, two or more keys give OSC1 the lowest and OSC2 the highest. The oscillators share a filter and envelopes; TRIG (EDIT, SUB FEEDBACK) says whether a key struck over a held one attacks again. |
+| Keys | One key plays both oscillators. With HOLD off, two or more keys give OSC1 the lowest and OSC2 the latest held key above OSC1. The oscillators share a filter and envelopes; TRIG (EDIT, SUB FEEDBACK) says whether a key struck over a held one attacks again (LEGATO, MULTI or FILT). |
 | K1–K4 | The four parameters of the page on screen. They speed up when turned fast. |
 | HOME | The sun and its four controls: CUTOFF, RESO, ENV AMT and PITCH. Press HOME again from these controls to center PITCH (up to ±12 semitones). |
 | SELECT on HOME | A quick panel: K1–K4 become another page's knobs (amp envelope, filter envelope, character, oscillators, echo, hall) while the sun stays. The moons at the bottom show which. |
@@ -80,9 +80,9 @@ synth. The pages and their knobs, in the order of the signal:
 | Page | Knob | What it does |
 | --- | --- | --- |
 | OSCILLATORS (EDIT) | WAVE 1, WAVE 2 | OFF, SAW, PULSE, BOTH (saw + pulse), SINE or TRI for either oscillator. |
-| | WIDTH | Both pulses' width. |
+| | WIDTH | Shapes every wave around 50 % (pure classic waves): pulse duty on PULSE/BOTH; double-saw or hollow morph on SAW; smooth wavefolder on TRI; zero-DC phase distortion on SINE. |
 | | BLEND | 0 OSC1 alone, 64 both at full level, 127 OSC2 alone. |
-| CHARACTER (EDIT) | FILTER | 24 DB (a four-pole ladder), 12 DB (a two-pole state-variable filter), or HP (the same filter's high-pass: a thin, resonant voice above a bass line). |
+| CHARACTER (EDIT) | FILTER | 24 DB (four-pole ladder with per-stage warmth), 12 DB (two-pole SVF low-pass), HP (12 dB high-pass), BP (12 dB band-pass), NOTCH (12 dB notch) or DIODE (18 dB three-pole asymmetric diode ladder). |
 | | X-MOD | OSC2 modulates OSC1's frequency: bells, growl, clang. |
 | | VINTAGE | Each oscillator's slow drift and its own small mistuning, as on old analog oscillators; and every note is a little different: its tuning, its brightness and its envelopes' times move a touch from note to note. |
 | | DETUNE | OSC2 against OSC1, ±50 cents. |
@@ -97,20 +97,20 @@ synth. The pages and their knobs, in the order of the signal:
 | | RESO | The resonance, in %. The peak grows from the middle of the turn; from about 90 % the filter sings on its own, a tone at the cutoff over the notes. |
 | | ENV AMT | Envelope amount: how far the filter envelope moves the cutoff, ±63. Up, each note opens and closes the filter (brighter attacks); down, it closes it (darker attacks); 0, the envelope does nothing. On the sun, the moon's corona grows wider and brighter with it. |
 | | PITCH | A bend of both oscillators, ±12 semitones; it stays where you leave it. |
-| FILTER ENVELOPE (ENV) | ATK, DEC, SUS | The filter envelope's shape. Its release is the amp's: a release of its own was not heard under the amp's. |
+| FILTER ENVELOPE (ENV) | ATK, DEC, SUS, OSC2 | The filter envelope's shape, plus OSC2 (K4): bipolar envelope amount (±24 semitones) to OSC2's pitch for sync sweeps and FM attacks. Its release is the amp's. |
 | FILTER MOD (ENV) | ENV AMT, KEY TRK | What moves the cutoff: the envelope amount (the same as HOME's K3); key tracking, how far the cutoff follows the keys (higher notes brighter). On the SMK-37 also VEL CUT and VEL AMP: velocity to the cutoff and to the level. |
 | AMP ENVELOPE (ENV) | ATK, DEC, SUS, REL | The level's envelope; REL is the filter's release too. Both envelopes start on the first key and run on while any key is down. |
 | LFO | RATE, SHAPE | 0.05–30 Hz; TRI, SAW, RAMP, SQR, S+H, RND. |
-| | TARGET, DEPTH | How far the LFO moves its TARGET: PITCH, CUT, or PWM (the pulse width: heard only on a PULSE or BOTH wave). |
+| | TARGET, DEPTH | How far the LFO moves its TARGET: PITCH, CUT, or PWM (modulates WIDTH on every active wave). |
 | CHORUS (LFO) | MODE 1, MODE 2, MODE 3, MODE 4 | A dimension chorus with four switches, as on TC Electronic's 3rd Dimension (after the Boss Dimension C and the Roland Dimension D): 1 just a bit, up to 4, the most; any of them together for more; all off is no chorus. Two copies swaying against each other, left and right, around a still middle. It makes the voice stereo. |
 | PHASER (LFO) | RATE, TYPE, SCRIPT, AMOUNT (K4) | After the MXR Phase 95: TYPE 45 (two stages, one notch: gentle) or 90 (four, two notches: deeper); SCRIPT ON the early script-logo pedal (no feedback, smooth), OFF the block-logo one (feedback: deeper notches, ringing peaks). AMOUNT the blend and the sweep's width together, from a breath to the whole effect. |
 | TREMOLO (LFO) | RATE, SHAPE, HARMONIC, DEPTH | 0.5–20 Hz; SINE, CHOP (on, off) or SAW (the level falls and jumps back up); HARMONIC on: the lows and the highs pulse against each other, as in the old brown amps, so the tone moves more than the level; how deep. |
 | ROTARY (LFO) | SPEED, BALANCE, DRIVE, AMOUNT (K4) | A Leslie: setBfree's, as [setBfree-fm1](https://github.com/R-Jeb/setBfree-fm1) runs it on this chip. A horn for the treble and a drum for the bass turn in front of two mics; the swirl, the swell and the shimmer come from their distance to each mic, the horn's beam and the cabinet's reflections. SPEED turns the horn from 0.5 to 8 Hz (setBfree's slow 0.67 Hz near the start, its fast 7.06 Hz near the end), and it spins up and down to it as a real one would. BALANCE is horn against drum, EVEN in the middle. DRIVE pushes the cabinet's amp into a warm overdrive without making it louder. AMOUNT is how much of it you hear: at 127 the Leslie alone. The Doppler, reflections and spin times are setBfree's. |
 | SUB FEEDBACK (EDIT) | SUB (K1) | A sine one octave below OSC1, before the shared drive and filter. Independent of BLEND. OFF, or OSC1 off, mutes it. On screen the sun sinks deeper into its well. |
-| | FEEDBACK (K2) | Returns the filter output to DRIVE. Start at OFF and raise it slowly. On screen a spiral disc winds into the sun, wider and with more arms. |
-| | TRIG (K3) | What a key does while another is held. LEGATO: it only changes the pitch. MULTI: both envelopes start again, so a melody over a held bass keeps its attack (the bass swells with it: they share one filter and amplifier). Heard most with a short decay and a low sustain. ARP and SEQ have GATE instead. |
-| ECHO (FX) | TIME, REPEATS, TONE, MIX | A mono 16-bit delay from 10 ms to 1.5 s. TONE softens the first repeat and each pass through the feedback loop. Turning TIME bends the repeats' pitch like a tape motor. |
-| HALL REVERB (FX) | SIZE, AIR, MIX (K4) | A warm hall: decay 0.9–9.4 s; AIR from dark and still to bright and alive (the damping and the tail's sway together); the blend. |
+| | FEEDBACK (K2) | Bipolar return from the filter output to DRIVE (OFF at centre): positive values thicken and boost sub-harmonics, negative values invert phase for bite and edge. On screen a gold (positive) or sand (negative) spiral disc winds round the sun. |
+| | TRIG (K3) | What a key does while another is held. LEGATO: pitch only. MULTI: both envelopes start again. FILT: only the filter envelope restarts from its current level, so a melody over a held bass gets a clean pluck without pumping the bass. ARP and SEQ have GATE instead. |
+| ECHO (FX) | TIME, REPEATS, TONE, MIX | A 16-bit BBD/tape delay from 10 ms to 1.5 s with dual-tap stereo spread in STEREO output (collapses cleanly to mono in MONO). REPEATS (in %) starts self-oscillating around 80 % (held smoothly by tape saturation). TONE softens the first repeat and each pass through the feedback loop. Turning TIME bends the repeats' pitch like a tape motor. |
+| HALL REVERB (FX) | SIZE, AIR, MIX (K4) | A warm hall: decay 0.9–9.4 s; AIR from dark and still to bright and alive (the damping and the tail's sway together, plus octave-up shimmer in FREEZE); the blend. |
 | MASTER (FX) | FILTER, DRIVE, COMP, MIX | The whole output, echo and hall too; settings, not part of a preset, so they stay when you change sounds. FILTER: a DJ filter, OFF in the middle, turn left for a low-pass down to ~55 Hz, right for a high-pass up to ~6 kHz. DRIVE: saturation; OFF is the sound as it was, up it gets warmer and denser at an even level. COMP: a compressor; up, quiet tails come up and the sound gets denser. MIX: how much of the compressed sound, the rest dry: below 100 % the attacks stay as played. |
 | ARPEGGIATOR (ARP) | MODE, RATE, OCTAVES, GATE | UP, DOWN, UP+DN, RANDOM or PLAYED; 1/4 to 1/32 of the tempo (or of a MIDI clock); 1–4 octaves; the step's length, from staccato to tied. |
 | SEQUENCER (SEQ) | TEMPO, STEPS, GATE, RATE | The tempo in BPM (the same as GLOBAL's); the pattern's length, 1–16 steps; the step's length, from staccato to tied; 1/4 to 1/32 of the tempo. |

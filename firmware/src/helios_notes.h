@@ -7,7 +7,8 @@
  * control block. The ISR owns the stack: the main loop never touches it, so nothing needs a lock.
  *
  *   one key held        both oscillators play it (each at its own footage and detune, helios_voice.h)
- *   two or more         OSC1 the lowest, OSC2 the highest, or the pinned bass and latest melody under HOLD
+ *   two or more         OSC1 the lowest, OSC2 the latest key struck above OSC1 (Erebus rule), or the pinned bass and
+ *                       latest melody under HOLD
  *   nothing held        the pitches stay where they were: the shared release keeps sounding them
  *
  * The behaviour and its edge cases follow Terracotta's terra_notes (firmware/src/eng_analog.c). Pure C, no platform:
@@ -60,11 +61,12 @@ static uint32_t cn_assign(const cn_stack_t *s, uint32_t *lo, uint32_t *hi)
         *hi = s->melody ? s->melody - 1u : *lo;
         return s->n;
     }
-    l = h = s->note[0];
-    for (i = 1; i < s->n; i++) {
+    l = s->note[0];
+    for (i = 1; i < s->n; i++)
         if (s->note[i] < l) l = s->note[i];
-        if (s->note[i] > h) h = s->note[i];
-    }
+    h = l;
+    for (i = s->n; i-- > 0; )                   /* Erebus 3rd-key rule: latest held note above the bass */
+        if (s->note[i] > l) { h = s->note[i]; break; }
     *lo = l;
     *hi = h;
     return s->n;

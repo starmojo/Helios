@@ -128,7 +128,8 @@ static void changed_rows(void)
 static uint32_t subfb_hash(uint32_t p, uint32_t v)
 {
     uint32_t h = 2166136261u;
-    cv_live.v[CP_SUB] = cv_live.v[CP_FEEDBACK] = 40;
+    cv_live.v[CP_SUB] = 40;
+    cv_live.v[CP_FEEDBACK] = 104;
     cv_live.v[p] = (uint8_t)v;
     draw_stage(PG_SUBFB, 0, 0, 0);
     for (uint32_t i = 0; i < STAGE_H * 240; i++) h = (h ^ fb[i]) * 16777619u;
@@ -145,7 +146,10 @@ static void check_subfb(void)
         assert(!!(c & 2u) == !!cv_quiet());
         for (uint32_t k = 0; k < 2; k++)
             for (uint32_t v = 0; v < 127; v++) assert(subfb_hash(P[k], v) != subfb_hash(P[k], v + 1u));
-        assert(subfb_hash(CP_ENV_TRIG, 0) != subfb_hash(CP_ENV_TRIG, 1));
+        {
+            uint32_t h0 = subfb_hash(CP_ENV_TRIG, CT_LEGATO), h1 = subfb_hash(CP_ENV_TRIG, CT_MULTI), h2 = subfb_hash(CP_ENV_TRIG, CT_FILT);
+            assert(h0 != h1 && h1 != h2 && h0 != h2);
+        }
     }
     cv = voice;
     cv_live = keep;
@@ -181,26 +185,34 @@ int main(void)
     uint8_t xmod = cv_live.v[CP_XMOD];
     host_enc[ENC_KNOB2] = 5;
     buttons(0);
-    assert(page == PG_SUBFB && !cv_live.v[CP_SUB] && cv_live.v[CP_FEEDBACK] && cv_live.v[CP_XMOD] == xmod);
+    assert(page == PG_SUBFB && !cv_live.v[CP_SUB] && cv_live.v[CP_FEEDBACK] == 69 && cv_live.v[CP_XMOD] == xmod);
     pre_t record = {0};
     for (unsigned i = 0; i <= 127; i++) {
         record.v[CP_FEEDBACK] = i;
-        assert(!pre_val(&record, CP_FEEDBACK));
+        record.v[CP_FENV_O2] = i;
+        assert(pre_val(&record, CP_FEEDBACK) == 64 && pre_val(&record, CP_FENV_O2) == 64);
         cv_live.v[CP_FEEDBACK] = i;
+        cv_live.v[CP_FENV_O2] = i;
         pre_store(&record, &cv_live);
-        assert(pre_val(&record, CP_FEEDBACK) == i);
+        assert(pre_val(&record, CP_FEEDBACK) == i && pre_val(&record, CP_FENV_O2) == i);
     }
-    record.v[CP_FEEDBACK] = 255;
-    assert(!pre_val(&record, CP_FEEDBACK));
-    host_enc[ENC_KNOB3] = 5;                    /* TRIG: MULTI, stored; an older preset's byte is LEGATO */
+    record.v[CP_FEEDBACK] = record.v[CP_FENV_O2] = 255;
+    assert(pre_val(&record, CP_FEEDBACK) == 64 && pre_val(&record, CP_FENV_O2) == 64);
+    cv_live.v[CP_FEEDBACK] = cv_live.v[CP_FENV_O2] = 64;
+    host_enc[ENC_KNOB3] = 5;                    /* TRIG: LEGATO -> MULTI -> FILT, stored; older bytes -> LEGATO */
     buttons(0);
-    assert(cv_live.v[CP_ENV_TRIG] == 1);
+    assert(cv_live.v[CP_ENV_TRIG] == CT_MULTI);
     pre_store(&record, &cv_live);
-    assert(pre_val(&record, CP_ENV_TRIG) == 1);
-    cv_live.v[CP_ENV_TRIG] = 0;
+    assert(pre_val(&record, CP_ENV_TRIG) == CT_MULTI);
+    host_enc[ENC_KNOB3] = 1;
+    buttons(0);
+    assert(cv_live.v[CP_ENV_TRIG] == CT_FILT);
+    pre_store(&record, &cv_live);
+    assert(pre_val(&record, CP_ENV_TRIG) == CT_FILT);
+    cv_live.v[CP_ENV_TRIG] = CT_LEGATO;
     pre_store(&record, &cv_live);
     assert(!pre_val(&record, CP_ENV_TRIG));
-    for (unsigned i = 2; i <= 255; i++) { record.v[CP_ENV_TRIG] = i; assert(!pre_val(&record, CP_ENV_TRIG)); }
+    for (unsigned i = 3; i <= 255; i++) { record.v[CP_ENV_TRIG] = i; assert(!pre_val(&record, CP_ENV_TRIG)); }
 
     page = PG_HOME;
     static const uint32_t order[] = {1, 3, 0};   /* THROW -> TREMOLO -> FREEZE -> THROW: the rotary is not on REC */
@@ -351,12 +363,12 @@ int main(void)
     }
     set.rec = 0;
 
-    /* Compare the same two-note attack with and without the return path. */
+    /* Compare the same two-note attack with OFF (64), positive (127) and negative (0) feedback. */
     cv_live.v[CP_DRIVE] = cv_live.v[CP_SUB] = 127;
     cn_post(1, 48, 100);
     cn_post(1, 55, 100);
-    int32_t dry[2 * HALF_FRAMES] = {0}, wet[2 * HALF_FRAMES] = {0};
-    cv_live.v[CP_FEEDBACK] = 0;
+    int32_t dry[2 * HALF_FRAMES] = {0}, wet[2 * HALF_FRAMES] = {0}, neg[2 * HALF_FRAMES] = {0};
+    cv_live.v[CP_FEEDBACK] = 64;
     cv_render(dry, HALF_FRAMES);
     memset(dry, 0, sizeof dry);
     __typeof__(cv) start = cv;
@@ -364,7 +376,11 @@ int main(void)
     cv = start;
     cv_live.v[CP_FEEDBACK] = 127;
     cv_render(wet, HALF_FRAMES);
-    assert(memcmp(dry, wet, sizeof dry));
+    cv = start;
+    cv_live.v[CP_FEEDBACK] = 0;
+    cv_render(neg, HALF_FRAMES);
+    assert(memcmp(dry, wet, sizeof dry) && memcmp(dry, neg, sizeof dry) && memcmp(wet, neg, sizeof dry));
+    cv_live.v[CP_FEEDBACK] = 127;
     for (unsigned j = 0; j < 20; j++) {
         memset(wet, 0, sizeof wet);
         cv_render(wet, HALF_FRAMES);
@@ -374,13 +390,36 @@ int main(void)
     draw_strip(PG_SUBFB, 0, 0);
     write_ppm_as("build/host/subfb.ppm");
     check_subfb();
-    for (unsigned type = CF_LP24; type <= CF_HP12; type++) {
+    for (unsigned type = CF_LP24; type <= CF_DIODE; type++) {
         cv_live.v[CP_FTYPE] = type;
-        for (unsigned j = 0; j < 200; j++) {
-            memset(wet, 0, sizeof wet);
-            cv_render(wet, HALF_FRAMES);
-            for (unsigned i = 0; i < 2 * HALF_FRAMES; i++) assert(abs(wet[i]) < 131072);
+        for (unsigned fbv = 0; fbv <= 127; fbv += 127) {
+            cv_live.v[CP_FEEDBACK] = fbv;
+            for (unsigned j = 0; j < 100; j++) {
+                memset(wet, 0, sizeof wet);
+                cv_render(wet, HALF_FRAMES);
+                for (unsigned i = 0; i < 2 * HALF_FRAMES; i++) assert(abs(wet[i]) < 131072);
+            }
         }
+    }
+    /* ECHO REPEATS past ~80 % self-oscillates on its own (without DELAY THROW) and stays bounded */
+    {
+        int32_t eb[2 * HALF_FRAMES];
+        uint64_t e1 = 0, e2 = 0;
+        cv_live = CV_HELIOS;
+        cv_live.v[CP_DLY_MIX] = 64;
+        cv_live.v[CP_DLY_FB] = 110;             /* ~87 %, past the ~80 % self-oscillation threshold */
+        cv_fx_throw = 0;
+        for (unsigned b = 0; b < 600; b++) {    /* ~3.5 s: builds up from tape hiss alone */
+            memset(eb, 0, sizeof eb);
+            fx_echo(eb, HALF_FRAMES);
+            for (unsigned i = 0; i < 2 * HALF_FRAMES; i++) {
+                assert(abs(eb[i]) < 32768);
+                if (b >= 300 && b < 450) e1 += (uint64_t)((int64_t)eb[i] * eb[i]);
+                if (b >= 450) e2 += (uint64_t)((int64_t)eb[i] * eb[i]);
+            }
+        }
+        assert(e2 > e1 && e2 > 100000000ULL);
+        cv_live.v[CP_DLY_FB] = 50;
     }
     puts("performance ok");
     return 0;

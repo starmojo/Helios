@@ -37,17 +37,18 @@ static void test_stack(void)
     cn_off(&s, 67);
     expect(&s, 1, 60, 60, "let go of the upper");
 
-    memset(&s, 0, sizeof s);                    /* three keys */
+    memset(&s, 0, sizeof s);                    /* three keys: Erebus rule (OSC1 lowest, OSC2 latest above OSC1) */
     cn_on(&s, 60, 100); cn_on(&s, 64, 100); cn_on(&s, 67, 100);
-    expect(&s, 3, 60, 67, "three keys: the middle one sounds on neither");
+    expect(&s, 3, 60, 67, "three keys ascending: OSC1 lowest, OSC2 latest above");
     cn_off(&s, 64);
     expect(&s, 2, 60, 67, "let go of the middle: nothing moves");
-    cn_on(&s, 64, 100);
+    cn_on(&s, 64, 100);                         /* 64 struck after 67 while 60+67 held -> OSC2 moves to 64 */
+    expect(&s, 3, 60, 64, "three keys descending melody: OSC2 takes latest above OSC1");
     cn_off(&s, 60);
     expect(&s, 2, 64, 67, "let go of the lowest: OSC1 to the next lowest");
     cn_on(&s, 60, 100);
     cn_off(&s, 67);
-    expect(&s, 2, 60, 64, "let go of the highest: OSC2 to the next highest");
+    expect(&s, 2, 60, 64, "let go of the highest: OSC2 to the remaining note above OSC1");
     cn_off(&s, 64); cn_off(&s, 60);
     expect(&s, 0, 0, 0, "all let go");
     cn_off(&s, 60);
@@ -196,10 +197,16 @@ static void test_trigger(void)
     CHECK(cv.ae.stage == E_SUS, "MULTI: once a key, then sustain");
     post_drain(0, 60);
     CHECK(cv.gate && cv.ae.stage == E_SUS && cv.fe.stage == E_SUS, "MULTI: letting go of one key does not attack");
-    p.v[CP_ENV_TRIG] = 0;
+    p.v[CP_ENV_TRIG] = CT_LEGATO;
     cn_post(CN_MELODY_ON, 62, 100); cv_block();
     CHECK(cv.ae.stage == E_SUS && cv.fe.stage == E_SUS, "LEGATO: no attack over a held key");
-    p.v[CP_ENV_TRIG] = 1;                       /* ARP: its steps and GATE strike, not the keys */
+    p.v[CP_ENV_TRIG] = CT_FILT;                 /* FILT: filter envelope retriggers, amp holds steady */
+    was = cv.ae.level;
+    cn_post(CN_MELODY_ON, 64, 80); cv_block();
+    CHECK(cv.fe.stage != E_SUS && cv.ae.stage == E_SUS && cv.ae.level == was && cv.vel == 80,
+          "FILT: filter attacks while amp stays steady (amp %u filter %u)", cv.ae.stage, cv.fe.stage);
+    blocks(2000);
+    p.v[CP_ENV_TRIG] = CT_MULTI;                /* ARP: its steps and GATE strike, not the keys */
     memset(&cv_arp, 0, sizeof cv_arp);
     cv_arp.oct = 1; cv_arp.gate = 100; cv_arp.step_len = 44100u * 10u; cv_arp.on = 1;   /* (one long step) */
     blocks(2000);

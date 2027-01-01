@@ -75,6 +75,7 @@ static uint32_t dly_hiss = 1u;                  /* the tape's hiss (a throw's se
 static int32_t dly_lp, dly_bbd, dly_send, dly_fb;   /* the feedback's low-passes (TONE, the chip's); send now, Q15;
                                                  * feedback now, Q23 */
 static int32_t dly_hp;                          /* the feedback's high-pass state (its low-pass at ~70 Hz), Q8 */
+static int32_t dly_lpr, dly_bbdr, dly_hpr;      /* right tap's matching BBD/tone/HP filters for stereo spread */
 static uint32_t wow_a, wow_b, wow_c;            /* the wow's two phases, the flutter's */
 static int32_t wow_d;                           /* the wow's offset to the read now, Q14 samples */
 static uint32_t dly_active;                     /* frames the echo still runs after its send closed (its tail) */
@@ -82,6 +83,8 @@ static uint32_t dly_after;                      /* a throw let go: its feedback 
 static volatile uint32_t cv_fx_throw;           /* (main loop) REC held: DELAY THROW */
 static volatile uint32_t cv_throw_fb = 100;     /* (main loop) the feedback while thrown, 0..127: 0.6 .. 2.0 (~1.7) */
 static inline int32_t throw_fb_q15(uint32_t v) { return 19661 + (int32_t)v * 361; }   /* 0.6 .. 2.0 */
+/* REPEATS 0..127 -> Q15 feedback: 0..~0.95 up to ~75 %, crosses self-oscillation (~1.12) at ~80 % (102), up to ~1.74 at 127 */
+static inline int32_t fx_dly_fb_q15(uint32_t v) { return (int32_t)(v * 200u + v * v * v / 65u); }
 static volatile int32_t cv_ui_echo;             /* (ISR -> screen) the echo's level this block, peak, 0..32767 */
 
 static inline int32_t par_sin(uint32_t ph)      /* a parabola for a sine, -32767..32767 (smooth enough for a wow) */
@@ -106,7 +109,7 @@ static void fx_echo(int32_t *out, uint32_t n)
     const uint8_t *pv = cv_p->v;
     uint32_t i, thr = cv_fx_throw;
     int32_t time = (int32_t)(fx_dly_samples(pv[CP_DLY_TIME]) << 14), t = pv[CP_DLY_TONE];
-    int32_t send_t = thr ? 32767 : pv[CP_DLY_MIX] * 258, fb_t = thr ? throw_fb_q15(cv_throw_fb) : pv[CP_DLY_FB] * 250;
+    int32_t send_t = thr ? 32767 : pv[CP_DLY_MIX] * 258, fb_t = thr ? throw_fb_q15(cv_throw_fb) : fx_dly_fb_q15(pv[CP_DLY_FB]);
     int32_t bbd_k = clampi((int32_t)(1317632u / (((uint32_t)dly_cur >> 14) | 1u)), 40, 256);   /* the chip's bandwidth:
                                                  * a BBD of 4096 stages clocked for this time passes ~a fifth of its
                                                  * clock, so a longer echo is darker (378 ms: ~2.2 kHz, 100 ms: ~8 kHz);
@@ -120,7 +123,7 @@ static void fx_echo(int32_t *out, uint32_t n)
     else if (dly_active > n) dly_active -= n;
     else dly_active = 0;
     if (thr) dly_active = 30u * FS, dly_after = 1u;   /* (thrown: the hiss alone can start it) */
-    if (!dly_active) { dly_lp = dly_bbd = dly_hp = 0; cv_ui_echo = 0; return; }
+    if (!dly_active) { dly_lp = dly_bbd = dly_hp = dly_lpr = dly_bbdr = dly_hpr = 0; cv_ui_echo = 0; return; }
     if (time != dly_tgt) {                      /* TIME turned: glide there over one new echo's length, as a BBD's
                                                  * clock or a tape's motor does it: what is on the line plays at old /
                                                  * new times its pitch and is recorded so (half the time: an octave up,
@@ -139,40 +142,62 @@ static void fx_echo(int32_t *out, uint32_t n)
         int32_t tgt = (int32_t)(((int64_t)(dly_cur >> 8) * 98 * w) >> 22);   /* x 0.0015 of the time, Q14 */
         wstep = (tgt - wow_d) / (int32_t)n;
     }
-    for (i = 0; i < n; i++) {
-        int32_t w, x = (out[2u * i] + out[2u * i + 1u]) >> 1;   /* (both sides: the chorus may differ them) */
-        send += (send_t - send) >> 8;           /* ~6 ms */
-        if (send_t - send < 256 && send - send_t < 256) send = send_t;
-        if (thr && fb < fb_t) { fb8 += up8; if (fb8 > fb_t << 8) fb8 = fb_t << 8; fb = fb8 >> 8; }   /* (thrown: it builds) */
-        else if (!thr && dly_after && fb > fb_t) {   /* (let go: back down, an eighth a repeat while it howls, then a
-                                                 * sixteenth) */
-            fb8 -= fb > 32768 ? up8 >> 1 : up8 >> 2;
-            if (fb8 <= fb_t << 8) { fb8 = fb_t << 8; dly_after = 0; }
-            fb = fb8 >> 8;
+    {
+        uint32_t mono = cv_mono;
+        int32_t spread = mono ? 0 : (clampi((dly_cur >> 14) >> 5, 0, 520) << 14);   /* ~3 % stereo tap offset, up to ~12 ms */
+        for (i = 0; i < n; i++) {
+            int32_t w, wr, x = (out[2u * i] + out[2u * i + 1u]) >> 1;   /* (both sides: the chorus may differ them) */
+            send += (send_t - send) >> 8;           /* ~6 ms */
+            if (send_t - send < 256 && send - send_t < 256) send = send_t;
+            if (thr && fb < fb_t) { fb8 += up8; if (fb8 > fb_t << 8) fb8 = fb_t << 8; fb = fb8 >> 8; }   /* (thrown: it builds) */
+            else if (!thr && dly_after && fb > fb_t) {   /* (let go: back down, an eighth a repeat while it howls, then a
+                                                     * sixteenth) */
+                fb8 -= fb > 32768 ? up8 >> 1 : up8 >> 2;
+                if (fb8 <= fb_t << 8) { fb8 = fb_t << 8; dly_after = 0; }
+                fb = fb8 >> 8;
+            }
+            else {
+                if (fb_t - fb < 256 && fb - fb_t < 256) fb = fb_t;
+                else fb += (fb_t - fb) >> 8;
+                fb8 = fb << 8;
+                if (!thr) dly_after = 0;
+            }   /* (~6 ms, lands cleanly) */
+            if (dly_cur != time) {                  /* the glide (above), to TIME and no further */
+                dly_cur += dly_step;
+                if (dly_step >= 0 ? dly_cur >= time : dly_cur <= time) dly_cur = time;
+            }
+            wow_d += wstep;
+            w = line_read_q14(&dl, dly_cur + wow_d);
+            /* Round the filter states toward zero so feedback cannot stick at -1. */
+            dly_lp = (dly_lp * (256 - tone_k) + w * tone_k) / 256;
+            dly_bbd = (dly_bbd * (256 - bbd_k) + dly_lp * bbd_k) / 256;
+            dly_hp += ((dly_bbd * 256 - dly_hp) * 5) / 512;   /* (~70 Hz: the darker chip keeps the bass share,
+                                                     * so the coupling cuts a little more, as a pedal's does) */
+            {
+                int32_t hiss = 0;
+                if (thr || (fb > 34816 && send > 0)) {   /* tape hiss seed (~-50 dBFS) for DELAY THROW or REPEATS past ~80 % */
+                    dly_hiss = dly_hiss * 1664525u + 1013904223u;
+                    hiss = (int32_t)(dly_hiss >> 23) - 256;
+                }
+                w = dly_bbd - dly_hp / 256;  /* the first repeat also traverses the BBD filters */
+                if (mono) {
+                    wr = w;
+                } else {                                /* stereo dual-tap: every repeat on both sides, ~3 % offset + opposite wow */
+                    int32_t rb = dly_cur - spread - wow_d;
+                    if (rb < (2 << 14)) rb = 2 << 14;
+                    wr = line_read_q14(&dl, rb);
+                    dly_lpr = (dly_lpr * (256 - tone_k) + wr * tone_k) / 256;
+                    dly_bbdr = (dly_bbdr * (256 - bbd_k) + dly_lpr * bbd_k) / 256;
+                    dly_hpr += ((dly_bbdr * 256 - dly_hpr) * 5) / 512;
+                    wr = dly_bbdr - dly_hpr / 256;
+                }
+                line_write(&dl, tape(((clampi(x, -32767, 32767) * send) >> 15) + hiss + ((clampi(w, -32767, 32767) * (fb >> 1)) >> 14)));   /* (x 2 at most: 31 bits) */
+            }
+            out[2u * i] += w;
+            out[2u * i + 1u] += wr;
+            w = w < 0 ? -w : w;
+            if (w > pk) pk = w;
         }
-        else { fb += (fb_t - fb) >> 8; fb8 = fb << 8; if (!thr) dly_after = 0; }   /* (~6 ms, as before) */
-        if (dly_cur != time) {                  /* the glide (above), to TIME and no further */
-            dly_cur += dly_step;
-            if (dly_step >= 0 ? dly_cur >= time : dly_cur <= time) dly_cur = time;
-        }
-        wow_d += wstep;
-        w = line_read_q14(&dl, dly_cur + wow_d);
-        /* Round the filter states toward zero so feedback cannot stick at -1. */
-        dly_lp = (dly_lp * (256 - tone_k) + w * tone_k) / 256;
-        dly_bbd = (dly_bbd * (256 - bbd_k) + dly_lp * bbd_k) / 256;
-        dly_hp += ((dly_bbd * 256 - dly_hp) * 5) / 512;   /* (~70 Hz: the darker chip keeps the bass share,
-                                                 * so the coupling cuts a little more, as a pedal's does) */
-        if (thr) {                              /* thrown: the tape's hiss on the line, ~-50 dBFS, so the loop howls on
-                                                 * its own, as a pedal does with nothing played */
-            dly_hiss = dly_hiss * 1664525u + 1013904223u;
-            x += ((int32_t)(dly_hiss >> 23) - 256);
-        }
-        w = dly_bbd - dly_hp / 256;  /* the first repeat also traverses the BBD filters */
-        line_write(&dl, tape(((clampi(x, -32767, 32767) * send) >> 15) + ((clampi(w, -32767, 32767) * (fb >> 1)) >> 14)));   /* (x 2 at most: 31 bits) */
-        out[2u * i] += w;
-        out[2u * i + 1u] += w;
-        w = w < 0 ? -w : w;
-        if (w > pk) pk = w;
     }
     dly_send = send;
     dly_fb = fb8;

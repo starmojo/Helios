@@ -226,12 +226,52 @@ static void test_blep(void)
     }
 }
 
+/* WIDTH shapes SAW (double/hollow 8-tap BLEP), TRI (sine wavefolder) and SINE (zero-DC phase distortion);
+ * centre (PW_CENTER) matches pw = 0 bit for bit, and both sides of centre are distinct and bounded */
+static void test_wave_shape(void)
+{
+    static const uint32_t WAVES[] = {CW_SAW, CW_SINE, CW_TRI};
+    uint32_t w, i, inc = pitch_inc(60 * 256);
+    for (w = 0; w < 3; w++) {
+        osc_t o0 = {0}, oc = {0}, ol = {0}, oh = {0};
+        int32_t hw = WAVES[w] == CW_SAW ? -65536 : 0;
+        int64_t dl = 0, dh = 0, d_lh = 0;
+        for (i = 0; i < 1024; i++) {
+            int32_t y0 = osc_step(&o0, inc, inc >> 15, 0, WAVES[w], hw, -1);
+            int32_t yc = osc_step(&oc, inc, inc >> 15, PW_CENTER, WAVES[w], hw, -1);
+            int32_t yl = osc_step(&ol, inc, inc >> 15, 16u << 25, WAVES[w], hw, -1);
+            int32_t yh = osc_step(&oh, inc, inc >> 15, 112u << 25, WAVES[w], hw, -1);
+            CHECK(y0 == yc, "wave %u: PW_CENTER differs from pw=0 at %u (%d vs %d)", WAVES[w], i, yc, y0);
+            CHECK(yl > -80000 && yl < 80000 && yh > -80000 && yh < 80000, "wave %u: shaped sample out of range", WAVES[w]);
+            dl += (int64_t)(yl - yc) * (yl - yc);
+            dh += (int64_t)(yh - yc) * (yh - yc);
+            d_lh += (int64_t)(yl - yh) * (yl - yh);
+        }
+        CHECK(dl > 1000000 && dh > 1000000 && d_lh > 1000000, "wave %u: WIDTH did not shape both sides", WAVES[w]);
+    }
+    /* DIODE 18 dB ladder: bounded on hot resonant input and settles to silence below self-oscillation */
+    {
+        lad_coef_t lc;
+        lad_state_t ls = {{0}};
+        int32_t y = 0, cut8 = (int32_t)lrint(256.0 * 12.0 * log2(200.0 / 8.1758));
+        lad_coef(&lc, cut8, 2500);
+        for (i = 0; i < 44100u * 3u; i++) {
+            int32_t x = i < 22050u ? ((int32_t)(i * 300u % 65536u) - 32768) : 0;
+            y = lad_diode_step(&lc, &ls, x);
+            CHECK(y > -131072 && y < 131072, "DIODE out of bounds: %d", y);
+        }
+        CHECK(y > -5 && y < 5, "DIODE tail did not settle: %d", y);
+    }
+    printf("wave shaping (SAW/SINE/TRI) and DIODE filter: ok\n");
+}
+
 int main(void)
 {
     test_blep();
     test_filters();
     test_sine();
     test_xmod_pitch();
+    test_wave_shape();
     if (fails) { printf("voice: %d FAILED\n", fails); return 1; }
     puts("voice: ok");
     return 0;

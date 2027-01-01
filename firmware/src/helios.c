@@ -616,7 +616,7 @@ static const uint8_t KP[NPG][4] = {
     [PG_ECHO] = {CP_DLY_TIME, CP_DLY_FB, CP_DLY_TONE, CP_DLY_MIX},
     [PG_HALL] = {CP_REV_SIZE, CP_REV_CHAR, NCP, CP_REV_MIX},   /* (the author: the mix is always K4) */
     [PG_MAST] = {KV_MFILT, KV_MDRIVE, KV_MCOMP, KV_MMIX},   /* (the mix: K4, as everywhere) */
-    [PG_AENV] = {CP_AA, CP_AD, CP_AS, CP_AR}, [PG_FENV] = {CP_FA, CP_FD, CP_FS, NCP},   /* (its release: AMP's) */
+    [PG_AENV] = {CP_AA, CP_AD, CP_AS, CP_AR}, [PG_FENV] = {CP_FA, CP_FD, CP_FS, CP_FENV_O2},   /* (release: AMP's; K4: FENV -> OSC2 pitch) */
 #if BOARD_SMK37
     [PG_DEPTH] = {CP_FENV_AMT, CP_KEYTRK, CP_VEL_FLT, CP_VEL_AMP},
 #else                                           /* (the FM-1's keys have no velocity: VEL F and VEL A hidden, the author;
@@ -638,7 +638,7 @@ static const uint8_t KP[NPG][4] = {
     [PG_LIGHTS] = {NCP, NCP, NCP, NCP}, [PG_OUT] = {NCP, NCP, NCP, NCP}, [PG_SCALE] = {NCP, NCP, NCP, NCP}, [PG_NAME] = {NCP, NCP, NCP, NCP},
     [PG_ARP] = {KV_AMODE, KV_ARATE, KV_AOCT, KV_AGATE}, [PG_SEQ] = {KV_STEMPO, KV_SLEN, KV_SGATE, KV_SRATE}};
 static const char *const LFO_TO_NAME[3] = {"PITCH", "CUT", "PWM"};
-static const char *const FTYPE_NAME[3] = {"24 DB", "12 DB", "HP"};
+static const char *const FTYPE_NAME[6] = {"24 DB", "12 DB", "HP", "BP", "NOTCH", "DIODE"};
 /* HOME's quick panel (the author: from HOME, SELECT should bring other knobs under the hands, the sun staying):
  * SELECT turned on HOME steps K1..K4 through these pages' knobs, HOME's own first, round both ways; HOME pressed on HOME
  * goes back to HOME's own; the moons say which. Seven, not every page (the author: thirteen moons were too many); the
@@ -671,9 +671,10 @@ static uint32_t kparam(uint32_t page, uint32_t k)   /* the sound's parameter K k
 }
 static uint32_t cp_max(uint32_t p)              /* a parameter's top: most are 0..127, a choice its count - 1 */
 {
-    return p == CP_O1_WAVE || p == CP_O2_WAVE ? CW_TRI : p == CP_SYNC ? 1u : p == CP_FTYPE ? CF_HP12 : p == CP_LFO_SHAPE ? CL_RND
+    return p == CP_O1_WAVE || p == CP_O2_WAVE ? CW_TRI : p == CP_SYNC ? 1u : p == CP_FTYPE ? CF_DIODE : p == CP_LFO_SHAPE ? CL_RND
          : p == CP_LFO_DEST ? CD_PWM : p == CP_TRM_SHAPE ? CM_SAW : p == CP_PHS_TYPE ? CPT_90 : p == CP_NOISE_TYPE ? CNZ_PINK
-         : p == CP_PHS_SCRIPT || p == CP_ENV_TRIG || p == CP_TRM_HARM || p == CP_CHO_1 || p == CP_CHO_2 || p == CP_CHO_3 || p == CP_CHO_4 ? 1u : 127u;
+         : p == CP_ENV_TRIG ? CT_FILT
+         : p == CP_PHS_SCRIPT || p == CP_TRM_HARM || p == CP_CHO_1 || p == CP_CHO_2 || p == CP_CHO_3 || p == CP_CHO_4 ? 1u : 127u;
 }
 static uint32_t kval(uint32_t page, uint32_t k) /* what K k stands at */
 {
@@ -746,16 +747,28 @@ static uint32_t pre_max(uint32_t q)             /* a stored byte's top (above it
 {
     switch (q) {
     case CP_O1_FOOT: case CP_O2_FOOT: return CFT_4;
-    case CP_FTYPE: return CF_HP12;
+    case CP_FTYPE: return CF_DIODE;
     default: return cp_max(q);
     }
 }
+static uint32_t pre_bipolar_dec(uint32_t b)     /* retired byte -> bipolar 0..127 (64 = OFF); legacy 0..127 and 255 -> 64 */
+{
+    if (b >= 128u && b <= 191u) return b - 128u;
+    if (b >= 192u && b <= 254u) return b - 127u;
+    return 64u;
+}
+static uint8_t pre_bipolar_enc(uint32_t v)
+{
+    if (v == 64u) return 0;
+    return (uint8_t)(v < 64u ? 128u + v : 127u + v);
+}
 static uint32_t pre_val(const pre_t *r, uint32_t q)
 {
-    if (q == CP_SUB || q == CP_FEEDBACK) {  /* old PULL and chorus values 0..127 and blank 255 mean off */
+    if (q == CP_SUB) {                          /* old PULL values 0..127 and blank 255 mean off */
         uint32_t b = r->v[q];
         return b >= 128 && b < 255 ? b - 127 : 0;
     }
+    if (q == CP_FEEDBACK || q == CP_FENV_O2) return pre_bipolar_dec(r->v[q]);
     if (q == CP_GLIDE2) {                       /* (stored + 1: 0, an older preset's, glides OSC2 as OSC1 did) */
         uint32_t b = r->v[q];
         return !b ? pre_val(r, CP_GLIDE) : b <= 128u ? b - 1u : CV_HELIOS.v[q];
@@ -768,7 +781,8 @@ static void pre_store(pre_t *r, const cv_patch_t *c)
     memset(r->v, 0xFF, sizeof r->v);
     memcpy(r->v, c->v, NCP);
     r->v[CP_SUB] = c->v[CP_SUB] ? (uint8_t)(127 + c->v[CP_SUB]) : 0;
-    r->v[CP_FEEDBACK] = c->v[CP_FEEDBACK] ? (uint8_t)(127 + c->v[CP_FEEDBACK]) : 0;
+    r->v[CP_FEEDBACK] = pre_bipolar_enc(c->v[CP_FEEDBACK]);
+    r->v[CP_FENV_O2] = pre_bipolar_enc(c->v[CP_FENV_O2]);
     r->v[CP_GLIDE2] = (uint8_t)(c->v[CP_GLIDE2] + 1u);
     memcpy(r->name, c->name, sizeof c->name);
     if (!r->name[0]) memcpy(r->name, "HeliOS", 7);   /* (a name: an empty one means an empty preset) */
@@ -993,7 +1007,7 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t
         else put(put_u(put(s, v < 64u ? "LP " : "HP "), hz / 1000u), "K");
         return;
     }
-    if (q == KV_MCOMP || q == KV_MDRIVE || q == CP_SUB || q == CP_FEEDBACK) { if (v) put(put_u(s, (v * 100u + 63u) / 127u), "%"); else put(s, "OFF"); return; }
+    if (q == KV_MCOMP || q == KV_MDRIVE || q == CP_SUB) { if (v) put(put_u(s, (v * 100u + 63u) / 127u), "%"); else put(s, "OFF"); return; }
     if (q == KV_MMIX) { put(put_u(s, (v * 100u + 63u) / 127u), "%"); return; }
     if (q == KV_BEND) { put_bend(s, v); return; }
     if (q >= NCP) { *at = 0; return; }
@@ -1012,7 +1026,7 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t
         else put(put_u(s, (hz + 50000u) / 100000u), "K");
         break;
     }
-    case CP_RESO: put(put_u(s, (v * 100u + 63u) / 127u), "%"); break;
+    case CP_RESO: case CP_DLY_FB: put(put_u(s, (v * 100u + 63u) / 127u), "%"); break;
     case CP_DLY_TIME:                           /* ms; from a second on, seconds and hundredths: "1.25S" */
         ms = fx_dly_samples(v) * 10u / 441u;
         if (ms < 1000u) { put(put_u(s, ms), "MS"); break; }
@@ -1038,7 +1052,23 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t
     case CP_CHO_1: case CP_CHO_2: case CP_CHO_3: case CP_CHO_4: case CP_TRM_HARM: put(s, cp_on(v) ? "ON" : "OFF"); break;
     case CP_PHS_TYPE: put(s, v == CPT_45 ? "45" : "90"); break;
     case CP_PHS_SCRIPT: put(s, v ? "ON" : "OFF"); break;
-    case CP_ENV_TRIG: put(s, v ? "MULTI" : "LEGATO"); break;
+    case CP_FEEDBACK:
+        if (v == 64u) put(s, "OFF");
+        else {
+            int32_t p = ((int32_t)v - 64) * 100 / (v > 64u ? 63 : 64);
+            if (!p) p = v > 64u ? 1 : -1;
+            put(put_i(s, p), "%");
+        }
+        break;
+    case CP_FENV_O2:
+        if (v == 64u) put(s, "OFF");
+        else {
+            int32_t st = ((int32_t)v - 64) * 24 / (v > 64u ? 63 : 64);
+            if (!st) st = v > 64u ? 1 : -1;
+            put(put_i(s, st), " ST");
+        }
+        break;
+    case CP_ENV_TRIG: put(s, v == CT_MULTI ? "MULTI" : v == CT_FILT ? "FILT" : "LEGATO"); break;
     case CP_ROT_SPEED: put_hz(s, (uint32_t)(((uint64_t)rot_hinc(v) * 4410000u) >> 32)); break;   /* (the horn's) */
     case CP_ROT_DRIVE: put(put_u(s, (v * 100u + 63u) / 127u), "%"); break;
     case CP_ROT_BAL: if (v == 64u) put(s, "EVEN"); else put_u(put(s, v > 64u ? "HORN+" : "DRUM+"), v > 64u ? v - 64u : 64u - v); break;
@@ -1049,7 +1079,7 @@ static void kval_text(char *s, uint32_t page, uint32_t k, uint32_t *at, uint32_t
     case CP_O1_WAVE: case CP_O2_WAVE: put(s, WAVE[v]); break;
     case CP_O1_PW: put_u(s, (2u * v + 1u) * 100u / 256u); break;   /* the duty, % */
     case CP_SYNC: put(s, v ? "ON" : "OFF"); break;
-    case CP_FTYPE: put(s, FTYPE_NAME[v % 3u]); break;   /* (the slope: two poles or four; or the high-pass) */
+    case CP_FTYPE: put(s, FTYPE_NAME[v <= CF_DIODE ? v : 0u]); break;   /* (filter slope / character) */
     case CP_BIAS: put(put_u(s, (v * 100u + 63u) / 127u), "%"); break;
     case CP_FFM: if (v) put(put_u(s, (v * 100u + 63u) / 127u), "%"); else put(s, "OFF"); break;
     case CP_DRIVE: {                            /* (the gain: X1.0 .. X16, a tenth below X10) */
@@ -1227,7 +1257,7 @@ static void stage_echo(void)
 {
     const uint8_t *pv = cv_live.v;
     uint32_t a, i, nb, t_ms = fx_dly_samples(pv[CP_DLY_TIME]) * 10u / 441u, on = pv[CP_DLY_MIX] || cv_fx_throw;
-    int32_t fb = cv_fx_throw ? throw_fb_q15(cv_throw_fb) : pv[CP_DLY_FB] * 250, amp = 32767, amps[NBEAD], x, y, len;
+    int32_t fb = cv_fx_throw ? throw_fb_q15(cv_throw_fb) : fx_dly_fb_q15(pv[CP_DLY_FB]), amp = 32767, amps[NBEAD], x, y, len;
     int32_t lvl = clampi(cv_ui_level / 1000, 0, 16);
     uint16_t tc = mix565(C_BRONZE, C_GOLD, 6u + pv[CP_DLY_TONE] * 10u / 127u);
     echo_sample();
@@ -1380,7 +1410,8 @@ static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_
     int32_t left = (240 - widths[0] - widths[1] - widths[2] - widths[3]) / 2;
     int32_t sustain = (int32_t)s * 32767 / 127;
     int32_t base = filter ? 121 : 146, reach = filter ? amount * 24 : 92 * 64;
-    int32_t prev_y = base, prev_shape = 74, live_x = 0, live_y = 0;
+    int32_t prev_y = base, prev_shape = 74, prev_o2 = base, live_x = 0, live_y = 0;
+    int32_t o2_amt = filter ? (int32_t)cv_live.v[CP_FENV_O2] - 64 : 0;
     uint32_t live_stage = e->stage;
     int32_t live_level = e->level >> 9;
     uint16_t hatch = mix565(C_GROUND, C_GOLD, 5u);
@@ -1388,6 +1419,10 @@ static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_
     if (filter) {
         const char *polarity = amount > 0 ? "+" : amount < 0 ? "-" : "0";
         cv_text(G_X0, 23, &FONT_S, "ENV SHAPE", C_SAND);
+        if (o2_amt) {
+            const char *op = o2_amt > 0 ? "O2+" : "O2-";
+            cv_text(G_X0 + G_W - text_w(&FONT_S, op), 23, &FONT_S, op, C_SAND);
+        }
         cv_text(G_X0, 77, &FONT_S, "CUTOFF MOD", C_SAND);
         cv_text(G_X0 + G_W - 8, 77, &FONT_S, polarity, C_GILT);
         cv_rect(G_X0, 74, G_W, 1, C_BRONZE);
@@ -1416,6 +1451,11 @@ static void stage_env(uint32_t a, uint32_t d, uint32_t s, uint32_t r, const env_
                 int32_t shape = 74 - level * 30 / 32767;
                 cv_line(prev_x, prev_shape, x, shape, C_SAND);
                 prev_shape = shape;
+                if (o2_amt) {
+                    int32_t yo2 = base - level * (o2_amt * 24) / (32767 * 64);
+                    if (offset || phase) cv_line(prev_x, prev_o2, x, yo2, C_SAND);
+                    prev_o2 = yo2;
+                }
             }
             g_line(prev_x, prev_y, x, y, C_GOLD);
             prev_y = y;
@@ -2034,7 +2074,7 @@ static void stage_osc(void)
         for (x = 0; x <= width; x++) {
             uint32_t ph = (uint32_t)x * step[o] + off[o];
             if (o && sync_ratio) ph = (uint32_t)(((uint64_t)((uint32_t)x * step[0] + off[0]) * sync_ratio) >> 8);
-            int32_t y = wave ? mid - osc_naive(ph, pw[o], wave) * 21 / div : mid;
+            int32_t y = wave ? clampi(mid - osc_naive(ph, pw[o], wave) * 21 / div, mid - 23, mid + 23) : mid;
             if (!(x & 1) && y < mid) cv_rect(x0 + x, y, 1, mid - y, fill);
             if (x) g_line(x0 + x - 1, last, x0 + x, y, line);
             last = y;
@@ -2058,10 +2098,12 @@ static void well_xy(int32_t sub, int32_t beat, uint32_t t, int32_t x, int32_t z,
 }
 static void stage_subfb(void)
 {
-    int32_t sub = cv_live.v[CP_SUB] ? cv_live.v[CP_SUB] + 4 : 0, fb = cv_live.v[CP_FEEDBACK], live = !cv_quiet(), osc1 = cv_live.v[CP_O1_WAVE] != CW_OFF;
+    int32_t sub = cv_live.v[CP_SUB] ? cv_live.v[CP_SUB] + 4 : 0, fb = (int32_t)cv_live.v[CP_FEEDBACK] - 64;
+    int32_t afb = fb < 0 ? -fb : fb, live = !cv_quiet(), osc1 = cv_live.v[CP_O1_WAVE] != CW_OFF;
     uint32_t t = fm1_ms * 858993u, i, pass;
     int32_t beat = live ? sn(t * 2u, 9) : sn(t, 4), a, b, k, x0 = 0, y0 = 0, x, y, cx, cy;
-    int32_t arms = fb ? 2 + fb / 32 : 0, reach = 26 + fb * 62 / 127;
+    int32_t arms = afb ? 2 + afb / 16 : 0, reach = 26 + afb * 62 / 64;
+    uint16_t arm_hi = fb < 0 ? C_SAND : C_GOLD;
     for (i = 0; i < 40; i++) {
         uint32_t h = hash32(i + 9);
         cv_pset((int32_t)(h % 240u), 20 + (int32_t)((h >> 8) % 22u), h >> 30 ? C_BRONZE : C_SAND);
@@ -2081,33 +2123,42 @@ static void stage_subfb(void)
         for (k = 0; k < arms; k++)
             for (i = 0; i <= 72; i++) {
                 int32_t r = 13 + (reach - 13) * (int32_t)i / 72, z;
-                uint32_t an = (uint32_t)k * (0xFFFFFFFFu / (uint32_t)arms) - i * (32000000u + (uint32_t)fb * 200000u) + t * 2u;
+                uint32_t twist = i * (32000000u + (uint32_t)afb * 400000u);
+                uint32_t an = (uint32_t)k * (0xFFFFFFFFu / (uint32_t)arms) + (fb < 0 ? twist - t * 2u : t * 2u - twist);
                 z = sn(an, r);
                 well_xy(sub, beat, t, cs(an, r), z, &x, &y);
                 y -= 5;
                 if (i && (z >= 0) == (int32_t)pass) {
-                    uint16_t c = live && (i + (t >> 25) + (uint32_t)k * 9u) % 24u < 6u ? C_GILT : mix565(C_BRONZE, C_GOLD, 16u - 14u * i / 72u);
+                    uint16_t c = live && (i + (t >> 25) + (uint32_t)k * 9u) % 24u < 6u ? C_GILT : mix565(C_BRONZE, arm_hi, 16u - 14u * i / 72u);
                     cv_line(x0, y0, x, y, c);
                     if (i < 48) cv_line(x0, y0 + 1, x, y + 1, c);
                 }
                 x0 = x; y0 = y;
             }
         if (!pass) {
-            for (i = 0; i < 24 && fb; i++) {
+            for (i = 0; i < 24 && afb; i++) {
                 uint32_t an = i * 178956970u;
-                int32_t l = 14 + fb * 7 / 127 + (int32_t)(hash32(i + (live ? fm1_ms / 100u : 0u)) & 3u);
-                cv_line(cx + cs(an, 11), cy + sn(an, 11), cx + cs(an, l), cy + sn(an, l), C_GOLD);
+                int32_t l = 14 + afb * 7 / 64 + (int32_t)(hash32(i + (live ? fm1_ms / 100u : 0u)) & 3u);
+                cv_line(cx + cs(an, 11), cy + sn(an, 11), cx + cs(an, l), cy + sn(an, l), arm_hi);
             }
             disc(cx, cy, 11, C_GILT, C_GOLD);
         }
     }
-    {                                           /* TRIG: the keys' two ticks, the envelope over them */
+    {                                           /* TRIG: the keys' two ticks, the envelope(s) over them */
         static const uint8_t H[10] = {0, 16, 12, 9, 8, 7, 7, 7, 7, 7};   /* (an attack and its decay, a point every 2 px) */
-        uint32_t multi = cv_live.v[CP_ENV_TRIG];
+        uint32_t trig = cv_live.v[CP_ENV_TRIG];
         cv_rect(182, 22, 46, 26, C_GROUND);
+        if (trig == CT_FILT) {                  /* FILT: steady amp (bronze) under a double-attack filter curve (gold) */
+            for (i = 0; i < 20; i++) {
+                x = 186 + 2 * (int32_t)i;
+                y = 41 - (i < 10 ? H[i] / 2 : 3);
+                if (i) cv_line(x0, y0, x, y, C_BRONZE);
+                x0 = x; y0 = y;
+            }
+        }
         for (i = 0; i < 20; i++) {
             x = 186 + 2 * (int32_t)i;
-            y = 41 - (i < 10 ? H[i] : multi && i > 10 ? H[i - 10] : 7);
+            y = 41 - (i < 10 ? H[i] : trig && i > 10 ? H[i - 10] : 7);
             if (i) cv_line(x0, y0, x, y, live ? C_GILT : C_GOLD);
             x0 = x; y0 = y;
         }
@@ -2159,15 +2210,19 @@ static void stage_harm(void)
     }
 }
 /* CHARACTER: the four controls in reading order, each with its own label. */
-static int32_t ftype_db(uint32_t t, int32_t d)  /* a filter type's slope d px from the cutoff, dB (10 px an octave) */
+static int32_t ftype_db(uint32_t t, int32_t d, int32_t pk)   /* a filter type's response d px from cutoff, dB (10 px an octave) */
 {
-    if (t == CF_HP12) return d < 0 ? 12 * d / 10 : 0;
-    return d > 0 ? -(t == CF_LP12 ? 12 : 24) * d / 10 : 0;
+    int32_t ad = d < 0 ? -d : d;
+    if (t == CF_HP12) return (d < 0 ? 12 * d / 10 : 0) + pk * 100 / (100 + d * d);
+    if (t == CF_BP12) return -12 * ad / 10 + pk * 100 / (100 + d * d);
+    if (t == CF_NOTCH) return -(20 - pk / 2) * 80 / (80 + d * d);
+    if (t == CF_DIODE) return (d > 0 ? -18 * d / 10 : 0) + (pk + 5) * 100 / (80 + d * d);
+    return (d > 0 ? -(t == CF_LP12 ? 12 : 24) * d / 10 : 0) + pk * 100 / (100 + d * d);
 }
 static void stage_char(void)
 {
     const uint8_t *pv = cv_live.v;
-    uint32_t type = pv[CP_FTYPE], t = fm1_ms * 4294967u, i;
+    uint32_t type = pv[CP_FTYPE] <= CF_DIODE ? pv[CP_FTYPE] : 0u, t = fm1_ms * 4294967u, i;
     int32_t pk = pv[CP_RESO] * 14 / 127, co = ((int32_t)pv[CP_CUTOFF] - 64) * 28 / 64;
     int32_t ad = (int32_t)pv[CP_O2_FINE] - 64, vint = pv[CP_VINTAGE];
     int32_t xq = pv[CP_XMOD] * pv[CP_XMOD] >> 7, x, y, px = 0, py = 0, k;
@@ -2178,7 +2233,7 @@ static void stage_char(void)
     edit_label(60, 87, "VINTAGE", C_SAND);
     edit_label(180, 87, cents, C_SAND);
     for (x = 16; x <= 104; x++) {
-        int32_t d = x - 60 - co, db = ftype_db(type, d) + pk * 100 / (100 + d * d);
+        int32_t d = x - 60 - co, db = ftype_db(type, d, pk);
         y = clampi(53 - db, 35, 77);
         if (!(x % 3)) cv_rect(x, y, 1, 80 - y, C_HATCH);
         if (x > 16) g_line(x - 1, py, x, y, C_GOLD);
@@ -2606,7 +2661,7 @@ static void draw_strip(uint32_t page, uint32_t browse, uint32_t cpu_show)
 {
     static const char *const LAB[NPG][4] = {   /* (whole words, the author: a column is 58 px, 7 letters) */
         {"CUTOFF", "RESO", "ENV AMT", "PITCH"}, {"CHANNEL", "SYNC", "TEMPO", ""}, {"TIME", "REPEATS", "TONE", "MIX"},
-        {"SIZE", "AIR", "", "MIX"}, {"FILTER", "DRIVE", "COMP", "MIX"}, {"ATK", "DEC", "SUS", "REL"}, {"ATK", "DEC", "SUS", ""},
+        {"SIZE", "AIR", "", "MIX"}, {"FILTER", "DRIVE", "COMP", "MIX"}, {"ATK", "DEC", "SUS", "REL"}, {"ATK", "DEC", "SUS", "OSC2"},
         {"ENV AMT", "KEY TRK", BOARD_SMK37 ? "VEL CUT" : "", BOARD_SMK37 ? "VEL AMP" : ""},
         {"RATE", "SHAPE", "TARGET", "DEPTH"}, {"MODE 1", "MODE 2", "MODE 3", "MODE 4"},
         {"RATE", "TYPE", "SCRIPT", "AMOUNT"},
@@ -2646,12 +2701,12 @@ static void draw_strip(uint32_t page, uint32_t browse, uint32_t cpu_show)
         uint32_t thr = page == PG_HOME && k >= 2u && (cv_fx_throw || cv_trm_throw);   /* (REC held: its two, gilt) */
         uint32_t q = page == PG_NAME ? NCP : kparam(page, k);
         const char *lab = !thr ? LAB[kpage(page)][k] : cv_fx_throw ? (k == 2u ? "REPEATS" : "TIME") : (k == 2u ? "DEPTH" : "RATE");
-        uint32_t off = page != PG_NAME && KP[kpage(page)][k] == KV_PW   /* (WIDTH with no pulse to widen: dim) */
-                       && !((cv_live.v[CP_O1_WAVE] | cv_live.v[CP_O2_WAVE]) & OSC_PLS);
+        uint32_t off = page != PG_NAME && KP[kpage(page)][k] == KV_PW   /* (WIDTH/shape: dim only when both oscillators are off) */
+                       && !cv_live.v[CP_O1_WAVE] && !cv_live.v[CP_O2_WAVE];
         if (!lab[0]) continue;                  /* (a knob with nothing on this page) */
         cv_text(cx - text_w(&FONT_S, lab) / 2, 1, &FONT_S, lab, thr ? C_GILT : off ? C_BRONZE : C_SAND);
         if (top[k] && top[k] <= 11u) cells_draw(x + 1, 52, 36, 12, at[k], top[k] + 1u);   /* (a choice: its cells) */
-        else knob_draw(cx, 36, 15, at[k], top[k], q == CP_O2_FINE || q == CP_FENV_AMT || q == KV_BEND || q == CP_ROT_BAL, off);   /* (these
+        else knob_draw(cx, 36, 15, at[k], top[k], q == CP_O2_FINE || q == CP_FENV_AMT || q == KV_BEND || q == CP_ROT_BAL || q == CP_FEEDBACK || q == CP_FENV_O2, off);   /* (these
                                                  * either side of the middle) */
         cv_text(cx - text_w(&FONT_S, v[k]) / 2, 55, &FONT_S, v[k], off ? C_BRONZE : C_GILT);
     }

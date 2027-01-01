@@ -38,8 +38,9 @@ P = {
     "FILTER ATTACK": (ENV, 2, 1, 0, [(HOME, 0, 3, 110)]),   # (the filter's envelope as far as ENV AMT lets it go)
     "FILTER DECAY": (ENV, 2, 2, 0, [(ENV, 2, 3, 0)]),
     "FILTER SUSTAIN": (ENV, 2, 3, 0, []),
+    "FENV > OSC2": (ENV, 2, 4, 0, []),
     "KEY TRK": (ENV, 3, 2, 0, []),
-    "FILTER": (EDIT, 2, 1, 3, []),
+    "FILTER": (EDIT, 2, 1, 6, []),
     "X-MOD": (EDIT, 2, 2, 0, []),
     "VINTAGE": (EDIT, 2, 3, 0, []),
     "DETUNE": (EDIT, 2, 4, 0, []),
@@ -85,6 +86,7 @@ P = {
     "NOISE COLOR": (EDIT, 3, 3, 2, [(EDIT, 3, 4, 64)]),   # (heard as far as the noise's level lets it be)
     "NOISE": (EDIT, 3, 4, 0, []),
     "SUB LEVEL": (EDIT, 5, 1, 0, [(EDIT, 1, 4, 0)]),
+    "FEEDBACK": (EDIT, 5, 2, 0, [(EDIT, 4, 1, 64)]),
     "DRIVE": (EDIT, 4, 1, 0, []),
     "BIAS": (EDIT, 4, 2, 0, [(EDIT, 4, 1, 64)]),   # (the tilt shows through a curve that bends)
     "SYNC": (EDIT, 4, 3, 2, []),   # (OSC2 restarting on OSC1's cycle: HeliOS's 16' pulse at 8')

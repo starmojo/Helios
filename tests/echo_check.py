@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Helios's echo (firmware/src/helios_fx.h) on the host: runs tests/scripts/echo.txt (the voice alone, one short C4
 into the echo at FEEDBACK 100, MIX 100) and checks its repeats, one echo time apart:
-  - they are mono: the left and the right sample for sample the same (the author plays Helios into one input);
+  - in STEREO output they are stereo dual-tap (both channels carry every repeat at similar level, slightly offset);
   - each is quieter, darker (less of its energy in the treble) and thinner (less of it in the bass, the loop's
     high-pass) than the one before; once the loop's band has shaped the repeats (the chip's low-pass, darker with a
     longer time, gets there in a few passes, as a BBD's echo does), a repeat may keep the treble share of the one
@@ -58,14 +58,17 @@ def main():
     for k in range(1, 7):
         a, b = HIT + k * T - T // 8, HIT + (k + 1) * T - T // 8
         l, r = left[a:b], right[a:b]
-        reps.append((l == r, 10 * math.log10(energy(l) / len(l) / 32767 ** 2), share_hi(l), share_lo(l)))
-    for k, (mono, db, hi, lo) in enumerate(reps, 1):
-        ok = mono
+        dbl = 10 * math.log10(energy(l) / len(l) / 32767 ** 2)
+        dbr = 10 * math.log10(energy(r) / len(r) / 32767 ** 2)
+        stereo = (l != r) and abs(dbl - dbr) < 3.0
+        reps.append((stereo, dbl, share_hi(l), share_lo(l)))
+    for k, (stereo, db, hi, lo) in enumerate(reps, 1):
+        ok = stereo
         if k > 1:
             p = reps[k - 2]
             ok = ok and db < p[1] and hi <= p[2] * 1.02 and hi < reps[0][2] and lo < p[3]
         fail |= not ok
-        print(f"repeat {k} {'mono' if mono else 'L != R'}: {db:6.1f} dBFS, treble {hi:.4f}, bass {lo:.4f} {'ok' if ok else 'FAIL'}")
+        print(f"repeat {k} {'stereo' if stereo else 'not-stereo'}: {db:6.1f} dBFS, treble {hi:.4f}, bass {lo:.4f} {'ok' if ok else 'FAIL'}")
     dry = left[HIT - T // 8:HIT + T - T // 8]
     ok = reps[0][2] < share_hi(dry)
     fail |= not ok

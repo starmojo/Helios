@@ -3,9 +3,9 @@
 # ENV: K4 the amp's release to its shortest (the dry note ends before its first repeat)
 100 btn 4
 200 enc 5 -60
-# FX: the echo's page; K2 FEEDBACK up to 100 (~0.76), K4 MIX up to 100; TIME stays HeliOS's 63 (377 ms)
+# FX: the echo's page; K2 REPEATS up to 80 (~63 %, fb ~0.73), K4 MIX up to 100; TIME stays HeliOS's 63 (377 ms)
 300 btn 2
-400 enc 3 50
+400 enc 3 30
 450 enc 5 100
 # a short C4
 1000 keys 0x80

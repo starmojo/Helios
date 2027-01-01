@@ -6,8 +6,14 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
-## Unreleased
+## Helios 1.6 – 2027-01-01
 
+- WIDTH on OSCILLATORS now shapes every wave around its 50 % centre (pure classic waves at 64): double-saw (+) and hollow saw-pulse morph (−) on SAW with 8-tap BLEP, smooth symmetric/asymmetric sine wavefolder on TRI, and zero-DC phase distortion on SINE; LFO → PWM modulates WIDTH on every active wave.
+- CHARACTER's FILTER adds BP (12 dB band-pass), NOTCH (12 dB SVF notch) and DIODE (18 dB three-pole asymmetric diode-feedback ladder), and the 24 dB ladder gains gentle per-stage asymmetric transistor saturation on hot driven and resonant peaks.
+- FILTER ENVELOPE adds K4 OSC2: bipolar filter envelope modulation (±24 semitones) to OSC2 pitch for sync sweeps and FM attacks.
+- FEEDBACK on SUB FEEDBACK is now bipolar around 64 (OFF): positive thickens and boosts sub-harmonics, negative inverts phase for brighter attacks and glassy edge.
+- TRIG on SUB FEEDBACK adds FILT (filter-only retrigger on joining keys, keeping a held bass steady), and paraphonic note assignment adopts the Erebus third-key rule (OSC2 follows the latest held note above OSC1).
+- ECHO adds dual-tap stereo spread with opposite-phase wow/flutter in STEREO output (collapsing cleanly to mono in MONO), REPEATS (shown in %) now crosses into tape/BBD self-oscillation from about 80 %, and HALL FREEZE adds lossless post-tank tap motion plus an octave-up shimmer controlled by AIR.
 - A film of Helios played live, two minutes, for the Firmware Hub's card: a drone in C Phrygian, a heavy riff, DELAY THROW and FREEZE, then a dance through its pages. The whole FM-1 stays in the picture, its screen beside it. `node tools/make_video.mjs` renders it from the firmware in the emulator.
 
 ## Helios 1.5 – 2026-12-25

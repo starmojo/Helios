@@ -74,6 +74,9 @@ static uint32_t hl_frozen;
 static uint32_t hl_cap;                         /* frames of the capture left */
 static int32_t hl_fz;                           /* the freeze's wet floor now, 0 .. HL_FZ_TOP (Q2 of the mix) */
 static int32_t hl_e1, hl_e2;                    /* the sways now (1/256 samples): a line to the block end's */
+static int32_t hl_fe1, hl_fe2, hl_dfe1, hl_dfe2;/* post-tank output tap sway during FREEZE (lossless tank) */
+static uint32_t hl_sp;                          /* FREEZE octave-up shimmer grain phase (0..1023) */
+static int32_t hl_shl, hl_shr, hl_shim;         /* FREEZE shimmer low-pass states and blend (Q12, from AIR) */
 static volatile uint32_t cv_ui_hall;            /* (ISR -> screen) the hall's level this block, peak */
 
 static inline int32_t tz(int32_t m, uint32_t sh) { return (m + ((m >> 31) & ((1 << sh) - 1))) >> sh; }   /* towards 0 */
@@ -112,7 +115,9 @@ static void hl_init(void)                       /* the lines laid out, all silen
         o += HV_LEN[k];
     }
     for (k = 0; k < HV_MEM; k++) hv_mem[k] = 0;
-    hv_bw = hv_lpl = hv_lpr = hl_hp = 0;
+    hv_bw = hv_lpl = hv_lpr = hl_hp = hl_shl = hl_shr = 0;
+    hl_fe1 = hl_fe2 = hl_dfe1 = hl_dfe2 = hl_shim = 0;
+    hl_sp = 0;
     memset(hl_xh, 0, sizeof hl_xh);
     memset(hl_wh, 0, sizeof hl_wh);
 }
@@ -168,13 +173,34 @@ static void hl_step(int32_t x, int32_t kd, int32_t kb, int32_t e1, int32_t e2, i
     hv_lpr = lp1(hv_lpr, hv_end(&L[HV_D3]), kd);
     b = hv_ap(&L[HV_AP4], rz(hv_lpr * dec, 15), 16384, hv_end(&L[HV_AP4]));
     line_write(&L[HV_D4], b);
-    /* the paper's output taps, x 0.81 */
-    a = line_read(&L[HV_D3], HV_L(266u)) + line_read(&L[HV_D3], HV_L(2974u)) - line_read(&L[HV_AP4], HV_L(1913u))
-      + line_read(&L[HV_D4], HV_L(1996u)) - line_read(&L[HV_D1], HV_L(1990u)) - line_read(&L[HV_AP2], HV_L(187u))
-      - line_read(&L[HV_D2], HV_L(1066u));
-    b = line_read(&L[HV_D1], HV_L(353u)) + line_read(&L[HV_D1], HV_L(3627u)) - line_read(&L[HV_AP2], HV_L(1228u))
-      + line_read(&L[HV_D2], HV_L(2673u)) - line_read(&L[HV_D3], HV_L(2111u)) - line_read(&L[HV_AP4], HV_L(335u))
-      - line_read(&L[HV_D4], HV_L(121u));
+    /* the paper's output taps, x 0.81 (during FREEZE, post-tank tap sway + optional octave-up shimmer by AIR keep
+     * the pad alive and crystalline while the tank loop itself remains 100 % lossless) */
+    if (hl_frozen) {
+        a = hv_sway(&L[HV_D3], HV_L(266u) + HV_EXC, hl_fe1) + line_read(&L[HV_D3], HV_L(2974u)) - line_read(&L[HV_AP4], HV_L(1913u))
+          + hv_sway(&L[HV_D4], HV_L(1996u) + HV_EXC, -hl_fe2) - line_read(&L[HV_D1], HV_L(1990u)) - line_read(&L[HV_AP2], HV_L(187u))
+          - line_read(&L[HV_D2], HV_L(1066u));
+        b = hv_sway(&L[HV_D1], HV_L(353u) + HV_EXC, hl_fe2) + line_read(&L[HV_D1], HV_L(3627u)) - line_read(&L[HV_AP2], HV_L(1228u))
+          + hv_sway(&L[HV_D2], HV_L(2673u) + HV_EXC, -hl_fe1) - line_read(&L[HV_D3], HV_L(2111u)) - line_read(&L[HV_AP4], HV_L(335u))
+          - line_read(&L[HV_D4], HV_L(121u));
+        if (hl_shim) {
+            uint32_t p1 = hl_sp & 1023u, p2 = (hl_sp + 512u) & 1023u;
+            int32_t w1 = (int32_t)(p1 < 512u ? p1 : 1023u - p1), w2 = 511 - w1;
+            int32_t sl = (line_read(&L[HV_D1], 1200u - p1) * w1 + line_read(&L[HV_D1], 1200u - p2) * w2) >> 9;
+            int32_t sr = (line_read(&L[HV_D3], 1200u - p1) * w1 + line_read(&L[HV_D3], 1200u - p2) * w2) >> 9;
+            hl_sp++;
+            hl_shl = lp1(hl_shl, sl, 9500);     /* silky ~5 kHz LP on the +1 octave shimmer */
+            hl_shr = lp1(hl_shr, sr, 9500);
+            a += tz(hl_shl * hl_shim, 12u);
+            b += tz(hl_shr * hl_shim, 12u);
+        }
+    } else {
+        a = line_read(&L[HV_D3], HV_L(266u)) + line_read(&L[HV_D3], HV_L(2974u)) - line_read(&L[HV_AP4], HV_L(1913u))
+          + line_read(&L[HV_D4], HV_L(1996u)) - line_read(&L[HV_D1], HV_L(1990u)) - line_read(&L[HV_AP2], HV_L(187u))
+          - line_read(&L[HV_D2], HV_L(1066u));
+        b = line_read(&L[HV_D1], HV_L(353u)) + line_read(&L[HV_D1], HV_L(3627u)) - line_read(&L[HV_AP2], HV_L(1228u))
+          + line_read(&L[HV_D2], HV_L(2673u)) - line_read(&L[HV_D3], HV_L(2111u)) - line_read(&L[HV_AP4], HV_L(335u))
+          - line_read(&L[HV_D4], HV_L(121u));
+    }
     *ol = tz(a * 13, 4);
     *or_ = tz(b * 13, 4);
 }
@@ -205,6 +231,7 @@ static void hl_tank(uint32_t n)                 /* (the job) the tank over hl_se
             for (k = 0; k < 5u; k++)            /* (the input within +-32767, fx_hall: the sum under 2^31) */
                 acc += HL_HB[k] * (x[(c - 2u * k - 1u) & 31u] + x[(c + 2u * k + 1u) & 31u]);
             hl_e1 += hl_de1, hl_e2 += hl_de2;
+            hl_fe1 += hl_dfe1, hl_fe2 += hl_dfe2;
             hl_step(tz(acc, 15u), hl_kd, hl_kb, hl_e1, hl_e2, &wl, &wr);
             hl_wi++;
             hl[hl_wi & 15u] = clampi(wl, -65535, 65535);   /* (a tank's peak is a sixth of that: the sums under 2^31) */
@@ -246,15 +273,23 @@ static void fx_hall(int32_t *out, uint32_t n)
     {   /* the sways: 0.61 Hz and 0.83 Hz, a 0.23 Hz wander under both; their sines once a block, a line between (the
          * steps' sines were a tenth of the hall's time); for the job's next run */
         int32_t s3, ns = n > 1u ? (int32_t)(n >> 1) : 1, exc = (int32_t)pv[CP_REV_CHAR] * (int32_t)(HV_EXC * 256u) / 127;
+        int32_t t1, t2;
         hv_ph1 += 118887u * (n >> 1), hv_ph2 += 161674u * (n >> 1), hv_ph3 += 44800u * (n >> 1);
         s3 = sine(hv_ph3);
-        hl_de1 = ((((sine(hv_ph1) * 3 + s3) >> 2) * exc >> 15) - hl_e1) / ns;
-        hl_de2 = ((((sine(hv_ph2) * 3 - s3) >> 2) * exc >> 15) - hl_e2) / ns;
+        t1 = ((sine(hv_ph1) * 3 + s3) >> 2) * exc >> 15;
+        t2 = ((sine(hv_ph2) * 3 - s3) >> 2) * exc >> 15;
+        hl_de1 = (t1 - hl_e1) / ns;
+        hl_de2 = (t2 - hl_e2) / ns;
+        hl_dfe1 = (t1 - hl_fe1) / ns;
+        hl_dfe2 = (t2 - hl_fe2) / ns;
         if (hl_frozen) {
-            /* Stop the sway at whole samples to avoid interpolation loss on every lap. */
+            /* Stop the tank sway at whole samples to avoid interpolation loss; keep output tap sway + AIR shimmer alive. */
             hl_e1 = (hl_e1 + 128) & ~255;
             hl_e2 = (hl_e2 + 128) & ~255;
             hl_de1 = hl_de2 = 0;
+            hl_shim = (int32_t)pv[CP_REV_CHAR] * 1400 / 127;   /* up to ~0.34x octave-up shimmer on the frozen pad */
+        } else {
+            hl_shim = 0;
         }
         hl_kd = 2600 + (int32_t)pv[CP_REV_CHAR] * 108;
         hl_kb = HV_BW0 + (int32_t)pv[CP_REV_CHAR] * (HV_BW1 - HV_BW0) / 127;
@@ -295,7 +330,7 @@ static void fx_hall(int32_t *out, uint32_t n)
         /* The job has finished and no more input is queued. Clear the tank in bounded slices. */
         hl_clear = HV_MEM;
         hl_active = hl_odd = hl_sn = 0;
-        hv_bw = hv_lpl = hv_lpr = hl_hp = 0;
+        hv_bw = hv_lpl = hv_lpr = hl_hp = hl_shl = hl_shr = 0;
         memset(hl_xh, 0, sizeof hl_xh);
         memset(hl_wh, 0, sizeof hl_wh);
         pk = 0;

@@ -33,8 +33,7 @@
  * starts from rest. */
 #pragma once
 
-static volatile uint32_t cv_mono;              /* (main loop) GLOBAL's OUTPUT is MONO: the rotary's mics together; the
-                                                 * output stage sums the sides */
+/* (cv_mono is declared in helios_voice.h so both fx_echo and fx_rot see GLOBAL's OUTPUT mode) */
 
 #define CHO_N 1024u                             /* the chorus's line: 23 ms (its taps reach 12 ms) */
 #define PH_ST 4u                                /* all-pass stages a side at most: two notches */

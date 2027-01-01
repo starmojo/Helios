@@ -54,10 +54,10 @@ enum {
                                                  * CP_CHO_1..4); the phaser (helios_mod.h) */
     CP_CHO_3,
     CP_TRM_RATE, CP_TRM_DEPTH, CP_TRM_SHAPE, CP_TRM_HARM,   /* the tremolo (helios_mod.h); HARM: SPREAD's byte, 1 on */
-    CP_OLD_ROT_SPREAD, CP_PHS_SCRIPT, CP_ENV_TRIG,   /* (the chorus's and phaser's MIX's bytes the rotary's;
-                                                 * PHS_AMT: AMOUNT, the wet and the sweep together; SCRIPT: COLOR's
-                                                 * byte, no feedback when on; ENV_TRIG: the rotary's REFLECT's
-                                                 * byte, MULTI at 1 only) */
+    CP_FENV_O2, CP_PHS_SCRIPT, CP_ENV_TRIG,     /* (the rotary's SPREAD byte -> FENV -> OSC2 pitch, stored bipolar
+                                                 * above 127; PHS_AMT: AMOUNT, the wet and the sweep together; SCRIPT:
+                                                 * COLOR's byte, no feedback when on; ENV_TRIG: LEGATO 0, MULTI 1,
+                                                 * FILT 2) */
     CP_BIAS, CP_CHO_2,                          /* the drive stage's asymmetry */
     CP_PHS_TYPE,                                /* the phaser's stages: 45 (two) or 90 (four) */
     CP_ROT_SPEED, CP_ROT_AMT,                   /* the rotary (helios_mod.h): its speed (0.5 .. 8 Hz), AMOUNT; */
@@ -68,7 +68,8 @@ enum {
     NCP
 };
 enum { CW_OFF, CW_SAW, CW_PLS, CW_BOTH, CW_SINE = OSC_SINE, CW_TRI = OSC_TRI };      /* waves: the bits are OSC_SAW / OSC_PLS (helios_dsp.h) */
-enum { CF_LP24, CF_LP12, CF_HP12 };            /* the filter: the ladder, the SVF's low-pass, its high-pass */
+enum { CF_LP24, CF_LP12, CF_HP12, CF_BP12, CF_NOTCH, CF_DIODE };   /* the filter: 24 dB ladder, 12 dB SVF LP/HP/BP/Notch, 18 dB diode ladder */
+enum { CT_LEGATO, CT_MULTI, CT_FILT };          /* envelope trigger on joining keys: none, both, filter only */
 enum { CFT_32, CFT_16, CFT_8, CFT_4 };          /* footage: 32' 16' 8' 4' = -24 -12 0 +12 semitones */
 enum { CL_TRI, CL_SAW, CL_RAMP, CL_SQR, CL_SH, CL_RND };
 enum { CD_PITCH, CD_CUT, CD_PWM };             /* the LFO's destinations: both pitches, the cutoff, the pulse width
@@ -101,6 +102,8 @@ static const cv_patch_t CV_HELIOS = {{
     [CP_ROT_DRIVE] = 0, [CP_ROT_BAL] = 64,
     [CP_BIAS] = 0,                              /* (the drive stage as it was: symmetric) */
     [CP_FFM] = 0,                               /* (the cutoff still) */
+    [CP_FEEDBACK] = 64,                         /* (bipolar: 64 = OFF) */
+    [CP_FENV_O2] = 64,                          /* (bipolar: 64 = OFF) */
 }, "HeliOS"};
 
 /* the oscillators' levels from MIX (OberVave's LEVEL 108 each at the centre: two saws peak just under the input
@@ -205,6 +208,7 @@ static uint32_t cv_blk;                         /* (ISR) the control block's fir
 /* the controllers, written by the app (main loop or the ISR before cv_render) */
 static int32_t cv_bend8;                        /* bend, Q8 semitones */
 static uint32_t cv_mod;                         /* the mod wheel 0..127: vibrato from the LFO */
+static volatile uint32_t cv_mono;               /* (main loop) GLOBAL's OUTPUT is MONO: rotary and echo collapse cleanly */
 
 /* ISR -> main loop (the screen) */
 static volatile uint32_t cv_ui_note[2], cv_ui_n;   /* the oscillators' notes as last assigned, how many keys are held */
@@ -320,9 +324,10 @@ static void cv_block(void)
             cv.nv_tune[1] = nv_draw(&cv.rnd3, NV_TUNE8);
             cv.nv_cut = nv_draw(&cv.rnd3, NV_CUT8);
             cv.nv_env = nv_draw(&cv.rnd3, NV_ENV);
-        } else if (ons && pv[CP_ENV_TRIG] == 1u && !cv_arp.on && !cv_seq.on) {
+        } else if (ons && pv[CP_ENV_TRIG] && !cv_arp.on && !cv_seq.on) {
             cv.vel = src->vel[src->n - 1u];
-            cv.fe.stage = cv.ae.stage = E_ATT;
+            cv.fe.stage = E_ATT;
+            if (pv[CP_ENV_TRIG] == CT_MULTI) cv.ae.stage = E_ATT;
         }
         cv_ui_note[0] = lo; cv_ui_note[1] = hi;
     }
@@ -359,6 +364,7 @@ static void cv_block(void)
        + ((CV_VINT_TUNE8[0] * vint) >> 7) + ((cv.drift[0] * vint) >> 10) + ((cv.nv_tune[0] * vint) >> 7)
        + lfo_to;
     p2 = (cv.pitch16[1] >> 8) + d + CV_FOOT_SEMI[pv[CP_O2_FOOT] & 3u] * 256 + ((int32_t)pv[CP_O2_FINE] - 64) * 2
+       + ((fenv * ((int32_t)pv[CP_FENV_O2] - 64) * 96) >> 15)
        + ((CV_VINT_TUNE8[1] * vint) >> 7) + ((cv.drift[1] * vint) >> 10) + ((cv.nv_tune[1] * vint) >> 7)
        + lfo_to;
     cv.inc1 = pitch_inc(p1);
@@ -391,9 +397,11 @@ static void cv_block(void)
          * is: the knob adds grit, not brightness */
         int32_t d8 = ((int32_t)pv[CP_FFM] * (int32_t)pv[CP_FFM] * 195) >> 8, up8 = 3072 * d8 / (d8 + 2176);
         cv.ffm = d8 > 0;
-        if (pv[CP_FTYPE] == CF_LP24) {
-            lad_coef(&cv.lc, cut + up8, rs * 4557 / 4096);
-            if (cv.ffm) lad_coef(&cv.lc2, cut - d8, rs * 4557 / 4096);
+        if (pv[CP_FTYPE] == CF_LP24 || pv[CP_FTYPE] == CF_DIODE) {
+            int32_t k10 = rs * 4557 / 4096;
+            if (pv[CP_FTYPE] == CF_DIODE) k10 = clampi(k10 + 900, 0, 4557);   /* pre-fed diode bite, exact zero-delay k */
+            lad_coef(&cv.lc, cut + up8, k10);
+            if (cv.ffm) lad_coef(&cv.lc2, cut - d8, k10);
         } else {
             svf_coef(&cv.c, cut + up8, reso_k);
             if (cv.ffm) svf_coef(&cv.c2, cut - d8, reso_k);
@@ -456,7 +464,8 @@ static void cv_render_block(int32_t *out)
 {
     const uint8_t *pv = cv_p->v;
     uint32_t i, inc1 = cv.inc1, inc2 = cv.inc2, pw1 = cv.pw1, pw2 = cv.pw2, d1 = inc1 >> 15, d2 = inc2 >> 15;
-    uint32_t w1 = pv[CP_O1_WAVE], w2 = pv[CP_O2_WAVE], sy = pv[CP_SYNC], lp24 = pv[CP_FTYPE] == CF_LP24, hp12 = pv[CP_FTYPE] == CF_HP12;
+    uint32_t w1 = pv[CP_O1_WAVE], w2 = pv[CP_O2_WAVE], sy = pv[CP_SYNC], ft = pv[CP_FTYPE];
+    uint32_t is_lad = ft == CF_LP24 || ft == CF_DIODE, is_diode = ft == CF_DIODE;
     uint32_t xq = (uint32_t)((pv[CP_XMOD] * pv[CP_XMOD]) >> 7);
     int32_t ffm = cv.ffm, amp0 = cv.amp0, da = cv.amp1 - cv.amp0, o2n = cv.o2_out;
     int32_t l1 = cv_lvl1(pv[CP_MIX]), l2 = cv_lvl2(pv[CP_MIX]);
@@ -469,10 +478,10 @@ static void cv_render_block(int32_t *out)
     int64_t lim = (int64_t)inc1 - (inc1 >> 4);  /* X-MOD's limit, even both ways: the step never below inc/16 */
     lad_coef_t lh = {0}, ll = {0}, dh = {0}, dl = {0};   /* the ladder's coefficients now (high, low: FILTER FM) and their steps */
     svf_coef_t sh = {0}, sl = {0}, ds = {0}, dsl = {0};   /* the SVF's (all set: the compiler cannot see which runs) */
-    if (cv.drawn != lp24 + 1u) {                /* (from silence, or the other filter: from the targets) */
+    if (cv.drawn != is_lad + 1u) {              /* (from silence, or the other filter: from the targets) */
         cv.lr = cv.lc; cv.lr2 = cv.lc2; cv.cr = cv.c; cv.cr2 = cv.c2;
     }
-    if (lp24) {                                 /* (FILTER FM just on: its low set from its target) */
+    if (is_lad) {                               /* (FILTER FM just on: its low set from its target) */
         lad_draw(&lh, &dh, &cv.lr, &cv.lc);
         if (ffm) lad_draw(&ll, &dl, cv.ffm_was ? &cv.lr2 : &cv.lc2, &cv.lc2);
     } else {
@@ -530,12 +539,13 @@ static void cv_render_block(int32_t *out)
                 }
                 m2 += w * ln;
             }
-            /* Return the previous filtered sample after DC rejection. Limit it to
-             * one oscillator's peak so the mixer and DRIVE keep their headroom. */
-            if (pv[CP_FEEDBACK] || cv.feedback) {
-                int32_t diff = (int32_t)pv[CP_FEEDBACK] * 256 - cv.feedback;
+            /* Return the previous filtered sample after DC rejection. Bipolar around 64: positive fattens and boosts
+             * sub, negative sharpens and brightens. Limit the return to one oscillator's peak for headroom. */
+            if (pv[CP_FEEDBACK] != 64u || cv.feedback) {
+                int32_t target = ((int32_t)pv[CP_FEEDBACK] - 64) * 512;
+                int32_t diff = target - cv.feedback;
                 cv.feedback += (diff > -128 && diff < 128) ? diff : diff >> 7;
-                m1 += (clampi(cv.dk_y, -32767, 32767) * cv.feedback >> 15) * CV_LVL;
+                m1 += ((clampi(cv.dk_y, -32767, 32767) * (cv.feedback >> 1)) >> 14) * CV_LVL;
             }
             u = (((((m1 + m2) >> 10) * drv) >> 9) * 85) >> 8;   /* Q15 of the curve: 1.0 = 98304 at the mixer x the gain */
             a = u < 0 ? -u : u;
@@ -547,7 +557,7 @@ static void cv_render_block(int32_t *out)
             cv.dc_x = yd;
             mix = cv.dc_y;
         }
-        if (lp24) {                             /* the coefficients a step on (drawn across the block from the last
+        if (is_lad) {                           /* the coefficients a step on (drawn across the block from the last
                                                  * block's: a sweep at full RESO stepped them 2756 times a second,
                                                  * spurs at -68 dBc, -83 drawn: docs/research/hifi-voice.md 2.4) */
             lh.G += dh.G; lh.G2 += dh.G2; lh.G3 += dh.G3; lh.G4 += dh.G4; lh.inv += dh.inv;
@@ -561,8 +571,8 @@ static void cv_render_block(int32_t *out)
                 c.G3 = cv_mixc(ll.G3, lh.G3, u);
                 c.G4 = cv_mixc(ll.G4, lh.G4, u);
                 c.inv = cv_mixc(ll.inv, lh.inv, u);
-                y = lad_step(&c, &cv.lad, mix);
-            } else y = lad_step(&lh, &cv.lad, mix);
+                y = is_diode ? lad_diode_step(&c, &cv.lad, mix) : lad_step(&c, &cv.lad, mix);
+            } else y = is_diode ? lad_diode_step(&lh, &cv.lad, mix) : lad_step(&lh, &cv.lad, mix);
         } else {
             sh.a1 += ds.a1; sh.a2 += ds.a2; sh.a3 += ds.a3;
             if (ffm) {
@@ -574,7 +584,7 @@ static void cv_render_block(int32_t *out)
                 c.a3 = cv_mixc(sl.a3, sh.a3, u);
                 svf_step(&c, &cv.f, mix, &lp, &bp, &hp);
             } else svf_step(&sh, &cv.f, mix, &lp, &bp, &hp);
-            y = hp12 ? hp : lp;
+            y = ft == CF_HP12 ? hp : ft == CF_BP12 ? bp + (bp >> 1) : ft == CF_NOTCH ? lp + hp : lp;
         }
         y = sat_knee(y);
         cv.dk_y += y - cv.dk_x - ((cv.dk_y + 256) >> 9);   /* (the knee bends a tilted wave unevenly: DC again) */
@@ -588,7 +598,7 @@ static void cv_render_block(int32_t *out)
     cv.o2_out = o2n;
     cv.lr = cv.lc; cv.lr2 = cv.lc2;             /* (the block's end: the targets, exactly) */
     cv.cr = cv.c; cv.cr2 = cv.c2;
-    cv.drawn = lp24 + 1u;
+    cv.drawn = is_lad + 1u;
 }
 
 /* n frames (a multiple of CTL) of the voice, added into out */
