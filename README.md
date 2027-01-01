@@ -2,22 +2,22 @@
 
 # Helios
 
-**A live synth for the M-VAVE FM-1: one fat, paraphonic voice, played with your hands.**
+**Every CPU cycle of the M-VAVE FM-1 poured into one huge analog-style voice — fat bass, biting leads, self-oscillating echo and shimmer drones, played live with your hands.**
 
-Helios turns the FM-1 into a single instrument in the spirit of a two-oscillator Erebus. Two oscillators with their
-own pitch and hard sync go through one resonant filter: one key plays both, two keys split them. An arpeggiator and a
-simple 16-step sequencer play it for you. A lo-fi echo you can
-throw into self-oscillation, a hall, a chorus, a phaser, a tremolo and a rotary are always under your fingers. On the screen a
-gold sun moves with the sound: the filter is a moon over it, the oscillators are comets on their octaves' orbits and
-the effects are stars.
+Instead of stretching the chip thin across eight polyphonic voices, Helios dedicates both cores to one massive
+paraphonic instrument in the spirit of a Dreadbox Erebus: 8-tap band-limited oscillators with wavefolding and phase
+distortion, Q24-precision filters (24 dB ladder with per-stage saturation, 18 dB diode, 12 dB LP/HP/BP/Notch),
+antialiased drive with asymmetric bias and bipolar feedback, and a full studio FX chain (Dimension chorus, MXR phaser,
+harmonic tremolo, setBfree Leslie rotary, stereo BBD/tape echo that self-oscillates from ~80 %, and a Dattorro hall
+with octave-up shimmer freeze) into the full 24-bit DAC. On the screen a gold sun moves with the sound: the filter is a
+moon over it, the oscillators are comets on their octaves' orbits and the effects are stars.
 
 <p align="center"><img src="docs/helios.png" width="240" alt="Helios's HOME screen: a gold sun with its corona, the filter's moon over it, two oscillators on their orbits, two stars for the echo and the hall, four knobs below"></p>
 
 [Watch it played](https://starmojo.github.io/Helios/video/helios.mp4): two minutes, from a drone to a dance at 150 BPM, every sound and every picture of its screen from Helios itself.
 
-> **Status: beta (1.6).** Helios runs on the FM-1. The SMK-37 packages are built and checked on a computer but not yet
-> tried on a keyboard. The sound and the controls may still change, and a later release may not read this one's
-> presets. Installing firmware is at your own risk; the way back is always open (see [Install](#install)).
+> **Helios 1.6** runs on the M-VAVE FM-1 (SMK-37 packages are also built and verified on the host). Installing custom
+> firmware is reversible at any time — the way back to stock or another firmware is always open (see [Install](#install)).
 
 ## Install
 
@@ -37,10 +37,9 @@ while switching on: the USB rescue, no sound, only the updater.
 | `helios-X.Y.fwsc` | M-VAVE FM-1 |
 | `helios-X.Y-smk37.fwsc`, `-smk37-elite`, `-smk37-mke` | M-VAVE SMK-37 Pro, SMK-37 Elite, MKE-P37 (not yet tried on a keyboard) |
 
-**Your data:** Helios keeps its presets and settings under its own tag in flash. It does not read what other firmwares
-saved, and they do not read its presets; another firmware may overwrite them. Back up what you made on your current
-firmware before you switch. Helios has no backup page for its presets yet: write down a sound you want to keep before
-you switch away.
+**Your data:** Helios keeps its 32 presets and settings under its own tag in flash (`HLOS`). It does not read what
+other firmwares saved, and they do not read its presets; switching firmwares may overwrite them, so back up what you
+made on your current firmware before switching.
 
 ## Play
 

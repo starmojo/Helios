@@ -1,5 +1,5 @@
 {
-  "what": "A two-note paraphonic synth for the M-VAVE FM-1, inspired by the Dreadbox Erebus. Two drifting oscillators with independent glide collide in a shared saturation stage before the filter. Add bite with cross-modulation and filter FM, then send the tape-style echo into self-oscillation.",
+  "what": "Turns the M-VAVE FM-1 into a fat analog-style monosynth, bass and drone machine — dedicating both CPU cores to one massive paraphonic voice. Wavefolding & phase distortion, 6 filters (24 dB ladder, 18 dB diode, BP, notch), ADAA drive, bipolar feedback, stereo tape echo with self-oscillation, and shimmer freeze.",
   "author": "Filipp D.",
   "kinds": [
     "synth"

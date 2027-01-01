@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Helios emulator</title>
-<meta name="description" content="Helios, a paraphonic synth for the M-VAVE FM-1, running in the browser: the same code as the FM-1, compiled to WebAssembly.">
+<meta name="description" content="Helios for the M-VAVE FM-1 in the browser: one huge analog-style voice with wavefolding, 6 filters, ADAA drive, self-oscillating stereo echo and shimmer freeze.">
 <!-- SPDX-License-Identifier: GPL-3.0-only. The panel, the input handling and the worklet protocol are Meldream's
      web/emu/index.html (starmojo/meldream), restyled in Helios's gold-on-black palette and mapped to its controls. -->
 <link rel="stylesheet" href="orbit.css">
@@ -42,6 +42,26 @@ details { max-width: 780px; }
 .bar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-top: .9rem; color: var(--muted); font-size: .92rem; }
 .bar button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--rule); border-radius: 8px; padding: .3em .8em; cursor: pointer; }
 .bar .grow { flex: 1; }
+.demo-bar { display: flex; flex-wrap: wrap; gap: .45rem .5rem; align-items: center; margin-top: .85rem; padding: .55rem .7rem; background: var(--card); border: 1px solid var(--rule); border-radius: 12px; }
+.demo-bar [role="group"] { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.demo-bar [role="separator"] { width: 0; align-self: stretch; margin: .15rem .2rem; border-inline-start: 1px solid var(--rule); }
+.demo-bar button { font: 600 .86rem system-ui, sans-serif; color: var(--ink); background: #22201c; border: 1px solid var(--rule); border-radius: 999px; min-inline-size: 24px; min-block-size: 32px; padding: .3em .85em; cursor: pointer; }
+.demo-bar button:focus-visible, .bar button:focus-visible, .start button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.demo-bar button[aria-pressed="true"] { background: var(--accent); color: #1a1406; border-color: var(--accent); }
+.demo-bar .demo-btn { border-color: var(--accent); color: var(--accent); }
+.demo-bar .demo-btn[aria-pressed="true"] { background: var(--accent); color: #1a1406; }
+@media (hover: hover) {
+  .demo-bar button:hover:not([aria-pressed="true"]) { border-color: var(--accent); color: var(--ink); }
+}
+@media (pointer: coarse) {
+  .demo-bar button { min-block-size: 40px; padding: .4em 1em; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .demo-bar button { transition: background-color .12s, color .12s, border-color .12s; }
+}
+@media (forced-colors: active) {
+  .demo-bar button[aria-pressed="true"] { background: Highlight; color: HighlightText; border-color: Highlight; }
+}
 .help { display: grid; gap: 1.5rem; }
 .help h2 { font-size: 1.05rem; margin: 0 0 .3rem; color: var(--accent); font-weight: 500; letter-spacing: .06em; }
 .help ul { margin: 0; padding-left: 1.1rem; color: var(--muted); }
@@ -60,7 +80,7 @@ footer { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--rule
 </nav>
 <main>
 <header>
-  <small>FM–1 &nbsp; / &nbsp; Paraphonic synth</small>
+  <small>FM–1 &nbsp; / &nbsp; Analog-style monosynth &amp; drone machine</small>
   <h1>HELIOS</h1>
 </header>
 
@@ -71,8 +91,21 @@ footer { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--rule
   <div class="start" id="start"><button id="go">⏻ &nbsp; Switch on</button></div>
 </div>
 
+<div class="demo-bar" id="demo-bar" role="toolbar" focusgroup="toolbar wrap" aria-label="Quick demo and presets" aria-controls="device">
+  <button id="demo" class="demo-btn" type="button" aria-pressed="false">▶ Play demo</button>
+  <span role="separator" aria-orientation="vertical"></span>
+  <div role="group" aria-label="Quick presets">
+    <button type="button" data-prog="0" aria-pressed="true">HeliOS</button>
+    <button type="button" data-prog="1" aria-pressed="false">Fat Bass</button>
+    <button type="button" data-prog="7" aria-pressed="false">Acid</button>
+    <button type="button" data-prog="6" aria-pressed="false">Metal Bite</button>
+    <button type="button" data-prog="4" aria-pressed="false">Drone</button>
+    <button type="button" data-prog="11" aria-pressed="false">Organ</button>
+  </div>
+</div>
+
 <div class="bar">
-  <span id="status"></span>
+  <span id="status" role="status"></span>
   <span class="grow"></span>
   <span id="load" hidden></span>
   <button id="midi" type="button">Connect MIDI</button>
@@ -93,13 +126,13 @@ footer { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--rule
   <div>
     <h2>Playing</h2>
     <ul>
-      <li>One key: both oscillators play it. Two or more: <b>OSC1</b> the lowest, <b>OSC2</b> the highest, one filter and envelope for both.</li>
+      <li>One key: both oscillators play it. Two or more: <b>OSC1</b> the lowest, <b>OSC2</b> the latest key above OSC1 (Erebus rule), one filter and envelope for both.</li>
       <li><b>HOME</b>: KNOB 1–4 = cutoff, resonance, ENV AMT (how far the filter envelope moves the cutoff), PITCH (a bend up to ±12 semitones that stays; HOME again: none). OSC2's detune is on EDIT · CHARACTER, K4.</li>
       <li><b>PRESETS</b> = OSC1's footage, <b>ALGORITHM</b> = OSC2's (32′ 16′ 8′ 4′).</li>
       <li><b>SELECT</b> on HOME: the quick panel, K1–K4 step through the amp envelope, filter, character, oscillators, echo and hall, the sun staying (seven moons show where). With SEL held: the presets.</li>
       <li><b>OCT− / OCT+</b>: the octave on release (±3); both together: SCALE, the scale guide (again: HOME).</li>
       <li><b>Presets</b> (32, kept in this browser): hold <b>SEL</b> and turn <b>SELECT</b> or <b>PRESETS</b> to pick one. Release SEL to load it, press <b>HOME</b> to cancel, or press <b>SAVE</b> to store the sound there. <b>SAVE</b> alone opens the name page (K1 position, K2 letter, K3 slot), and holding <b>SAVE</b> stores there. A * after the name means the sound was edited. 02–15 are factory sounds; an empty one (<code>---</code>) loads INIT, two plain saws with everything at zero, to build your own.</li>
-      <li><b>FX</b> the echo, again the hall (size, air, mix), again MASTER (the whole output, a setting: KNOB 1 a DJ filter, off in the middle, low-pass left, high-pass right; KNOB 2 drive, a saturation at an even level; KNOB 3 a compressor; KNOB 4 its mix, dry to compressed); <b>ENV</b> the amp's envelope, again the filter's (its release is the amp's), again FILTER MOD (the envelope amount, key tracking); <b>LFO</b> rate, shape, target (PITCH, CUT, PWM) and depth, again the chorus (four switches, MODE 1–4, any together; all off is none), again the phaser (rate, type 45 or 90, script, amount), again the tremolo (rate, shape SINE, CHOP or SAW, harmonic, depth), again the rotary (speed, balance, drive, amount); <b>EDIT</b> the waves, pulse width, mix, again CHARACTER (filter 24 DB, 12 DB or HP, X-MOD, VINTAGE: drift and every note a little different, DETUNE), again the glides (GLIDE1 for OSC1, GLIDE2 for OSC2), the noise's COLOR (WHITE or PINK) and its level, again HARMONICS (drive, bias, SYNC: OSC2 hard-synced to OSC1; FILT FM, OSC2 shaking the cutoff), again SUB FEEDBACK (K1 a sine one octave below OSC1, K2 returns the filter output to DRIVE, K3 LEGATO or MULTI: every key struck attacks, over a held one too). <b>SELECT</b> turns between a mode's pages.</li>
+      <li><b>FX</b> stereo dual-tap echo (REPEATS self-oscillates from ~80 %), again the hall (size, air + freeze shimmer, mix), again MASTER (DJ filter, drive, compressor, parallel mix); <b>ENV</b> the amp's envelope, again the filter's (ATK, DEC, SUS, and K4 <b>OSC2</b>: ±24 st pitch envelope for sync sweeps &amp; FM attacks), again FILTER MOD (envelope amount, key tracking); <b>LFO</b> rate, shape, target (PITCH, CUT, PWM on every wave) and depth, again the chorus (MODE 1–4), phaser (45/90, script), tremolo (SINE/CHOP/SAW, harmonic), rotary (setBfree Leslie); <b>EDIT</b> waves, <b>WIDTH</b> (pulse duty, double/hollow saw, sine wavefolder on TRI, phase distortion on SINE), blend, again CHARACTER (FILTER: <b>24 DB</b>, <b>12 DB</b>, <b>HP</b>, <b>BP</b>, <b>NOTCH</b>, <b>DIODE</b> 18 dB; X-MOD, VINTAGE, DETUNE), again GLIDE NOISE (GLIDE1, GLIDE2, WHITE/PINK noise), again HARMONICS (DRIVE, BIAS, SYNC, FILT FM), again SUB FEEDBACK (SUB, bipolar FEEDBACK −100 % to +100 %, TRIG: LEGATO / MULTI / FILT). <b>SELECT</b> turns between a mode's pages.</li>
     </ul>
   </div>
   <div>
@@ -240,7 +273,7 @@ function slit(g, cx, y, h) {                    // the dark groove down the midd
 // ---------------------------------------------------------------- the device
 const statusEl = document.getElementById("status"), loadEl = document.getElementById("load");
 const status = (key, extra = "") => { statusEl.textContent = MSG[key] + extra; };
-let node = null, ctx = null, master = 800;
+let node = null, ctx = null, master = 800, readyPromise = null;
 const send = (m) => node && node.port.postMessage(m);
 let keyMask = 0;
 const keySources = new Map();                    // key -> set of sources holding it (pointer ids, keyboard codes)
@@ -366,6 +399,7 @@ const KEYMAP = {
 const KEYBTN = { Space: "PLAY", Enter: "REC", Escape: "HOME", Digit8: "FX", Digit9: "ARP", Digit0: "SEQ", Digit2: "GLO",
                  ArrowLeft: "OCT-", ArrowRight: "OCT+", ShiftLeft: "SEL", ShiftRight: "SEL", KeyP: "SAVE" };
 window.addEventListener("keydown", (e) => {
+  if (e.target.closest?.("#demo-bar") && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.code)) return;
   if (e.target.closest?.("summary, a, button") && ["Enter", "Space"].includes(e.code)) return;
   if (e.metaKey || e.ctrlKey || e.altKey || !node) return;
   if (e.code in KEYMAP) { if (!e.repeat) keyHold(KEYMAP[e.code], e.code, true); e.preventDefault(); }
@@ -417,45 +451,140 @@ function savedBlobs() {
 function savedSettings() {
   try { const s = JSON.parse(localStorage.getItem(STORE) || "null"); return Array.isArray(s) ? s : null; } catch (e) { return null; }
 }
-async function start() {
+function start() {
+  if (readyPromise) return readyPromise;
   const go = document.getElementById("go");
   go.disabled = true;
   status("loading");
-  try {
-    ctx = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
-    await ctx.audioWorklet.addModule("worklet.js");
-    const wasm = await (await fetch("helios.wasm", { cache: "no-cache" })).arrayBuffer();
-    node = new AudioWorkletNode(ctx, "helios", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
-    node.connect(ctx.destination);
-    try { const m = +localStorage.getItem("helios-emu-master"); if (m > 0) master = m; } catch (e) {}
-    node.port.onmessage = (e) => {
-      const m = e.data;
-      if (m.type === "ready") {
-        document.getElementById("start").hidden = true;
-        status("on");
-        setMaster(master);
-      } else if (m.type === "error") {
-        status("error", m.message);
-      } else if (m.type === "frame") {
-        if (m.fb) drawScreen(m.fb);
-        if (m.leds) drawLeds(m.leds);
-        if (m.settings) { try { localStorage.setItem(STORE, JSON.stringify(m.settings)); } catch (err) {} }
-        if (m.blobs) { try { localStorage.setItem(STORE + "-blobs", JSON.stringify(m.blobs)); } catch (err) {} }
-        if (m.load !== undefined) { loadEl.hidden = false; loadEl.textContent = `CPU ${(m.load * 100).toFixed(0)} %`; }
-      }
-    };
-    node.port.postMessage({ type: "load", wasm, settings: savedSettings(), blobs: savedBlobs(), master }, [wasm]);
-    await ctx.resume();
-  } catch (err) {
-    status("fail", err.message);
-    go.disabled = false;
-  }
+  readyPromise = (async () => {
+    try {
+      ctx = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
+      await ctx.audioWorklet.addModule("worklet.js");
+      const wasm = await (await fetch("helios.wasm", { cache: "no-cache" })).arrayBuffer();
+      node = new AudioWorkletNode(ctx, "helios", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+      node.connect(ctx.destination);
+      try { const m = +localStorage.getItem("helios-emu-master"); if (m > 0) master = m; } catch (e) {}
+      await new Promise((resolve, reject) => {
+        node.port.onmessage = (e) => {
+          const m = e.data;
+          if (m.type === "ready") {
+            document.getElementById("start").hidden = true;
+            status("on");
+            setMaster(master);
+            resolve();
+          } else if (m.type === "error") {
+            status("error", m.message);
+            reject(new Error(m.message));
+          } else if (m.type === "frame") {
+            if (m.fb) drawScreen(m.fb);
+            if (m.leds) drawLeds(m.leds);
+            if (m.settings) { try { localStorage.setItem(STORE, JSON.stringify(m.settings)); } catch (err) {} }
+            if (m.blobs) { try { localStorage.setItem(STORE + "-blobs", JSON.stringify(m.blobs)); } catch (err) {} }
+            if (m.load !== undefined) { loadEl.hidden = false; loadEl.textContent = `CPU ${(m.load * 100).toFixed(0)} %`; }
+          }
+        };
+        node.port.postMessage({ type: "load", wasm, settings: savedSettings(), blobs: savedBlobs(), master }, [wasm]);
+      });
+      await ctx.resume();
+    } catch (err) {
+      status("fail", err.message);
+      go.disabled = false;
+      readyPromise = null;
+      throw err;
+    }
+  })();
+  return readyPromise;
 }
-document.getElementById("go").addEventListener("click", start);
+document.getElementById("go").addEventListener("click", () => start().catch(() => {}));
 document.getElementById("reset").addEventListener("click", () => {
-  try { localStorage.removeItem(STORE); } catch (e) {}
+  try { localStorage.removeItem(STORE); localStorage.removeItem(STORE + "-blobs"); } catch (e) {}
   location.reload();
 });
+
+// Quick demo riff & instant presets toolbar (1-click audition from landing)
+const demoBar = document.getElementById("demo-bar");
+const demoBtn = document.getElementById("demo");
+const presetBtns = [...demoBar.querySelectorAll("button[data-prog]")];
+const toolbarItems = [...demoBar.querySelectorAll("button")];
+if (!("focusGroup" in HTMLElement.prototype)) {
+  toolbarItems.forEach((b, i) => { b.tabIndex = i ? -1 : 0; });
+  demoBar.addEventListener("focusin", ({ target }) => {
+    if (toolbarItems.includes(target)) toolbarItems.forEach((b) => { b.tabIndex = b === target ? 0 : -1; });
+  });
+  demoBar.addEventListener("keydown", (e) => {
+    const idx = toolbarItems.indexOf(document.activeElement);
+    if (idx < 0) return;
+    const rtl = getComputedStyle(demoBar).direction === "rtl";
+    const step = e.key === "ArrowRight" ? (rtl ? -1 : 1) : e.key === "ArrowLeft" ? (rtl ? 1 : -1) : 0;
+    let next = -1;
+    if (step) next = (idx + step + toolbarItems.length) % toolbarItems.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = toolbarItems.length - 1;
+    if (next >= 0) { e.preventDefault(); toolbarItems[next].focus(); }
+  });
+}
+
+// Paraphonic C Phrygian / minor demo riff: [notes[], gateMs, stepMs, cc74Cutoff]
+const DEMO_SEQ = [
+  [[48], 260, 320, 62], [[48, 55], 220, 320, 74], [[48, 56], 200, 320, 88], [[48, 55], 260, 320, 78],
+  [[48], 180, 240, 68], [[48, 60], 260, 400, 98], [[48, 58], 220, 320, 84], [[48, 55], 340, 480, 72],
+  [[49], 240, 320, 76], [[49, 56], 240, 320, 94], [[49, 60], 260, 320, 108], [[49, 56], 240, 320, 88],
+  [[48], 220, 320, 72], [[48, 55], 240, 320, 86], [[48, 51], 260, 320, 96], [[48, 55], 420, 560, 64],
+];
+let demoTimer = null, demoStep = 0, demoHeld = [], previewTimer = null;
+function demoRelease() {
+  for (const n of demoHeld) send({ type: "midi", data: [0x80, n, 0] });
+  demoHeld = [];
+}
+function stopDemo() {
+  if (!demoTimer) return;
+  clearTimeout(demoTimer);
+  demoTimer = null;
+  demoRelease();
+  send({ type: "midi", data: [0xB0, 123, 0] });
+  demoBtn.setAttribute("aria-pressed", "false");
+  statusEl.textContent = "Demo stopped. Play with mouse, keyboard or MIDI.";
+}
+function demoTick() {
+  if (!demoTimer) return;
+  const [notes, gate, step, cut] = DEMO_SEQ[demoStep % DEMO_SEQ.length];
+  demoStep++;
+  send({ type: "midi", data: [0xB0, 74, cut] });
+  demoRelease();
+  for (const n of notes) { send({ type: "midi", data: [0x90, n, 108] }); demoHeld.push(n); }
+  setTimeout(() => { if (demoTimer) demoRelease(); }, gate);
+  demoTimer = setTimeout(demoTick, step);
+}
+async function toggleDemo() {
+  if (demoTimer) { stopDemo(); return; }
+  clearTimeout(previewTimer);
+  await start();
+  demoStep = 0;
+  demoBtn.setAttribute("aria-pressed", "true");
+  statusEl.textContent = "Playing demo — click presets to switch sounds live.";
+  demoTimer = setTimeout(demoTick, 40);
+}
+demoBtn.addEventListener("click", () => toggleDemo().catch(() => {}));
+
+for (const btn of presetBtns) {
+  btn.addEventListener("click", async () => {
+    const prog = +btn.dataset.prog;
+    try { await start(); } catch { return; }
+    presetBtns.forEach((b) => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+    send({ type: "midi", data: [0xC0, prog, 0] });
+    if (!demoTimer) {
+      clearTimeout(previewTimer);
+      demoRelease();
+      send({ type: "midi", data: [0x90, 48, 108] });
+      send({ type: "midi", data: [0x90, 55, 104] });
+      demoHeld = [48, 55];
+      previewTimer = setTimeout(demoRelease, 750);
+      statusEl.textContent = `Loaded ${btn.textContent} — click Play demo or play the keys.`;
+    } else {
+      statusEl.textContent = `Switched demo to ${btn.textContent}.`;
+    }
+  });
+}
 
 // MIDI in
 document.getElementById("midi").addEventListener("click", async () => {

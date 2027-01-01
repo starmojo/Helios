@@ -6,6 +6,11 @@ Every Helios release. The packages and their build attestations are on the
 MKE-P37_96XY) for release X.Y. Helios is built on [Dinghy](https://github.com/zvenson/dinghy) 0.6.1; the platform's
 own history is in Dinghy's changelog.
 
+## Unreleased
+
+- Browser emulator adds a 1-click `Play demo` paraphonic riff and six instant factory preset buttons (`HeliOS`, `Fat Bass`, `Acid`, `Metal Bite`, `Drone`, `Organ`) directly under the FM-1 panel, and updates the guide for 1.6 controls.
+- Updated `fmhub.json` and `README.md` positioning to highlight the single-voice, dual-core architecture and 1.6 features, dropping the beta warning.
+
 ## Helios 1.6 – 2027-01-01
 
 - WIDTH on OSCILLATORS now shapes every wave around its 50 % centre (pure classic waves at 64): double-saw (+) and hollow saw-pulse morph (−) on SAW with 8-tap BLEP, smooth symmetric/asymmetric sine wavefolder on TRI, and zero-DC phase distortion on SINE; LFO → PWM modulates WIDTH on every active wave.
